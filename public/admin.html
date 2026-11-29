@@ -950,6 +950,28 @@
   .news-field textarea.input-text { min-height:120px; resize:vertical; }
   .news-log-list { margin-top:12px; padding-left:20px; color:rgba(223,246,242,.75); line-height:1.8; }
   .news-step-title { margin:0; color:var(--aurora-teal); }
+  .news-subscribers { margin-top:18px; border:1px solid var(--card-border); border-radius:12px; background:var(--card-bg); }
+  .news-subscribers > summary { cursor:pointer; padding:16px 18px; font-weight:700; color:var(--aurora-teal); list-style:none; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .news-subscribers > summary::-webkit-details-marker { display:none; }
+  .news-subscribers > summary::after { content:'▾'; color:var(--aurora-cyan); transition:transform .2s ease; }
+  .news-subscribers[open] > summary::after { transform:rotate(180deg); }
+  .news-sub-body { padding:0 18px 18px; }
+  .news-sub-stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .news-sub-stat { flex:1 1 140px; padding:12px 14px; border:1px solid var(--card-border); border-radius:10px; background:rgba(127,233,240,.05); }
+  .news-sub-stat b { display:block; font-size:1.5rem; color:var(--aurora-cyan); line-height:1.2; }
+  .news-sub-stat span { font-size:.78rem; color:rgba(223,246,242,.7); }
+  .news-sub-toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .news-sub-toolbar .input-text { flex:1 1 220px; min-width:0; }
+  .news-sub-table-wrap { width:100%; max-height:420px; overflow:auto; border:1px solid var(--card-border); border-radius:10px; }
+  .news-sub-table { width:100%; min-width:620px; border-collapse:collapse; font-size:.85rem; text-align:left; }
+  .news-sub-table th, .news-sub-table td { padding:10px 12px; border-bottom:1px solid rgba(127,233,240,.1); overflow-wrap:anywhere; }
+  .news-sub-table th { position:sticky; top:0; z-index:1; background:#0b1d26; color:var(--aurora-cyan); font-size:.74rem; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
+  .news-sub-table td { color:rgba(223,246,242,.85); }
+  .news-sub-table tr:hover td { background:rgba(127,233,240,.04); }
+  .news-sub-badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.74rem; font-weight:700; }
+  .news-sub-badge.on { color:var(--aurora-teal); background:rgba(46,230,184,.14); }
+  .news-sub-badge.off { color:rgba(223,246,242,.6); background:rgba(223,246,242,.08); }
+  .news-sub-empty { padding:18px; text-align:center; color:rgba(223,246,242,.6); }
   .news-review { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   .news-review-language { min-width:0; padding:16px; border:1px solid var(--card-border); border-radius:12px; background:var(--card-bg); }
   .news-review-language h4 { margin:0 0 12px; color:var(--aurora-cyan); }
@@ -1185,6 +1207,22 @@
           </div>
         </div>
       </dialog>
+      <details id="news-subscribers" class="news-subscribers">
+        <summary id="news-sub-summary">Subscribers</summary>
+        <div class="news-sub-body">
+          <div id="news-sub-stats" class="news-sub-stats"></div>
+          <div class="news-sub-toolbar">
+            <input id="news-sub-search" class="input-text" type="search" maxlength="100" autocomplete="off">
+            <select id="news-sub-filter" class="input-text" style="flex:0 0 auto;width:auto;">
+              <option value="active"></option>
+              <option value="unsubscribed"></option>
+              <option value="all"></option>
+            </select>
+            <button id="news-sub-refresh" class="nav-btn" type="button"></button>
+          </div>
+          <div id="news-sub-table" class="news-sub-table-wrap"></div>
+        </div>
+      </details>
       <div id="news-admin-list" class="news-admin-list"></div>
       <dialog id="news-translation-dialog" class="news-translation-dialog">
         <h3 class="news-step-title news-i18n" data-en="Translating announcement" data-zh="正在翻譯公告">Translating announcement</h3>
