@@ -1,0 +1,2107 @@
+import {
+  collection,
+  onSnapshot,
+  updateDoc,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  addDoc,
+  writeBatch,
+  setDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+  limit
+} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import {
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import { db, auth, googleProvider } from './firebase-config.js';
+import { API_BASE, apiFetch } from './api-config.js';
+import { initAdminNews } from './admin-news.js';
+
+/* ---------- loading screen bridge (js/admin-boot.js) ---------- */
+const Boot = window.AdminBoot || {
+  stage() {}, data() {}, restart() {}, hide() {}, fail() {},
+  isVisible: () => false,
+  finish(_name, done) { if (done) done(); }
+};
+const $id = id => document.getElementById(id);
+// The Firebase modules have been downloaded and this script is running.
+Boot.stage('auth');
+
+if (window.Chart) {
+  Chart.defaults.color = '#cfeee9';
+  Chart.defaults.font.family = "'Manrope', system-ui, sans-serif";
+  Chart.defaults.borderColor = 'rgba(127, 233, 240, 0.1)';
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(r => { resolve = r; });
+  return { promise, resolve };
+}
+// One promise per dashboard dataset; the loading screen waits for all of them.
+let firstLoads = null;
+function resetFirstLoads() {
+  firstLoads = { analytics: deferred(), feedback: deferred(), supporters: deferred() };
+}
+
+const SUPPORT_COOLDOWN_MS = 10 * 60 * 1000;
+let currentUser = null;
+let analyticsUnsub = null;
+let analyticsRetryTimer = null;
+let analyticsRetryAttempts = 0;
+let photoAuditUnsubs = [];
+let photoAuditLoaded = false;
+let photoAuditLogs = [];
+let photoAuditPhotoStats = [];
+let pageViewsChartInstance = null;
+let timeSpentChartInstance = null;
+let dailyViewsChartInstance = null;
+
+// Analytics route order matches the public navigation and requested admin view.
+const DESTINATION_ORDER = [
+  '/',
+  '/aboutus',
+  '/news',
+  '/activities',
+  '/financial',
+  '/schedule',
+  '/welfare',
+  '/photos',
+  '/feedbacks',
+  '/disclaimer'
+];
+const DESTINATION_LABELS = {
+  '/':'Home',
+  '/aboutus':'About Us',
+  '/news':'Latest News',
+  '/activities':'Activities',
+  '/financial':'Financial',
+  '/schedule':'Schedule',
+  '/welfare':'Welfare',
+  '/photos':'Photos',
+  '/feedbacks':'Feedbacks',
+  '/disclaimer':'Disclaimer'
+};
+
+// Nine main destinations, hues spaced evenly (33.75 degrees apart) from
+// yellow through orange, red, pink, purple, blue and cyan to green;
+// the disclaimer page gets its own amber.
+const routeColors = {
+  'all': '#2fe6b8',
+  '/admin': '#ffffff',
+  '/': '#f4d525',           // Yellow
+  '/index': '#f4d525',
+  '/aboutus': '#f46025',    // Orange
+  '/news': '#f4255e',       // Red
+  '/activities': '#f425d2', // Pink
+  '/acitivites': '#f425d2',
+  '/financial': '#a125f4',  // Purple
+  '/schedule': '#2d25f4',   // Blue
+  '/welfare': '#2591f4',    // Sky blue
+  '/photos': '#25f4e1',     // Cyan
+  '/feedbacks': '#25f46d',  // Green
+  '/feedback': '#25f46d',
+  '/disclaimer': '#ff9f1c'  // Amber
+};
+
+const FALLBACK_PALETTE = ['#f77f00', '#06d6a0', '#ef476f', '#118ab2', '#ffd166', '#8338ec', '#3a86ff', '#fb5607'];
+
+function colorForRoute(route) {
+  if (routeColors[route]) return routeColors[route];
+  let hash = 0;
+  for (let i = 0; i < route.length; i++) hash = (hash * 31 + route.charCodeAt(i)) >>> 0;
+  const color = FALLBACK_PALETTE[hash % FALLBACK_PALETTE.length];
+  routeColors[route] = color;
+  return color;
+}
+
+let dailyCountsByRoute = {};
+let activeDestinationFilter = 'all';
+let activeDateRangeDays = 7;
+let allActivityLogs = [];
+let currentPage = 1;
+const LOGS_PER_PAGE = 20;
+let currentSortMode = 'time';
+
+function getHKTDateString(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Hong_Kong" }).format(date);
+}
+
+function formatHKTTime(date) {
+  if (!date || isNaN(date.getTime())) return "N/A";
+  return date.toLocaleString("en-GB", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true
+  }) + " (HKT)";
+}
+
+function getHKTTimeString() {
+  return formatHKTTime(new Date());
+}
+
+function getRelativeTimeAgo(date) {
+  if (!date || isNaN(date.getTime())) return "N/A";
+  const now = new Date();
+  const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
+  if (diffSec < 0) return "just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}h ago`;
+  const diffDay = Math.floor(diffHour / 24);
+  return `${diffDay}d ago`;
+}
+
+function maskId(id) {
+  if (!id) return 'xxxx...';
+  return id.length > 12 ? `${id.slice(0, 8)}...${id.slice(-4)}` : id;
+}
+
+const tabAnalyticsBtn = document.getElementById('tab-analytics-btn');
+const tabFeedbackBtn = document.getElementById('tab-feedback-btn');
+const tabSupportersBtn = document.getElementById('tab-supporters-btn');
+const tabPhotosBtn = document.getElementById('tab-photos-btn');
+const tabPhotoAuditBtn = document.getElementById('tab-photo-audit-btn');
+const tabAdminsBtn = document.getElementById('tab-admins-btn');
+const tabNewsBtn = document.getElementById('tab-news-btn');
+
+const analyticsSection = document.getElementById('analytics-section');
+const feedbackSection = document.getElementById('feedback-section');
+const supportersSection = document.getElementById('supporters-section');
+const photosSection = document.getElementById('photos-section');
+const photoAuditSection = document.getElementById('photo-audit-section');
+const adminsSection = document.getElementById('admins-section');
+const newsSection = document.getElementById('news-section');
+
+const ALL_TABS = [
+  { btn: tabAnalyticsBtn, section: analyticsSection, onShow: null,
+    title: 'Site Analytics', sub: 'Live traffic, engagement and page activity' },
+  { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
+    title: 'Feedback Inbox', sub: 'Messages from students, plus a log of every deletion' },
+  { btn: tabSupportersBtn, section: supportersSection, onShow: null,
+    title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again' },
+  { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
+    title: 'Upload Photos', sub: 'Manage the gallery and see who changed what' },
+  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => loadPhotoDownloadAudit(),
+    title: 'Photo Downloads', sub: 'Audit of every watermarked photo download' },
+  { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
+    title: 'Admins', sub: 'Accounts with access to this console' },
+  { btn: tabNewsBtn, section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
+    title: 'News', sub: 'Write, translate and publish announcements' }
+];
+const TAB_PHOTOS = ALL_TABS[3];
+
+// ---------- Admins tab ----------
+async function loadAdminsList() {
+  const body = document.getElementById('admins-table-body');
+  const status = document.getElementById('admins-status');
+  status.textContent = 'Loading…';
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const res = await apiFetch(`${API_BASE}/api/list-admins`, { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    const admins = data.admins || [];
+    const fmt = v => v ? new Date(v).toLocaleString('en-HK', { timeZone: 'Asia/Hong_Kong', hour12: false }) : '—';
+    const me = auth.currentUser?.uid;
+    status.textContent = `${admins.length} admin account${admins.length === 1 ? '' : 's'}`;
+    body.innerHTML = admins.length ? admins.map(a => {
+      const state = a.disabled ? 'Disabled' : (a.emailVerified ? 'Active' : 'Email not verified (no access)');
+      return `<tr>
+        <td>${escapeHtml(a.email || '(no email)')}${a.uid === me ? ' <strong style="color:var(--aurora-teal);">(you)</strong>' : ''}</td>
+        <td>${escapeHtml(a.displayName || '—')}</td>
+        <td>${escapeHtml(state)}</td>
+        <td>${escapeHtml(fmt(a.createdAt))}</td>
+        <td>${escapeHtml(fmt(a.lastSignInAt))}</td>
+        <td>${escapeHtml(a.uid)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6">No admin accounts found.</td></tr>';
+  } catch (err) {
+    console.error('Could not load admins:', err);
+    status.textContent = 'Could not load admins: ' + err.message;
+    body.innerHTML = '<tr><td colspan="6">Unavailable.</td></tr>';
+  }
+}
+document.getElementById('admins-refresh-btn').addEventListener('click', loadAdminsList);
+
+let photosTabLoaded = false;
+function activateTab(target) {
+  ALL_TABS.forEach(t => {
+    const isActive = t === target;
+    t.btn.classList.toggle('active', isActive);
+    t.btn.setAttribute('aria-current', isActive ? 'page' : 'false');
+    t.section.classList.toggle('hidden', !isActive);
+  });
+  $id('page-title').textContent = target.title;
+  $id('page-sub').textContent = target.sub;
+  closeNav();
+  window.scrollTo({ top: 0 });
+  if (target.onShow && !(target === TAB_PHOTOS && photosTabLoaded)) {
+    target.onShow();
+    if (target === TAB_PHOTOS) photosTabLoaded = true;
+  }
+}
+
+ALL_TABS.forEach(t => t.btn.addEventListener('click', () => activateTab(t)));
+
+const logsModal = document.getElementById('logs-modal');
+const openCardBtn = document.getElementById('open-logs-modal-card');
+const expandLogsBtn = document.getElementById('expand-logs-btn');
+const closeModalBtn = document.getElementById('close-modal-btn');
+const prevPageBtn = document.getElementById('prev-page-btn');
+const nextPageBtn = document.getElementById('next-page-btn');
+
+openCardBtn.addEventListener('click', () => {
+  logsModal.classList.remove('hidden');
+  currentPage = 1;
+  renderLogsModal();
+});
+
+expandLogsBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  logsModal.classList.remove('hidden');
+  currentPage = 1;
+  renderLogsModal();
+});
+
+closeModalBtn.addEventListener('click', () => logsModal.classList.add('hidden'));
+logsModal.addEventListener('click', (e) => { if (e.target === logsModal) logsModal.classList.add('hidden'); });
+
+const detailModal = document.getElementById('detail-modal');
+const closeDetailModalBtn = document.getElementById('close-detail-modal-btn');
+closeDetailModalBtn.addEventListener('click', () => detailModal.classList.add('hidden'));
+detailModal.addEventListener('click', (e) => { if (e.target === detailModal) detailModal.classList.add('hidden'); });
+
+function showLogDetailsModal(info) {
+  const modalBody = document.getElementById('detail-modal-body');
+  const cooldownHtml = info.isOnCooldown === true
+    ? '<span class="event-tag closed">On cooldown</span>'
+    : info.isOnCooldown === false
+      ? '<span class="event-tag opened">Ready</span>'
+      : 'N/A';
+  modalBody.innerHTML = `
+    <div class="detail-field">
+      <label>${escapeHtml(info.idLabel || 'Supporter ID')}</label>
+      <span style="color: var(--aurora-teal);">${escapeHtml(info.deviceId || 'N/A')}</span>
+    </div>
+    ${info.email ? `
+    <div class="detail-field">
+      <label>${escapeHtml(info.emailLabel || 'Email')}</label>
+      <span style="color: var(--aurora-cyan); font-weight: 600;">${escapeHtml(info.email)}</span>
+    </div>` : ''}
+    <div class="detail-field">
+      <label>Total Votes Cast</label>
+      <span style="color: var(--support-blue); font-weight: 700;">${escapeHtml(info.clicks !== undefined ? String(info.clicks) : 'N/A')}</span>
+    </div>
+    <div class="detail-field">
+      <label>Timestamp / Last Action</label>
+      <span>${escapeHtml(info.timeStr || 'N/A')} (${escapeHtml(info.timeAgo || 'N/A')})</span>
+    </div>
+    <div class="detail-field">
+      <label>Cooldown Status</label>
+      <div>${cooldownHtml}</div>
+    </div>
+    ${info.note ? `
+    <div class="detail-field">
+      <label>Admin Note</label>
+      <span style="font-family: sans-serif; color: #ffd166;">${escapeHtml(info.note)}</span>
+    </div>` : ''}
+  `;
+  detailModal.classList.remove('hidden');
+}
+
+prevPageBtn.addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderLogsModal(); } });
+nextPageBtn.addEventListener('click', () => {
+  const maxPages = Math.ceil(allActivityLogs.length / LOGS_PER_PAGE) || 1;
+  if (currentPage < maxPages) { currentPage++; renderLogsModal(); }
+});
+
+async function isAdminUser() {
+  try {
+    await getDoc(doc(db, 'adminCheck', 'ping'));
+    return true;
+  } catch (err) {
+    if (err.code === 'permission-denied') return false;
+    throw err;
+  }
+}
+
+function showLogin() {
+  currentUser = null;
+  $id('login-view').classList.remove('hidden');
+  $id('admin-view').classList.add('hidden');
+}
+
+function stopListeners() {
+  if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
+  if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
+  analyticsRetryAttempts = 0;
+  if (supportersUnsubCounter) { supportersUnsubCounter(); supportersUnsubCounter = null; }
+  if (supportersUnsubList) { supportersUnsubList(); supportersUnsubList = null; }
+  photoAuditUnsubs.forEach(unsubscribe => unsubscribe());
+  photoAuditUnsubs = [];
+  photoAuditLoaded = false;
+  photoAuditLogs = [];
+  photoAuditPhotoStats = [];
+  for (const url of adminPhotoObjectUrls.values()) URL.revokeObjectURL(url);
+  adminPhotoObjectUrls.clear();
+  photosTabLoaded = false;
+  feedbackLogView.stop();
+  photoLogView.stop();
+  stopHktClock();
+}
+
+// Fast path for the access gate: the signed ID token already carries the admin
+// claim, so no Firestore round trip is needed to decide whether to show the
+// dashboard. firestore.rules still enforce access on every read and write, and
+// isAdminUser() below re-checks against the server in the background.
+async function checkAdminAccess(user) {
+  let result = await user.getIdTokenResult();
+  if (result.claims.admin !== true) result = await user.getIdTokenResult(true); // pick up a freshly granted claim
+  return result.claims.admin === true
+    && result.claims.email_verified === true
+    && result.signInProvider === 'google.com';
+}
+
+let authSeq = 0;
+onAuthStateChanged(auth, async (user) => {
+  const seq = ++authSeq;
+  const stale = () => seq !== authSeq; // a newer auth event (sign-out, account switch) supersedes this run
+  currentUser = null;
+  stopListeners();
+  closeNav();
+
+  if (!user) {
+    $id('admin-view').classList.add('hidden');
+    Boot.finish(null, () => { if (seq === authSeq) showLogin(); }, { quick: true, text: 'Ready to sign in.' });
+    return;
+  }
+
+  // Signed in (restored session, or just back from the Google popup).
+  $id('login-view').classList.add('hidden');
+  if (Boot.isVisible()) Boot.stage('access'); else Boot.restart('access');
+
+  let admin = false;
+  try {
+    admin = await checkAdminAccess(user);
+  } catch (err) {
+    console.error('Admin check failed:', err);
+    if (stale()) return;
+    Boot.hide();
+    showLogin();
+    await uiError('Could not verify admin access. Please try again.', 'Access check failed');
+    return;
+  }
+  if (stale()) return;
+
+  if (!admin) {
+    Boot.hide();
+    showLogin();
+    await uiAlert('This Google account is not authorized to access the admin portal.', { title: 'Not authorized', kind: 'error' });
+    await signOut(auth);
+    return;
+  }
+
+  currentUser = user;
+  $id('user-name').textContent = user.displayName || 'Admin User';
+  $id('user-email').textContent = user.email;
+  $id('user-avatar').src = user.photoURL || 'assets/aurora-logo.png';
+  // The dashboard is laid out underneath the (opaque) loading screen so charts
+  // can measure themselves while the data loads.
+  $id('admin-view').classList.remove('hidden');
+  startHktClock();
+
+  Boot.stage('data');
+  resetFirstLoads();
+  const loads = firstLoads;
+  loadAnalyticsData();
+  loadAdminFeedbacks();
+  loadSupportersData();
+
+  const keys = ['analytics', 'feedback', 'supporters'];
+  let finished = 0;
+  keys.forEach(k => loads[k].promise.then(() => { finished += 1; Boot.data(finished, keys.length); }));
+  // Never trap the admin behind the loader: reveal whatever has arrived after 15 s.
+  await Promise.race([
+    Promise.all(keys.map(k => loads[k].promise)),
+    new Promise(resolve => setTimeout(resolve, 15000))
+  ]);
+  if (stale()) return;
+
+  const firstName = String(user.displayName || '').trim().split(/\s+/)[0];
+  Boot.finish(firstName, null);
+
+  // Authoritative server-side confirmation, off the critical path.
+  isAdminUser().then(async ok => {
+    if (ok || stale()) return;
+    showLogin();
+    await uiAlert('This Google account is not authorized to access the admin portal.', { title: 'Not authorized', kind: 'error' });
+    await signOut(auth);
+  }).catch(err => console.warn('Background admin check failed:', err));
+});
+
+function setLoginBusy(busy) {
+  const btn = $id('google-login-btn');
+  btn.disabled = busy;
+  const label = $id('google-login-label');
+  label.textContent = busy ? 'Waiting for Google…' : 'Sign in with Google';
+  const existing = btn.querySelector('.spinner');
+  if (busy && !existing) {
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    btn.prepend(spinner);
+    btn.querySelector('svg')?.classList.add('hidden');
+  } else if (!busy && existing) {
+    existing.remove();
+    btn.querySelector('svg')?.classList.remove('hidden');
+  }
+}
+
+$id('google-login-btn').addEventListener('click', async () => {
+  const errorBox = $id('login-error');
+  errorBox.classList.add('hidden');
+  setLoginBusy(true);
+  try { await signInWithPopup(auth, googleProvider); }
+  catch (err) {
+    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+      errorBox.textContent = err.code === 'auth/popup-blocked'
+        ? 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.'
+        : (err.message || 'Google sign-in failed.');
+      errorBox.classList.remove('hidden');
+    }
+  } finally { setLoginBusy(false); }
+});
+
+$id('signout-btn').addEventListener('click', () => signOut(auth));
+
+/* ---------- navigation drawer (mobile) and clock ---------- */
+function closeNav() { document.body.classList.remove('nav-open'); }
+$id('menu-btn').addEventListener('click', () => document.body.classList.toggle('nav-open'));
+$id('nav-scrim').addEventListener('click', closeNav);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeNav(); });
+window.matchMedia('(min-width: 981px)').addEventListener('change', closeNav);
+
+let clockTimer = null;
+function startHktClock() {
+  if (clockTimer) return;
+  const el = $id('hkt-clock');
+  const tick = () => {
+    el.textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false }) + ' HKT';
+  };
+  tick();
+  clockTimer = setInterval(tick, 1000);
+}
+function stopHktClock() {
+  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+}
+
+const MAX_RANGE_DAYS = 365;
+
+const ALLOWED_DESTINATIONS = new Set([
+  '/',
+  '/aboutus',
+  '/news',
+  '/activities',
+  '/financial',
+  '/schedule',
+  '/welfare',
+  '/photos',
+  '/feedbacks',
+  '/feedback',
+  '/disclaimer',
+  '/admin'
+]);
+
+function showAnalyticsLoadError(error) {
+  const preview = document.getElementById('log-preview-list');
+  if (!preview) return;
+
+  const code = typeof error?.code === 'string' ? error.code : 'unknown';
+  const message = code === 'permission-denied'
+    ? 'Access to page activity was denied. Sign out and back in with an administrator account, then try again.'
+    : `Page activity could not be loaded (${code}). Check the connection and retry.`;
+
+  preview.replaceChildren();
+  const text = document.createElement('p');
+  text.style.cssText = 'text-align:center;color:rgba(223,246,242,0.75);padding:14px 12px;';
+  text.textContent = message;
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'dest-btn';
+  retry.textContent = 'Retry';
+  retry.style.cssText = 'display:block;margin:0 auto 14px;';
+  retry.addEventListener('click', loadAnalyticsData);
+  preview.append(text, retry);
+}
+
+function loadAnalyticsData() {
+  if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
+  if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
+  const preview = document.getElementById('log-preview-list');
+  if (preview && !allActivityLogs.length) {
+    preview.textContent = 'Connecting to live page activity…';
+  }
+  analyticsUnsub = onSnapshot(collection(db, "pageviews"), (querySnapshot) => {
+    analyticsRetryAttempts = 0;
+    firstLoads?.analytics.resolve();
+    let totalViews = 0;
+    let totalTimeSeconds = 0;
+
+    const discoveredRoutes = new Set();
+    querySnapshot.forEach(docSnap => {
+      let path = (docSnap.data().path || '/').toLowerCase().replace(/\.html$/, '');
+      if (path === '/index' || path === '') path = '/';
+      if (path === '/acitivites') path = '/activities';
+      if (path === '/feedback') path = '/feedbacks';
+      if (path === '/supportus') path = '/feedbacks';
+      
+      if (ALLOWED_DESTINATIONS.has(path)) {
+        discoveredRoutes.add(path);
+      }
+    });
+
+    // Sort discovered routes according to the strict sub-destination order
+    const validRoutes = Array.from(discoveredRoutes).sort((a, b) => {
+      const indexA = DESTINATION_ORDER.indexOf(a);
+      const indexB = DESTINATION_ORDER.indexOf(b);
+      if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+      if (indexA !== -1) return -1;
+      if (indexB !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    const metricRoutes = [
+      ...DESTINATION_ORDER,
+      ...validRoutes.filter(r => r !== '/admin' && !DESTINATION_ORDER.includes(r))
+    ];
+    metricRoutes.forEach(colorForRoute);
+
+    const pageMetrics = {};
+    metricRoutes.forEach(route => { pageMetrics[route] = { views: 0, totalTime: 0 }; });
+
+    dailyCountsByRoute = { 'all': {} };
+    metricRoutes.forEach(route => dailyCountsByRoute[route] = {});
+
+    const now = new Date();
+    for (let i = MAX_RANGE_DAYS - 1; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const key = getHKTDateString(d);
+      dailyCountsByRoute['all'][key] = 0;
+      metricRoutes.forEach(route => dailyCountsByRoute[route][key] = 0);
+    }
+
+    allActivityLogs = [];
+
+    querySnapshot.forEach(docSnap => {
+      const data = docSnap.data();
+      let path = (data.path || '/').toLowerCase().replace(/\.html$/, '');
+      if (path === '/index' || path === '') path = '/';
+      if (path === '/acitivites') path = '/activities';
+      if (path === '/feedback') path = '/feedbacks';
+      if (path === '/supportus') path = '/feedbacks';
+
+      if (!validRoutes.includes(path)) return;
+
+      const duration = Number(data.durationSeconds) || 0;
+      let openDate = data.openedAt?.toDate ? data.openedAt.toDate() : (data.timestamp?.toDate ? data.timestamp.toDate() : (data.openedAt ? new Date(data.openedAt) : null));
+      let closeDate = data.closedAt?.toDate ? data.closedAt.toDate() : (data.closedAt ? new Date(data.closedAt) : null);
+      let dateStr = openDate ? getHKTDateString(openDate) : data.dateStr;
+
+      const userLabel = data.userEmail || data.userName || (path === '/admin' ? 'Admin (identity not recorded)' : null);
+
+      if (path !== '/admin') {
+        totalViews++;
+        totalTimeSeconds += duration;
+        if (pageMetrics[path]) {
+          pageMetrics[path].views++;
+          pageMetrics[path].totalTime += duration;
+        }
+        if (dailyCountsByRoute['all'].hasOwnProperty(dateStr)) {
+          dailyCountsByRoute['all'][dateStr]++;
+          if (dailyCountsByRoute[path]) dailyCountsByRoute[path][dateStr]++;
+        }
+      }
+
+      if (openDate && !isNaN(openDate.getTime())) {
+        allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel });
+      }
+      if (closeDate && !isNaN(closeDate.getTime())) {
+        allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel });
+      }
+    });
+
+    allActivityLogs.sort((a, b) => b.timestamp - a.timestamp);
+
+    document.getElementById('kpi-total-views').textContent = totalViews.toLocaleString();
+    const hours = Math.floor(totalTimeSeconds / 3600);
+    const mins = Math.floor((totalTimeSeconds % 3600) / 60);
+    document.getElementById('kpi-total-time').textContent = `${hours}h ${mins}m`;
+
+    const avgSecs = totalViews > 0 ? Math.round(totalTimeSeconds / totalViews) : 0;
+    document.getElementById('kpi-avg-time').textContent = `${Math.floor(avgSecs / 60)}m ${avgSecs % 60}s`;
+
+    const topPage = Object.entries(pageMetrics)
+      .sort((a, b) => b[1].views - a[1].views
+        || DESTINATION_ORDER.indexOf(a[0]) - DESTINATION_ORDER.indexOf(b[0]))[0];
+    document.getElementById('kpi-top-page').textContent = topPage?.[1].views
+      ? DESTINATION_LABELS[topPage[0]]
+      : 'None';
+
+    renderDestinationFilterButtons(metricRoutes);
+    renderCharts(pageMetrics);
+    renderLogPreview();
+
+  }, (err) => {
+    console.error('Error subscribing to pageviews:', err);
+    firstLoads?.analytics.resolve();
+    showAnalyticsLoadError(err);
+
+    const retryableErrors = new Set([
+      'cancelled', 'deadline-exceeded', 'internal', 'resource-exhausted',
+      'unavailable', 'unknown'
+    ]);
+    if (!retryableErrors.has(err?.code) || !currentUser || analyticsRetryTimer) return;
+
+    const delay = Math.min(30000, 2000 * (2 ** Math.min(analyticsRetryAttempts, 4)));
+    analyticsRetryAttempts += 1;
+    analyticsRetryTimer = setTimeout(() => {
+      analyticsRetryTimer = null;
+      if (currentUser && auth.currentUser?.uid === currentUser.uid) loadAnalyticsData();
+    }, delay);
+  });
+}
+document.querySelectorAll('#range-filter-container .dest-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    activeDateRangeDays = parseInt(e.currentTarget.getAttribute('data-range'), 10);
+    document.querySelectorAll('#range-filter-container .dest-btn').forEach(b => b.classList.remove('active'));
+    e.currentTarget.classList.add('active');
+    updateDailyViewsChart();
+  });
+});
+
+function renderDestinationFilterButtons(validRoutes) {
+  const container = document.getElementById('destination-filter-container');
+  const routes = ['all', ...validRoutes];
+  let html = '';
+  routes.forEach(route => {
+    const isActive = route === activeDestinationFilter ? 'active' : '';
+    const label = route === 'all' ? 'All Destinations' : route;
+    html += `<button class="dest-btn ${isActive}" data-dest="${escapeHtml(route)}">${escapeHtml(label)}</button>`;
+  });
+  container.innerHTML = html;
+
+  container.querySelectorAll('.dest-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      activeDestinationFilter = e.target.getAttribute('data-dest');
+      container.querySelectorAll('.dest-btn').forEach(b => b.classList.remove('active'));
+      e.target.classList.add('active');
+      updateDailyViewsChart();
+    });
+  });
+}
+
+function renderLogPreview() {
+  const container = document.getElementById('log-preview-list');
+  if (!allActivityLogs.length) {
+    container.innerHTML = `<p style="text-align:center; color:rgba(223,246,242,0.5); padding: 20px;">No page activity recorded yet.</p>`;
+    return;
+  }
+  const previewLogs = allActivityLogs.slice(0, 5);
+  let html = '';
+  previewLogs.forEach(log => {
+    const pColor = colorForRoute(log.path);
+    const isOpened = log.event === 'Opened';
+    const relativeAgo = getRelativeTimeAgo(log.date);
+    const userInfo = log.user ? `<span class="log-user-tag" title="${escapeHtml(log.user)}">${escapeHtml(log.user)}</span>` : '';
+    html += `
+      <div class="log-item" style="border-left-color: ${pColor};">
+        <div class="log-item-left">
+          <span class="page-pill" style="background-color: ${pColor};">${escapeHtml(log.path)}</span>
+          <span class="event-tag ${isOpened ? 'opened' : 'closed'}">${log.event.toUpperCase()}</span>
+          ${userInfo}
+        </div>
+        <div style="text-align: right;">
+          <div class="log-time-ago">${relativeAgo}</div>
+          <div class="log-hkt-time">${formatHKTTime(log.date)}</div>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function renderLogsModal() {
+  const tbody = document.getElementById('logs-table-body');
+  const pageInfo = document.getElementById('pagination-info');
+  const totalLogs = allActivityLogs.length;
+  const totalPages = Math.ceil(totalLogs / LOGS_PER_PAGE) || 1;
+
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+
+  const startIndex = (currentPage - 1) * LOGS_PER_PAGE;
+  const pageLogs = allActivityLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
+
+  if (!pageLogs.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No logs available</td></tr>`;
+  } else {
+    let rows = '';
+    pageLogs.forEach(log => {
+      const pColor = colorForRoute(log.path);
+      const isOpened = log.event === 'Opened';
+      const userText = log.user 
+        ? `<span style="color: var(--aurora-cyan); font-weight: 600;">${escapeHtml(log.user)}</span>` 
+        : `<span style="color: rgba(223,246,242,0.4);">Visitor (Anonymous)</span>`;
+      rows += `
+        <tr>
+          <td><span class="page-pill" style="background-color: ${pColor};">${escapeHtml(log.path)}</span></td>
+          <td><span class="event-tag ${isOpened ? 'opened' : 'closed'}">${log.event.toUpperCase()}</span></td>
+          <td>${userText}</td>
+          <td style="font-family: monospace;">${formatHKTTime(log.date)}</td>
+          <td><strong style="color: var(--aurora-cyan);">${getRelativeTimeAgo(log.date)}</strong></td>
+        </tr>
+      `;
+    });
+    tbody.innerHTML = rows;
+  }
+  pageInfo.textContent = `Page ${currentPage} of ${totalPages} (${totalLogs} logs total)`;
+  prevPageBtn.disabled = currentPage <= 1;
+  nextPageBtn.disabled = currentPage >= totalPages;
+}
+
+function renderCharts(pageMetrics) {
+  const labels = Object.keys(pageMetrics);
+  const viewsData = labels.map(l => pageMetrics[l].views);
+  const avgTimeData = labels.map(l => pageMetrics[l].views > 0 ? Math.round(pageMetrics[l].totalTime / pageMetrics[l].views) : 0);
+  const chartColors = labels.map(route => colorForRoute(route));
+
+  if (!pageViewsChartInstance) {
+    const ctxViews = document.getElementById('viewsByPageChart').getContext('2d');
+    pageViewsChartInstance = new Chart(ctxViews, {
+      type: 'doughnut',
+      data: { labels: labels, datasets: [{ data: viewsData, backgroundColor: chartColors, borderWidth: 0, hoverOffset: 6 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '62%',
+        plugins: { legend: { position: 'bottom', labels: { color: '#dff6f2', boxWidth: 12, boxHeight: 12, padding: 12, font: { size: 11 } } } }
+      }
+    });
+  } else {
+    pageViewsChartInstance.data.labels = labels;
+    pageViewsChartInstance.data.datasets[0].data = viewsData;
+    pageViewsChartInstance.data.datasets[0].backgroundColor = chartColors;
+    pageViewsChartInstance.update();
+  }
+
+  if (!timeSpentChartInstance) {
+    const ctxTime = document.getElementById('timeSpentChart').getContext('2d');
+    timeSpentChartInstance = new Chart(ctxTime, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{ label: 'Avg Time (s)', data: avgTimeData, backgroundColor: chartColors, borderColor: chartColors, borderWidth: 1, borderRadius: 6, maxBarThickness: 28 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: { x: { ticks: { color: '#dff6f2', maxRotation: 60, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: '#dff6f2' }, grid: { color: 'rgba(127, 233, 240, 0.1)' } } },
+        plugins: { legend: { display: false } }
+      }
+    });
+  } else {
+    timeSpentChartInstance.data.labels = labels;
+    timeSpentChartInstance.data.datasets[0].data = avgTimeData;
+    timeSpentChartInstance.data.datasets[0].backgroundColor = chartColors;
+    timeSpentChartInstance.data.datasets[0].borderColor = chartColors;
+    timeSpentChartInstance.update();
+  }
+
+  updateDailyViewsChart();
+}
+
+const RANGE_LABELS = { 7: 'Last 7 Days', 14: 'Last 14 Days', 30: 'Last 30 Days', 60: 'Last 60 Days', 90: 'Last 90 Days', 365: 'Last Year' };
+
+function updateDailyViewsChart() {
+  const dest = activeDestinationFilter;
+  const fullMap = dailyCountsByRoute[dest] || dailyCountsByRoute['all'];
+  const allKeys = Object.keys(fullMap);
+  const sliceKeys = allKeys.slice(Math.max(0, allKeys.length - activeDateRangeDays));
+
+  const dailyLabels = sliceKeys;
+  const dailyData = sliceKeys.map(k => fullMap[k]);
+  const lineColor = colorForRoute(dest);
+  const fillColor = dest === 'all' ? 'rgba(46, 230, 184, 0.15)' : `${lineColor}22`;
+  const label = `Daily Visitor Views (${dest === 'all' ? 'All Pages' : dest})`;
+
+  const titleEl = document.getElementById('daily-chart-title');
+  if (titleEl) titleEl.textContent = `Daily Visitor Views (${RANGE_LABELS[activeDateRangeDays] || 'Last 7 Days'} - HKT)`;
+
+  const pointRadius = activeDateRangeDays > 90 ? 0 : (activeDateRangeDays > 30 ? 1 : 3);
+
+  if (!dailyViewsChartInstance) {
+    const ctxDaily = document.getElementById('dailyViewsChart').getContext('2d');
+    dailyViewsChartInstance = new Chart(ctxDaily, {
+      type: 'line',
+      data: {
+        labels: dailyLabels,
+        datasets: [{ label, data: dailyData, fill: true, backgroundColor: fillColor, borderColor: lineColor, tension: 0.3, pointRadius, pointHitRadius: 30 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: { ticks: { color: '#dff6f2', maxTicksLimit: 12, autoSkip: true } },
+          y: { ticks: { color: '#dff6f2', precision: 0 }, grid: { color: 'rgba(127, 233, 240, 0.1)' }, beginAtZero: true }
+        },
+        plugins: { legend: { labels: { color: '#dff6f2' } }, tooltip: { mode: 'index', intersect: false } }
+      }
+    });
+  } else {
+    dailyViewsChartInstance.data.labels = dailyLabels;
+    dailyViewsChartInstance.data.datasets[0].data = dailyData;
+    dailyViewsChartInstance.data.datasets[0].label = label;
+    dailyViewsChartInstance.data.datasets[0].borderColor = lineColor;
+    dailyViewsChartInstance.data.datasets[0].backgroundColor = fillColor;
+    dailyViewsChartInstance.data.datasets[0].pointRadius = pointRadius;
+    dailyViewsChartInstance.update();
+  }
+}
+
+let feedbackItems = [];
+let fbFilter = 'all';
+let fbQuery = '';
+
+async function loadAdminFeedbacks() {
+  const loads = firstLoads;
+  const container = document.getElementById('admin-container');
+  container.innerHTML = `<p style="grid-column:1/-1; text-align:center; color:rgba(223,246,242,0.5); padding: 40px;">Loading feedback…</p>`;
+  try {
+    const querySnapshot = await getDocs(collection(db, "feedbacks"));
+    feedbackItems = querySnapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    feedbackItems.sort((a, b) => tsToMillis(b.createdAt) - tsToMillis(a.createdAt));
+    renderFeedbackList();
+  } catch (err) {
+    container.innerHTML = `<p style="grid-column:1/-1; text-align:center; color:var(--aurora-red); padding: 40px;">Failed to load feedback: ${escapeHtml(err.message)}</p>`;
+  } finally {
+    loads?.feedback.resolve();
+  }
+}
+
+function fbKind(item) {
+  if (item.moderation === 'unchecked') return 'unchecked';
+  return item.isAnonymous === false && (item.userName || item.userEmail) ? 'named' : 'anon';
+}
+
+function renderFeedbackList() {
+  const container = document.getElementById('admin-container');
+  const q = fbQuery.trim().toLowerCase();
+  const list = feedbackItems.filter(item => {
+    if (fbFilter === 'named' && !(item.isAnonymous === false && (item.userName || item.userEmail))) return false;
+    if (fbFilter === 'anon' && !(item.isAnonymous !== false || !(item.userName || item.userEmail))) return false;
+    if (fbFilter === 'unchecked' && item.moderation !== 'unchecked') return false;
+    if (!q) return true;
+    return [item.title, item.description, item.userName, item.userEmail].some(v => String(v || '').toLowerCase().includes(q));
+  });
+  document.getElementById('fb-count').textContent = `${list.length} of ${feedbackItems.length} message${feedbackItems.length === 1 ? '' : 's'}`;
+
+  if (!feedbackItems.length) {
+    container.innerHTML = `<div class="empty-state">No feedback yet.</div>`;
+    return;
+  }
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-state">No feedback matches your filter.</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map(item => {
+    const kind = fbKind(item);
+    const date = item.createdAt?.toDate ? item.createdAt.toDate() : null;
+    const submitted = date ? formatHKTTime(date) : (item.submittedAtHKT || 'N/A');
+    const ago = date ? getRelativeTimeAgo(date) : '';
+    const named = item.isAnonymous === false && (item.userName || item.userEmail);
+    const name = named ? (item.userName || item.userEmail) : 'Anonymous';
+    const initial = named ? String(name).trim().charAt(0).toUpperCase() : '?';
+    const desc = String(item.description ?? '');
+    const long = desc.length > 320 || desc.split('\n').length > 6;
+    const badge = kind === 'unchecked'
+      ? `<span class="badge pending" title="The AI spam check was unavailable when this was submitted">Spam check skipped</span>` : '';
+    const reply = item.userEmail
+      ? `<a class="btn btn-ghost" href="mailto:${escapeHtml(item.userEmail)}?subject=${encodeURIComponent('Re: ' + (item.title || 'Your feedback'))}">Reply</a>` : '';
+    return `
+      <article class="embed ${kind}">
+        <div class="embed-bar"></div>
+        <div class="embed-body">
+          <div class="embed-author">
+            <span class="embed-avatar">${escapeHtml(initial)}</span>
+            <span class="embed-who">
+              <span class="embed-name">${escapeHtml(name)}</span>
+              ${named && item.userName && item.userEmail ? `<span class="embed-email">${escapeHtml(item.userEmail)}</span>` : ''}
+            </span>
+            <span class="embed-time" title="${escapeHtml(submitted)}">${escapeHtml(ago)}</span>
+          </div>
+          <div class="embed-title">${escapeHtml(item.title)}</div>
+          <div class="embed-desc ${long ? 'clamped' : ''}">${escapeHtml(desc)}</div>
+          ${long ? `<button class="embed-more" data-more>Show more</button>` : ''}
+          <div class="embed-footer">
+            <span>${escapeHtml(submitted)}</span>
+            ${badge}
+            <div class="embed-actions">
+              ${reply}
+              <button class="btn btn-delete" data-action="delete" data-id="${escapeHtml(item.id)}">Delete</button>
+            </div>
+          </div>
+        </div>
+      </article>`;
+  }).join('');
+
+  container.querySelectorAll('button[data-action="delete"]').forEach(btn => {
+    btn.addEventListener('click', () => deleteItem(btn.getAttribute('data-id')));
+  });
+  container.querySelectorAll('[data-more]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const d = btn.previousElementSibling;
+      const open = d.classList.toggle('clamped');
+      btn.textContent = open ? 'Show more' : 'Show less';
+    });
+  });
+}
+
+document.getElementById('fb-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fb]');
+  if (!b) return;
+  fbFilter = b.getAttribute('data-fb');
+  document.querySelectorAll('#fb-filters .dest-btn').forEach(x => x.classList.toggle('active', x === b));
+  renderFeedbackList();
+});
+document.getElementById('fb-search').addEventListener('input', (e) => { fbQuery = e.target.value; renderFeedbackList(); });
+
+async function deleteItem(id) {
+  const item = feedbackItems.find(f => f.id === id);
+  if (!item) return;
+  if (!await uiConfirm("This feedback will be permanently removed. The deletion is recorded in the activity log under your name.", { title: "Delete feedback?", okText: "Delete" })) return;
+  try {
+    // Delete and log in one atomic commit: a feedback can never disappear
+    // without a record of which admin removed it.
+    const named = item.isAnonymous === false && (item.userName || item.userEmail);
+    const created = item.createdAt?.toDate ? item.createdAt.toDate() : null;
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "feedbacks", id));
+    addAdminLog(batch, 'feedbackAdminLogs', 'feedback.delete', item.title || '(untitled)', {
+      feedbackId: id,
+      excerpt: String(item.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      anonymous: !named,
+      authorName: named ? item.userName : undefined,
+      authorEmail: named ? item.userEmail : undefined,
+      submittedAt: created ? formatHKTTime(created) : (item.submittedAtHKT || undefined)
+    });
+    await batch.commit();
+    feedbackItems = feedbackItems.filter(f => f.id !== id);
+    renderFeedbackList();
+    toast('Feedback deleted');
+  } catch (err) { uiError(err.message, "Couldn't delete feedback"); }
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+let supportersUnsubCounter = null;
+let supportersUnsubList = null;
+let latestSupporterDocs = [];
+
+document.getElementById('supporters-sort-select').addEventListener('change', (e) => {
+  currentSortMode = e.target.value;
+  renderSupportersTable();
+});
+
+function loadSupportersData() {
+  if (supportersUnsubCounter) supportersUnsubCounter();
+  if (supportersUnsubList) supportersUnsubList();
+
+  supportersUnsubCounter = onSnapshot(doc(db, "counters", "supportCounter"), (snap) => {
+    const total = snap.exists() ? (snap.data().count || 0) : 0;
+    document.getElementById('kpi-total-supports').textContent = total.toLocaleString();
+  });
+
+  const loads = firstLoads;
+  supportersUnsubList = onSnapshot(collection(db, "supporters"), (querySnapshot) => {
+    latestSupporterDocs = [];
+    querySnapshot.forEach((docSnap) => latestSupporterDocs.push({ id: docSnap.id, ...docSnap.data() }));
+    renderSupportersTable();
+    loads?.supporters.resolve();
+  }, (err) => {
+    console.error('Could not load supporters:', err);
+    loads?.supporters.resolve();
+    $id('supporters-table-body').innerHTML = `<tr><td colspan="5" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
+  });
+}
+
+function tsToMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : 0; }
+
+function supporterKind(s) {
+  if (s.type === 'account' || String(s.id).startsWith('user_')) return 'account';
+  if (String(s.id).startsWith('ip_')) return 'legacy';
+  return 'device';
+}
+function supporterEmail(s) {
+  return supporterKind(s) === 'account' ? (s.email || null) : (s.lastEmail || null);
+}
+
+function supporterClicks(s) {
+  const value = Number(s?.clicks);
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+function supporterCellHtml(s) {
+  const kind = supporterKind(s);
+  const email = supporterEmail(s);
+  const tag = (t) => `<span style="font-size:0.7rem; color:rgba(223,246,242,0.5);">${t}</span>`;
+  if (kind === 'account') {
+    return `<strong style="color: var(--aurora-cyan);">${escapeHtml(email || '(no email)')}</strong> ${tag('account')}`;
+  }
+  const label = kind === 'legacy' ? 'legacy IP' : 'device';
+  return `${escapeHtml(maskId(s.id))} ${tag(label)}` +
+    (email ? `<div style="font-size:0.75rem; color: var(--aurora-cyan); margin-top:2px;">signed in as ${escapeHtml(email)}</div>` : '');
+}
+
+function renderSupportersTable() {
+  const tbody = document.getElementById('supporters-table-body');
+  document.getElementById('kpi-unique-supporters').textContent = latestSupporterDocs.filter(s => supporterKind(s) !== 'account').length.toLocaleString();
+
+  if (!latestSupporterDocs.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No supporters yet.</td></tr>`;
+    document.getElementById('kpi-last-support').textContent = 'None yet';
+    return;
+  }
+
+  const sorted = [...latestSupporterDocs].sort((a, b) => {
+    const lastA = tsToMillis(a.lastClickAt);
+    const lastB = tsToMillis(b.lastClickAt);
+    const isCooldownA = lastA ? (SUPPORT_COOLDOWN_MS - (Date.now() - lastA)) > 0 : false;
+    const isCooldownB = lastB ? (SUPPORT_COOLDOWN_MS - (Date.now() - lastB)) > 0 : false;
+
+    if (currentSortMode === 'votes') return supporterClicks(b) - supporterClicks(a) || lastB - lastA;
+    if (currentSortMode === 'cooldown') {
+      if (isCooldownA !== isCooldownB) return isCooldownA ? -1 : 1;
+      return lastB - lastA;
+    }
+    return lastB - lastA;
+  });
+
+  const mostRecent = [...latestSupporterDocs].sort((a, b) => tsToMillis(b.lastClickAt) - tsToMillis(a.lastClickAt))[0];
+  const mostRecentMillis = mostRecent ? tsToMillis(mostRecent.lastClickAt) : 0;
+  document.getElementById('kpi-last-support').textContent = mostRecentMillis ? getRelativeTimeAgo(new Date(mostRecentMillis)) : 'None yet';
+
+  let rows = '';
+  sorted.forEach((s) => {
+    const lastClickMillis = tsToMillis(s.lastClickAt);
+    const lastClickDate = lastClickMillis ? new Date(lastClickMillis) : null;
+    const remainingMs = lastClickDate ? SUPPORT_COOLDOWN_MS - (Date.now() - lastClickDate.getTime()) : 0;
+    const isCooldown = remainingMs > 0;
+    const cooldownLabel = isCooldown ? `<span class="event-tag closed">On cooldown</span>` : `<span class="event-tag opened">Ready</span>`;
+
+    rows += `
+      <tr class="clickable-row" data-id="${escapeHtml(s.id)}">
+        <td title="Click to view details">${supporterCellHtml(s)}</td>
+        <td>${supporterClicks(s).toLocaleString()}</td>
+        <td><strong style="color: var(--support-blue);">${lastClickDate ? getRelativeTimeAgo(lastClickDate) : 'N/A'}</strong></td>
+        <td>${cooldownLabel}</td>
+        <td class="note-cell">
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <input type="text" class="input-text supporter-note-input" data-id="${escapeHtml(s.id)}" value="${escapeHtml(s.note || '')}" placeholder="Who is this?" style="padding: 6px 8px; font-size: 0.8rem;">
+            <button class="btn btn-publish save-note-btn" data-id="${escapeHtml(s.id)}" style="padding: 6px 10px; font-size: 0.75rem;">Save</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  });
+
+  tbody.innerHTML = rows;
+
+  tbody.querySelectorAll('.clickable-row').forEach(row => {
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.note-cell')) return; // editing a note must not open the detail popup
+      const docId = row.getAttribute('data-id');
+      const s = sorted.find(item => item.id === docId);
+      if (!s) return;
+      const lastClickMillis = tsToMillis(s.lastClickAt);
+      const lastClickDate = lastClickMillis ? new Date(lastClickMillis) : null;
+      const remainingMs = lastClickDate ? SUPPORT_COOLDOWN_MS - (Date.now() - lastClickDate.getTime()) : 0;
+
+      const kind = supporterKind(s);
+      showLogDetailsModal({
+        idLabel: kind === 'account' ? 'Account ID (Firebase UID)' : kind === 'legacy' ? 'Supporter ID (Legacy Keyed Hash of IP)' : 'Device ID (Keyed Hash)',
+        emailLabel: kind === 'account' ? 'Account Email' : 'Last Signed-in Email',
+        email: supporterEmail(s),
+        deviceId: kind === 'account' ? s.id.replace(/^user_/, '') : s.id,
+        clicks: supporterClicks(s),
+        timeStr: lastClickDate ? formatHKTTime(lastClickDate) : 'N/A',
+        timeAgo: lastClickDate ? getRelativeTimeAgo(lastClickDate) : 'N/A',
+        isOnCooldown: remainingMs > 0,
+        note: s.note
+      });
+    });
+  });
+
+  tbody.querySelectorAll('.save-note-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = e.target.getAttribute('data-id');
+      const input = tbody.querySelector(`.supporter-note-input[data-id="${CSS.escape(id)}"]`);
+      const note = input ? input.value.trim() : '';
+      try {
+        await updateDoc(doc(db, "supporters", id), { note });
+        toast("Note saved");
+      } catch (err) { uiError(err.message, "Couldn't save note"); }
+    });
+  });
+}
+
+function auditHkt(value) {
+  if (!value) return '—';
+  const date = value.toDate ? value.toDate() : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+
+function auditEsc(value) { return escapeHtml(value ?? ''); }
+
+function renderPhotoDownloadAudit() {
+  const queryText = (document.getElementById('photo-audit-search').value || '').trim().toLowerCase();
+  const logs = photoAuditLogs.filter(item => [item.email, item.uid, item.photoTitle, item.folderPath, item.downloadId, item.watermarkRef, item.batchId]
+    .some(value => String(value || '').toLowerCase().includes(queryText)));
+  document.getElementById('photo-audit-recent-count').textContent = String(photoAuditLogs.length);
+  document.getElementById('photo-audit-caption').textContent = `Showing ${logs.length} matching rows from ${photoAuditLogs.length} recent records. Audit logs are kept permanently.`;
+  const logBody = document.getElementById('photo-audit-logs-body');
+  logBody.innerHTML = logs.length ? logs.map(item => `
+    <tr>
+      <td>${auditEsc(auditHkt(item.eventTime || item.downloadedAt))}</td>
+      <td>${auditEsc(item.email || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.displayName || '')}</span></td>
+      <td title="${auditEsc(item.uid || '')}">${auditEsc(item.uid || '—')}</td>
+      <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.folderPath || 'Uncategorized')}</span></td>
+      <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br><span style="color:rgba(223,246,242,.5);">Batch: ${auditEsc(item.batchId || 'single')}</span></td>
+      <td>${auditEsc(item.device || 'Unknown')} / ${auditEsc(item.browser || 'Unknown')}</td>
+      <td title="Keyed IP hash; not a raw IP">${auditEsc(item.networkHash || 'Not configured')}</td>
+      <td>${auditEsc(item.outputFormat || 'jpg')}<br>${Number(item.outputBytes || 0).toLocaleString()} bytes</td>
+    </tr>`).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+
+  const popularBody = document.getElementById('photo-audit-popular-body');
+  const popular = photoAuditPhotoStats.filter(item => item.photoDocId).sort((a, b) => Number(b.totalDownloads || 0) - Number(a.totalDownloads || 0)).slice(0, 20);
+  popularBody.innerHTML = popular.length ? popular.map(item => `
+    <tr><td>${auditEsc(item.photoTitle || item.photoDocId)}</td><td>${auditEsc(item.folderPath || 'Uncategorized')}</td><td>${Number(item.totalDownloads || 0).toLocaleString()}</td><td>${auditEsc(auditHkt(item.lastDownloadedAt))}</td></tr>`).join('') : '<tr><td colspan="4">No photo downloads recorded yet.</td></tr>';
+}
+
+function loadPhotoDownloadAudit() {
+  if (photoAuditLoaded) return;
+  photoAuditLoaded = true;
+  photoAuditUnsubs.push(onSnapshot(doc(db, 'photoDownloadStats', 'summary'), snap => {
+    const data = snap.exists() ? snap.data() : {};
+    document.getElementById('photo-audit-total').textContent = Number(data.totalDownloads || 0).toLocaleString();
+    document.getElementById('photo-audit-people').textContent = Number(data.uniqueAccounts ?? data.uniquePeople ?? 0).toLocaleString();
+    document.getElementById('photo-audit-last').textContent = auditHkt(data.lastDownloadAt);
+  }, err => console.error('Could not load download summary:', err)));
+  photoAuditUnsubs.push(onSnapshot(query(collection(db, 'photoDownloadLogs'), orderBy('eventTime', 'desc'), limit(500)), snap => {
+    photoAuditLogs = snap.docs.map(item => ({ id: item.id, ...item.data() }));
+    renderPhotoDownloadAudit();
+  }, err => console.error('Could not load download records:', err)));
+  photoAuditUnsubs.push(onSnapshot(collection(db, 'photoDownloadStats'), snap => {
+    photoAuditPhotoStats = snap.docs.filter(item => item.id !== 'summary').map(item => ({ id: item.id, ...item.data() }));
+    renderPhotoDownloadAudit();
+  }, err => console.error('Could not load photo statistics:', err)));
+}
+
+document.getElementById('photo-audit-search').addEventListener('input', renderPhotoDownloadAudit);
+document.getElementById('photo-audit-export-btn').addEventListener('click', () => {
+  const fields = ['downloadedAtHKT', 'eventTimeHkt', 'email', 'displayName', 'uid', 'photoTitle', 'folderPath', 'photoDocId', 'downloadId', 'watermarkRef', 'batchId', 'action', 'device', 'browser', 'networkHash', 'outputFormat', 'outputBytes', 'maxWidth', 'status'];
+  const csvCell = value => {
+    let text = String(value ?? '');
+    if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const rows = photoAuditLogs.map(item => ({ ...item, downloadedAtHKT: auditHkt(item.eventTime || item.downloadedAt) }));
+  const csv = [fields.join(','), ...rows.map(item => fields.map(field => csvCell(item[field])).join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `aurora-photo-download-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+});
+
+/* =========================================================================
+   PHOTOS TAB — private Cloudinary uploads and server-proxied previews
+   ========================================================================= */
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+let allFolders = [];
+let allImages = [];
+const UNSORTED = '__unsorted__';   // photos uploaded before folders were required
+let selectedFolderId = null;       // folder id, UNSORTED, or null when there are no folders
+
+const folderTreeEl = document.getElementById('folder-tree');
+const photosGridAdminEl = document.getElementById('photos-grid-admin');
+const currentFolderTitleEl = document.getElementById('current-folder-title');
+const newSubfolderBtn = document.getElementById('new-subfolder-btn');
+const newRootFolderBtn = document.getElementById('new-root-folder-btn');
+const dropzoneEl = document.getElementById('upload-dropzone');
+const fileInputEl = document.getElementById('upload-file-input');
+const uploadProgressListEl = document.getElementById('upload-progress-list');
+
+async function apiPost(path, payload) {
+  const token = await auth.currentUser.getIdToken();
+  const res = await apiFetch(API_BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload || {})
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+const adminPhotoObjectUrls = new Map(); // imageId -> object URL, kept across re-renders so thumbnails never refetch
+async function loadAdminPhotoImage(imageEl) {
+  if (imageEl.dataset.loading === 'true' || imageEl.dataset.loaded === 'true') return;
+  const imageId = imageEl.dataset.adminPhotoImage;
+  const cachedUrl = adminPhotoObjectUrls.get(imageId);
+  if (cachedUrl) { imageEl.src = cachedUrl; imageEl.dataset.loaded = 'true'; return; }
+  imageEl.dataset.loading = 'true';
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const res = await apiFetch(`${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageId)}&variant=thumb`, {
+      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
+    });
+    if (!res.ok) throw new Error(`Photo preview unavailable (${res.status})`);
+    const blob = await res.blob();
+    let objectUrl = adminPhotoObjectUrls.get(imageId);
+    if (!objectUrl) { objectUrl = URL.createObjectURL(blob); adminPhotoObjectUrls.set(imageId, objectUrl); }
+    if (imageEl.isConnected) { imageEl.src = objectUrl; imageEl.dataset.loaded = 'true'; }
+  } catch {
+    imageEl.alt = `${imageEl.alt} (preview unavailable)`;
+  } finally {
+    imageEl.dataset.loading = 'false';
+  }
+}
+
+function observeAdminPhotoImages() {
+  const images = photosGridAdminEl.querySelectorAll('img[data-admin-photo-image]:not([data-loaded])');
+  if ('IntersectionObserver' in window) {
+    adminPhotoObserver = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) { adminPhotoObserver.unobserve(entry.target); loadAdminPhotoImage(entry.target); }
+    }), { rootMargin: '300px' });
+    images.forEach(image => adminPhotoObserver.observe(image));
+  } else images.forEach(loadAdminPhotoImage);
+}
+
+async function loadPhotosTabData() {
+  folderTreeEl.innerHTML = '<p class="empty-state">Loading folders…</p>';
+  try {
+    const [foldersSnap, imagesSnap] = await Promise.all([
+      getDocs(collection(db, "galleryFolders")),
+      getDocs(collection(db, "galleryImages"))
+    ]);
+    allFolders = foldersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    allImages = imagesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    folderTreeEl.innerHTML = `<p class="empty-state" style="color:var(--aurora-red);">Failed to load: ${escapeHtml(err.message)}</p>`;
+    return;
+  }
+  refreshPhotosUi();
+}
+
+// Local state is the source of truth after the first load; every change updates it
+// and repaints immediately, then syncs with Firestore in the background.
+function refreshPhotosUi() {
+  renderFolderTree();
+  renderPhotosGridAdmin();
+}
+
+const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+function childrenOf(parentId) {
+  return allFolders.filter(f => (f.parentId || null) === (parentId || null)).sort(byName);
+}
+function descendantIds(folderId) {
+  const ids = [];
+  const walk = id => childrenOf(id).forEach(child => { ids.push(child.id); walk(child.id); });
+  walk(folderId);
+  return ids;
+}
+const hasUnsortedImages = () => allImages.some(img => !img.folderId);
+function defaultSelection() {
+  const first = childrenOf(null)[0];
+  return first ? first.id : (hasUnsortedImages() ? UNSORTED : null);
+}
+function ensureValidSelection() {
+  const valid = selectedFolderId === UNSORTED
+    ? hasUnsortedImages()
+    : selectedFolderId !== null && allFolders.some(f => f.id === selectedFolderId);
+  if (!valid) selectedFolderId = defaultSelection();
+}
+
+function renderFolderTree() {
+  ensureValidSelection();
+
+  function renderLevel(parentId, depth) {
+    return childrenOf(parentId).map(folder => `
+      <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}" style="padding-left:${12 + depth * 16}px;">
+        <span class="folder-name">${escapeHtml(folder.name)}</span>
+        <span class="folder-count">${allImages.filter(i => i.folderId === folder.id).length}</span>
+      </div>
+      ${renderLevel(folder.id, depth + 1)}`).join('');
+  }
+
+  const unsorted = hasUnsortedImages()
+    ? `<div class="folder-node ${selectedFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}"><span class="folder-name">Unsorted</span><span class="folder-count">${allImages.filter(i => !i.folderId).length}</span></div>`
+    : '';
+  const tree = renderLevel(null, 0) + unsorted;
+  folderTreeEl.innerHTML = tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>';
+
+  const activeFolder = allFolders.find(f => f.id === selectedFolderId);
+  newSubfolderBtn.disabled = !activeFolder;
+  currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'No folder selected');
+  document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'None';
+
+  const canUpload = !!activeFolder;
+  dropzoneEl.classList.toggle('disabled', !canUpload);
+  dropzoneEl.setAttribute('aria-disabled', String(!canUpload));
+  if (!uploadsRunning) document.getElementById('dz-title').textContent = canUpload ? 'Drag & drop photos here' : 'Select or create a folder to upload photos';
+}
+
+folderTreeEl.addEventListener('click', (e) => {
+  const node = e.target.closest('.folder-node');
+  if (!node) return;
+  selectedFolderId = node.dataset.folderId;
+  refreshPhotosUi();
+});
+
+folderTreeEl.addEventListener('contextmenu', (e) => {
+  const node = e.target.closest('.folder-node');
+  if (!node) return;
+  const id = node.dataset.folderId;
+  if (id === UNSORTED) { e.preventDefault(); return; }
+  openContextMenu(e, node, [
+    { label: 'Rename', run: () => renameFolder(id) },
+    { label: 'Delete', danger: true, run: () => deleteFolder(id) }
+  ]);
+});
+
+// Folder names become part of the "a/b/c" path stored on every photo.
+async function cleanFolderName(raw, parentId, ignoreId) {
+  const name = String(raw ?? '').trim();
+  if (!name) return null;
+  if (name.includes('/')) { await uiAlert('Folder names cannot contain "/".', { title: 'Invalid name' }); return null; }
+  if (name.length > 80) { await uiAlert('Folder names can be at most 80 characters.', { title: 'Name too long' }); return null; }
+  const clash = childrenOf(parentId).some(f => f.id !== ignoreId && f.name.toLowerCase() === name.toLowerCase());
+  if (clash) { await uiAlert('A folder with that name already exists here.', { title: 'Name taken' }); return null; }
+  return name;
+}
+
+async function createFolder(parentId) {
+  const raw = await uiPrompt(parentId ? 'Name for the new subfolder:' : 'Name for the new folder:', { title: parentId ? 'New subfolder' : 'New folder', placeholder: 'e.g. Summer Camp 2026', okText: 'Create' });
+  const name = await cleanFolderName(raw, parentId);
+  if (!name) return;
+  const parent = allFolders.find(f => f.id === parentId);
+  const path = parent ? `${parent.path}/${name}` : name;
+
+  // Show it right away; the write happens in the background.
+  const ref = doc(collection(db, "galleryFolders"));
+  const folder = { id: ref.id, name, parentId: parentId || null, path };
+  const previousSelection = selectedFolderId;
+  allFolders.push(folder);
+  selectedFolderId = folder.id;
+  refreshPhotosUi();
+  folderTreeEl.querySelector(`[data-folder-id="${CSS.escape(folder.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+  try {
+    const batch = writeBatch(db);
+    batch.set(ref, { name, parentId: parentId || null, path, createdAt: serverTimestamp() });
+    addAdminLog(batch, 'photoAdminLogs', 'folder.create', path, {
+      folderId: ref.id,
+      folderName: name,
+      parentPath: parent ? parent.path : undefined
+    });
+    await batch.commit();
+  } catch (err) {
+    allFolders = allFolders.filter(f => f.id !== folder.id);
+    selectedFolderId = previousSelection;
+    refreshPhotosUi();
+    uiError(err.message, "Couldn't create folder");
+  }
+}
+
+async function renameFolder(folderId) {
+  const folder = allFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  const raw = await uiPrompt('New name for this folder:', { title: 'Rename folder', defaultValue: folder.name, okText: 'Rename' });
+  if (raw === null) return;
+  const name = await cleanFolderName(raw, folder.parentId, folder.id);
+  if (!name || name === folder.name) return;
+
+  const parent = allFolders.find(f => f.id === folder.parentId);
+  const oldPath = folder.path;
+  const newPath = parent ? `${parent.path}/${name}` : name;
+  const affectedIds = new Set([folder.id, ...descendantIds(folder.id)]);
+  const repath = p => newPath + String(p).slice(oldPath.length);
+
+  // Subfolders and photos store the full path, so they all need the new one.
+  const writes = [];
+  allFolders.forEach(f => {
+    if (!affectedIds.has(f.id)) return;
+    const fields = f.id === folder.id ? { name, path: newPath } : { path: repath(f.path) };
+    Object.assign(f, fields);
+    writes.push({ ref: doc(db, "galleryFolders", f.id), fields });
+  });
+  allImages.forEach(img => {
+    if (!affectedIds.has(img.folderId)) return;
+    const folderPath = allFolders.find(f => f.id === img.folderId).path;
+    img.folderPath = folderPath;
+    writes.push({ ref: doc(db, "galleryImages", img.id), fields: { folderPath } });
+  });
+  refreshPhotosUi();
+
+  try {
+    const CHUNK = 399; // 400-write batch limit, minus one slot for the log entry
+    for (let i = 0; i < writes.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      writes.slice(i, i + CHUNK).forEach(w => batch.update(w.ref, w.fields));
+      // The log goes in the final commit, so it only exists if every rewrite succeeded.
+      if (i + CHUNK >= writes.length) {
+        addAdminLog(batch, 'photoAdminLogs', 'folder.rename', newPath, {
+          folderId: folder.id,
+          oldPath,
+          newPath,
+          subfolders: affectedIds.size - 1,
+          photos: allImages.filter(img => affectedIds.has(img.folderId)).length
+        });
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    uiError(err.message, "Couldn't rename folder");
+    loadPhotosTabData();
+  }
+}
+
+async function deleteFolder(folderId) {
+  const folder = allFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  if (childrenOf(folderId).length > 0) { uiAlert('This folder still has subfolders. Delete those first.', { title: 'Folder not empty' }); return; }
+  if (allImages.some(img => img.folderId === folderId)) { uiAlert('Delete the photos in this folder first.', { title: 'Folder not empty' }); return; }
+  if (!await uiConfirm(`"${folder.name}" will be deleted.`, { title: 'Delete folder?', okText: 'Delete' })) return;
+
+  const previousFolders = allFolders;
+  const previousSelection = selectedFolderId;
+  allFolders = allFolders.filter(f => f.id !== folderId);
+  if (selectedFolderId === folderId) selectedFolderId = folder.parentId || null;
+  refreshPhotosUi();
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "galleryFolders", folderId));
+    addAdminLog(batch, 'photoAdminLogs', 'folder.delete', folder.path, { folderId, folderName: folder.name });
+    await batch.commit();
+  } catch (err) {
+    allFolders = previousFolders;
+    selectedFolderId = previousSelection;
+    refreshPhotosUi();
+    uiError(err.message, "Couldn't delete folder");
+  }
+}
+
+newRootFolderBtn.addEventListener('click', () => createFolder(null));
+newSubfolderBtn.addEventListener('click', () => { if (allFolders.some(f => f.id === selectedFolderId)) createFolder(selectedFolderId); });
+
+let adminPhotoObserver = null;
+function renderPhotosGridAdmin() {
+  if (adminPhotoObserver) { adminPhotoObserver.disconnect(); adminPhotoObserver = null; }
+  ensureValidSelection();
+  const imgs = selectedFolderId === null ? []
+    : selectedFolderId === UNSORTED ? allImages.filter(img => !img.folderId)
+    : allImages.filter(img => img.folderId === selectedFolderId);
+
+  if (imgs.length === 0) {
+    photosGridAdminEl.innerHTML = `<div class="empty-state">${selectedFolderId === null
+      ? 'Create a folder to start adding photos.'
+      : 'No photos here yet.<br>Drop some into the box above to get started.'}</div>`;
+    return;
+  }
+
+  photosGridAdminEl.innerHTML = imgs.map(img => {
+    const cachedUrl = adminPhotoObjectUrls.get(img.id);
+    return `
+    <div class="photo-admin-card" data-img-id="${escapeHtml(img.id)}">
+      ${img.publicId
+        ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy"${cachedUrl ? ` src="${cachedUrl}" data-loaded="true"` : ''}>`
+        : `<div style="padding:10px; font-size:0.75rem; color:#ffb3b3; overflow-wrap:anywhere;" title="Old record without a private file. Remove it and re-upload.">${escapeHtml(img.name || 'Old photo')} (no file)</div>`}
+      <div class="photo-admin-cap">${escapeHtml(img.title || img.name || '')}</div>
+    </div>`;
+  }).join('');
+
+  observeAdminPhotoImages();
+}
+
+photosGridAdminEl.addEventListener('contextmenu', (e) => {
+  const card = e.target.closest('.photo-admin-card');
+  if (!card) return;
+  const id = card.dataset.imgId;
+  openContextMenu(e, card, [
+    { label: 'Rename', run: () => renamePhoto(id) },
+    { label: 'Delete', danger: true, run: () => deletePhoto(id) }
+  ]);
+});
+
+async function renamePhoto(imageId) {
+  const img = allImages.find(x => x.id === imageId);
+  if (!img) return;
+  const current = img.title || String(img.name || '').replace(/\.[^/.]+$/, '');
+  const raw = await uiPrompt('New name for this photo:', { title: 'Rename photo', defaultValue: current, okText: 'Rename' });
+  if (raw === null) return;
+  const title = raw.trim().slice(0, 200);
+  if (!title || title === img.title) return;
+
+  const previousTitle = img.title;
+  img.title = title;
+  renderPhotosGridAdmin();
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "galleryImages", imageId), { title });
+    addAdminLog(batch, 'photoAdminLogs', 'photo.rename', title, {
+      imageId,
+      oldTitle: previousTitle || current,
+      newTitle: title,
+      fileName: img.name,
+      folderPath: img.folderPath
+    });
+    await batch.commit();
+  } catch (err) {
+    img.title = previousTitle;
+    renderPhotosGridAdmin();
+    uiError(err.message, "Couldn't rename photo");
+  }
+}
+
+async function deletePhoto(imageId) {
+  const img = allImages.find(x => x.id === imageId);
+  if (!img || !await uiConfirm('This photo will be permanently deleted.', { title: 'Delete photo?', okText: 'Delete' })) return;
+  try {
+    await apiPost('/api/delete-photo', { imageId });
+  } catch (err) {
+    uiError(err.message, "Couldn't delete photo");
+    return;
+  }
+  allImages = allImages.filter(x => x.id !== imageId);
+  const url = adminPhotoObjectUrls.get(imageId);
+  if (url) { URL.revokeObjectURL(url); adminPhotoObjectUrls.delete(imageId); }
+  refreshPhotosUi();
+  toast('Photo deleted');
+}
+
+/* ---------- right-click menu ---------- */
+let ctxMenuEl = null;
+let ctxTarget = null;
+function closeContextMenu() {
+  if (!ctxMenuEl) return;
+  ctxMenuEl.remove();
+  ctxTarget?.classList.remove('ctx-open');
+  ctxMenuEl = null;
+  ctxTarget = null;
+}
+function openContextMenu(event, target, items) {
+  event.preventDefault();
+  closeContextMenu();
+  const menu = document.createElement('div');
+  menu.className = 'ctx-menu';
+  menu.setAttribute('role', 'menu');
+  items.forEach(item => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ctx-item' + (item.danger ? ' danger' : '');
+    button.setAttribute('role', 'menuitem');
+    button.textContent = item.label;
+    button.addEventListener('click', () => { closeContextMenu(); item.run(); });
+    menu.appendChild(button);
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const buttons = Array.from(menu.querySelectorAll('.ctx-item'));
+    const next = buttons.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+    buttons[(next + buttons.length) % buttons.length].focus();
+  });
+  document.body.appendChild(menu);
+  menu.style.left = Math.max(4, Math.min(event.clientX, window.innerWidth - menu.offsetWidth - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(event.clientY, window.innerHeight - menu.offsetHeight - 4)) + 'px';
+  target.classList.add('ctx-open');
+  ctxMenuEl = menu;
+  ctxTarget = target;
+  menu.querySelector('.ctx-item').focus();
+}
+document.addEventListener('pointerdown', (e) => { if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeContextMenu(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeContextMenu(); });
+window.addEventListener('scroll', closeContextMenu, true);
+window.addEventListener('resize', closeContextMenu);
+window.addEventListener('blur', closeContextMenu);
+
+async function uploadToCloudinary(file, progressRow) {
+  const s = await apiPost('/api/sign-upload');
+  const form = new FormData();
+  form.append('file', file);
+  form.append('api_key', s.apiKey);
+  ['timestamp', 'signature', 'folder', 'public_id', 'overwrite', 'type', 'allowed_formats'].forEach(k => form.append(k, String(s[k])));
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(s.cloudName)}/image/upload`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        progressRow.querySelector('.upload-progress-pct').textContent = `${pct}%`;
+        progressRow.querySelector('.up-bar-fill').style.width = pct + '%';
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
+      else reject(new Error(`Cloudinary upload failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('Network error during upload.'));
+    xhr.send(form);
+  });
+}
+
+let dlgQueue = Promise.resolve();
+function openDialog(opts) {
+  const run = () => new Promise((resolve) => {
+    const ov = document.getElementById('ui-dialog');
+    const box = document.getElementById('ui-dlg-box');
+    const okBtn = document.getElementById('ui-dlg-ok');
+    const cancelBtn = document.getElementById('ui-dlg-cancel');
+    const inputWrap = document.getElementById('ui-dlg-input-wrap');
+    const input = document.getElementById('ui-dlg-input');
+    const kind = opts.kind || 'info';
+    box.className = 'dlg ' + kind;
+    document.getElementById('ui-dlg-title').textContent = opts.title || '';
+    document.getElementById('ui-dlg-msg').textContent = opts.message || '';
+    okBtn.textContent = opts.okText || 'OK';
+    okBtn.className = 'btn ' + (kind === 'danger' ? 'btn-danger' : 'btn-publish');
+    cancelBtn.textContent = opts.cancelText || 'Cancel';
+    cancelBtn.classList.toggle('hidden', !opts.showCancel);
+    inputWrap.classList.toggle('hidden', !opts.input);
+    if (opts.input) { input.value = opts.defaultValue || ''; input.placeholder = opts.placeholder || ''; input.type = opts.inputType || 'text'; }
+    ov.classList.remove('hidden');
+    setTimeout(() => (opts.input ? input : okBtn).focus(), 30);
+
+    function done(val) {
+      ov.classList.add('hidden');
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      ov.removeEventListener('mousedown', onBackdrop);
+      document.removeEventListener('keydown', onKey, true);
+      resolve(val);
+    }
+    const onOk = () => done(opts.input ? input.value : true);
+    const onCancel = () => done(opts.input ? null : false);
+    const onBackdrop = (e) => { if (e.target === ov) onCancel(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onOk(); }
+    };
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    ov.addEventListener('mousedown', onBackdrop);
+    document.addEventListener('keydown', onKey, true);
+  });
+  dlgQueue = dlgQueue.then(run, run);
+  return dlgQueue;
+}
+const uiAlert = (message, o = {}) => openDialog({ title: 'Notice', kind: 'info', okText: 'Got it', ...o, message });
+const uiError = (message, title = 'Something went wrong') => openDialog({ title, kind: 'error', okText: 'Close', message });
+const uiConfirm = (message, o = {}) => openDialog({ title: 'Are you sure?', kind: 'danger', showCancel: true, okText: 'Confirm', ...o, message });
+const uiPrompt = (message, o = {}) => openDialog({ title: 'Enter a value', kind: 'prompt', showCancel: true, input: true, okText: 'Save', ...o, message });
+
+function toast(msg, isError) {
+  const wrap = document.getElementById('toast-wrap');
+  const t = document.createElement('div');
+  t.className = 'toast' + (isError ? ' error' : '');
+  t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+function makeProgressRow(file) {
+  const row = document.createElement('div');
+  row.className = 'upload-progress-row';
+  row.innerHTML = `
+    <div class="up-thumb"><img alt=""></div>
+    <div class="up-meta">
+      <span class="upload-progress-name">${escapeHtml(file.name)}</span>
+      <div class="up-bar"><div class="up-bar-fill"></div></div>
+    </div>
+    <span class="upload-progress-pct">Waiting</span>`;
+  try {
+    const img = row.querySelector('img');
+    const url = URL.createObjectURL(file);
+    img.src = url;
+    img.onload = () => URL.revokeObjectURL(url);
+  } catch (e) {}
+  uploadProgressListEl.appendChild(row);
+  return row;
+}
+
+function markRow(row, ok, msg) {
+  row.classList.add(ok ? 'done' : 'failed');
+  row.querySelector('.upload-progress-pct').textContent = ok ? 'Done' : 'Failed';
+  row.querySelector('.up-bar-fill').style.width = '100%';
+  if (!ok && msg) {
+    const e = document.createElement('span');
+    e.className = 'up-error';
+    e.textContent = msg;
+    row.querySelector('.up-meta').appendChild(e);
+  }
+}
+
+let uploadsRunning = false;
+async function handleFiles(fileList) {
+  const all = Array.from(fileList);
+  const files = all.filter(f => f.type.startsWith('image/'));
+  const skipped = all.length - files.length;
+  if (skipped) toast(`${skipped} file${skipped > 1 ? 's' : ''} skipped (not an image)`, true);
+  if (files.length === 0) return;
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  const folderId = selectedFolderId;
+  const folder = allFolders.find(f => f.id === folderId);
+  if (!folder) { toast('Select or create a folder first', true); return; }
+  uploadsRunning = true;
+  dropzoneEl.classList.add('busy');
+  document.getElementById('dz-title').textContent = `Uploading ${files.length} photo${files.length > 1 ? 's' : ''}…`;
+  uploadProgressListEl.innerHTML = '';
+
+  const folderPath = folder.path;
+  const rows = files.map(makeProgressRow);
+  let okCount = 0, next = 0;
+
+  async function worker() {
+    while (next < files.length) {
+      const i = next++;
+      const file = files[i], row = rows[i];
+      try {
+        if (file.size > MAX_UPLOAD_BYTES) throw new Error('Larger than 10 MB');
+        const result = await uploadToCloudinary(file, row);
+        const record = {
+          folderId,
+          folderPath,
+          publicId: result.public_id,
+          name: file.name,
+          title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
+        };
+        const docRef = doc(collection(db, "galleryImages"));
+        const batch = writeBatch(db);
+        batch.set(docRef, { ...record, createdAt: serverTimestamp() });
+        addAdminLog(batch, 'photoAdminLogs', 'photo.upload', record.title, {
+          imageId: docRef.id,
+          fileName: file.name,
+          folderPath,
+          folderId,
+          sizeBytes: file.size
+        });
+        await batch.commit();
+        allImages.push({ id: docRef.id, ...record });
+        refreshPhotosUi();
+        okCount++;
+        markRow(row, true);
+      } catch (err) {
+        console.error(err);
+        markRow(row, false, err.message);
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+
+  const failed = files.length - okCount;
+  toast(failed ? `${okCount} uploaded, ${failed} failed` : `${okCount} photo${okCount > 1 ? 's' : ''} uploaded`, failed > 0);
+  uploadsRunning = false;
+  dropzoneEl.classList.remove('busy');
+  setTimeout(() => { if (!uploadsRunning) uploadProgressListEl.innerHTML = ''; }, failed ? 12000 : 4000);
+  refreshPhotosUi();
+}
+
+const uploadBlocked = () => { if (!allFolders.some(f => f.id === selectedFolderId)) { toast('Select or create a folder first', true); return true; } return uploadsRunning; };
+dropzoneEl.addEventListener('click', () => { if (!uploadBlocked()) fileInputEl.click(); });
+dropzoneEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!uploadBlocked()) fileInputEl.click(); }
+});
+document.addEventListener('paste', (e) => {
+  if (photosSection.classList.contains('hidden') || !photosLogsPane.classList.contains('hidden')) return;
+  const imgs = Array.from(e.clipboardData?.files || []).filter(f => f.type.startsWith('image/'));
+  if (imgs.length) handleFiles(imgs);
+});
+
+fileInputEl.addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
+dropzoneEl.addEventListener('dragover', (e) => { e.preventDefault(); if (!dropzoneEl.classList.contains('disabled')) dropzoneEl.classList.add('dragging'); });
+dropzoneEl.addEventListener('dragleave', () => dropzoneEl.classList.remove('dragging'));
+dropzoneEl.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzoneEl.classList.remove('dragging');
+  handleFiles(e.dataTransfer.files);
+});
+
+
+/* =========================================================================
+   ADMIN ACTIVITY LOGS (feedback deletions, photo uploads / renames / deletes)
+   Entries are append-only (see firestore.rules). Client-side actions write
+   their entry in the same batch as the change itself; photo deletion is logged
+   by the server (api/delete-photo.js) in the same commit as the deletion.
+   ========================================================================= */
+function cleanLogDetails(details) {
+  const out = {};
+  for (const [key, value] of Object.entries(details || {})) {
+    if (value === undefined || value === null || value === '') continue;
+    out[key] = typeof value === 'string' ? value.slice(0, 500) : value;
+  }
+  return out;
+}
+
+// Adds a log entry to an existing write batch, stamped with the signed-in admin.
+function addAdminLog(batch, collectionName, action, target, details) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('You are signed out.');
+  const entry = {
+    action,
+    actorUid: user.uid,
+    actorEmail: user.email || '',
+    createdAt: serverTimestamp(),
+    target: String(target || '').slice(0, 500),
+    details: cleanLogDetails(details)
+  };
+  const name = String(user.displayName || '').slice(0, 200);
+  if (name) entry.actorName = name;
+  batch.set(doc(collection(db, collectionName)), entry);
+}
+
+const FEEDBACK_ACTIONS = {
+  'feedback.delete': { label: 'Deleted feedback', group: 'delete', cls: 'delete' }
+};
+const PHOTO_ACTIONS = {
+  'photo.upload':  { label: 'Uploaded photo', group: 'upload', cls: 'upload' },
+  'photo.rename':  { label: 'Renamed photo',  group: 'rename', cls: 'rename' },
+  'photo.delete':  { label: 'Deleted photo',  group: 'delete', cls: 'delete' },
+  'folder.create': { label: 'Created folder', group: 'create', cls: 'create' },
+  'folder.rename': { label: 'Renamed folder', group: 'rename', cls: 'rename' },
+  'folder.delete': { label: 'Deleted folder', group: 'delete', cls: 'delete' }
+};
+
+function formatBytes(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  return v >= 1048576 ? `${(v / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(v / 1024))} KB`;
+}
+
+function logActorHtml(row) {
+  const label = row.actorName || row.actorEmail || 'Unknown admin';
+  const initial = String(label).trim().charAt(0).toUpperCase() || '?';
+  return `<div class="log-actor">
+    <span class="log-actor-av">${escapeHtml(initial)}</span>
+    <span class="log-actor-txt"><b>${escapeHtml(label)}</b>${row.actorName && row.actorEmail ? `<span>${escapeHtml(row.actorEmail)}</span>` : ''}</span>
+  </div>`;
+}
+
+function logTimeHtml(row) {
+  if (!row.date) return '<span class="log-note">just now</span>';
+  return `${escapeHtml(formatHKTTime(row.date))}<small>${escapeHtml(getRelativeTimeAgo(row.date))}</small>`;
+}
+
+const kv = (label, value) => value ? `<div class="log-detail">${escapeHtml(label)}: ${escapeHtml(value)}</div>` : '';
+
+function feedbackLogCells(row) {
+  const d = row.details || {};
+  const author = d.anonymous ? 'Anonymous' : [d.authorName, d.authorEmail].filter(Boolean).join(' · ');
+  return `<td><div class="log-target">${escapeHtml(row.target || '(untitled)')}</div>
+    ${d.excerpt ? `<div class="log-detail">${escapeHtml(d.excerpt)}${d.excerpt.length >= 200 ? '…' : ''}</div>` : ''}
+    ${kv('From', author)}${kv('Submitted', d.submittedAt)}</td>`;
+}
+
+function photoLogCells(row) {
+  const d = row.details || {};
+  let detail = '';
+  switch (row.action) {
+    case 'photo.upload':
+      detail = kv('File', d.fileName) + kv('Folder', d.folderPath) + kv('Size', formatBytes(d.sizeBytes)); break;
+    case 'photo.rename':
+      detail = kv('From', d.oldTitle) + kv('To', d.newTitle) + kv('Folder', d.folderPath); break;
+    case 'photo.delete':
+      detail = kv('File', d.fileName) + kv('Folder', d.folderPath); break;
+    case 'folder.create':
+      detail = kv('Inside', d.parentPath || 'Top level'); break;
+    case 'folder.rename':
+      detail = kv('Was', d.oldPath) + kv('Now', d.newPath)
+        + kv('Also updated', `${Number(d.subfolders || 0)} subfolder(s), ${Number(d.photos || 0)} photo(s)`); break;
+    case 'folder.delete':
+      detail = kv('Folder', d.folderName); break;
+  }
+  const isFolder = String(row.action).startsWith('folder.');
+  return `<td><div class="log-target">${escapeHtml(row.target || '—')}</div><div class="log-detail">${isFolder ? 'Folder' : 'Photo'}</div></td>
+    <td>${detail || '<span class="log-note">—</span>'}</td>`;
+}
+
+function createLogView(cfg) {
+  const els = {
+    body: $id(cfg.bodyId), count: $id(cfg.countId), search: $id(cfg.searchId),
+    admin: $id(cfg.adminId), exportBtn: $id(cfg.exportId)
+  };
+  const view = { rows: [], unsub: null, loaded: false, error: null, query: '', actor: '', group: 'all' };
+  const columns = cfg.columns;
+
+  function skeleton() {
+    els.body.innerHTML = Array.from({ length: 5 }, () =>
+      `<tr class="skeleton-row">${Array.from({ length: columns }, () => '<td><div class="skeleton-bar"></div></td>').join('')}</tr>`).join('');
+  }
+
+  function filtered() {
+    const q = view.query.trim().toLowerCase();
+    return view.rows.filter(row => {
+      if (view.actor && row.actorEmail !== view.actor) return false;
+      if (view.group !== 'all' && (cfg.actions[row.action]?.group) !== view.group) return false;
+      if (!q) return true;
+      return [row.actorEmail, row.actorName, row.target, cfg.actions[row.action]?.label, JSON.stringify(row.details || {})]
+        .some(v => String(v || '').toLowerCase().includes(q));
+    });
+  }
+
+  function refreshActorOptions() {
+    const emails = [...new Set(view.rows.map(r => r.actorEmail).filter(Boolean))].sort();
+    const previous = view.actor;
+    els.admin.innerHTML = '<option value="">All admins</option>'
+      + emails.map(e => `<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join('');
+    els.admin.value = emails.includes(previous) ? previous : '';
+    view.actor = els.admin.value;
+  }
+
+  function render() {
+    if (view.error) {
+      const denied = view.error.code === 'permission-denied';
+      els.body.innerHTML = `<tr><td colspan="${columns}" class="empty-cell">${denied
+        ? 'Access to the activity log was denied. Deploy the latest firestore.rules, then sign out and back in.'
+        : `The activity log could not be loaded (${escapeHtml(view.error.code || 'error')}).`}</td></tr>`;
+      els.count.textContent = '';
+      return;
+    }
+    if (!view.loaded) { skeleton(); return; }
+    const rows = filtered();
+    els.count.textContent = `${rows.length} of ${view.rows.length} entr${view.rows.length === 1 ? 'y' : 'ies'}`;
+    if (!rows.length) {
+      els.body.innerHTML = `<tr><td colspan="${columns}" class="empty-cell">${view.rows.length
+        ? 'No entries match your filters.' : 'No activity recorded yet. New actions will appear here instantly.'}</td></tr>`;
+      return;
+    }
+    els.body.innerHTML = rows.map(row => {
+      const meta = cfg.actions[row.action] || { label: row.action, cls: 'rename' };
+      return `<tr>
+        <td class="t-time">${logTimeHtml(row)}</td>
+        <td>${logActorHtml(row)}</td>
+        <td><span class="act-badge ${meta.cls}">${escapeHtml(meta.label)}</span></td>
+        ${cfg.cells(row)}
+      </tr>`;
+    }).join('');
+  }
+
+  view.start = function start() {
+    if (view.unsub) return;
+    view.loaded = false; view.error = null;
+    render();
+    view.unsub = onSnapshot(
+      query(collection(db, cfg.collection), orderBy('createdAt', 'desc'), limit(500)),
+      snap => {
+        view.rows = snap.docs.map(docSnap => {
+          const data = docSnap.data({ serverTimestamps: 'estimate' });
+          return { id: docSnap.id, ...data, date: data.createdAt?.toDate ? data.createdAt.toDate() : null };
+        });
+        view.loaded = true; view.error = null;
+        refreshActorOptions();
+        render();
+      },
+      err => { console.error(`Could not load ${cfg.collection}:`, err); view.error = err; render(); }
+    );
+  };
+
+  view.stop = function stop() {
+    if (view.unsub) { view.unsub(); view.unsub = null; }
+    view.rows = []; view.loaded = false; view.error = null;
+    els.body.innerHTML = '';
+    els.count.textContent = '';
+  };
+
+  view.setGroup = group => { view.group = group; render(); };
+
+  els.search.addEventListener('input', () => { view.query = els.search.value; render(); });
+  els.admin.addEventListener('change', () => { view.actor = els.admin.value; render(); });
+  // Refresh the "x minutes ago" labels without refetching anything.
+  setInterval(() => { if (view.loaded && els.body.offsetParent !== null) render(); }, 60000);
+
+  els.exportBtn.addEventListener('click', () => {
+    const rows = filtered();
+    if (!rows.length) { toast('Nothing to export', true); return; }
+    const cell = value => {
+      let text = String(value ?? '');
+      if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`; // neutralise spreadsheet formulas
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const header = ['time_hkt', 'admin_email', 'admin_name', 'admin_uid', 'action', 'item', 'details'];
+    const lines = rows.map(row => [
+      row.date ? formatHKTTime(row.date) : '', row.actorEmail, row.actorName || '', row.actorUid,
+      cfg.actions[row.action]?.label || row.action, row.target || '', JSON.stringify(row.details || {})
+    ].map(cell).join(','));
+    const csv = [header.join(','), ...lines].join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${cfg.fileName}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  return view;
+}
+
+const feedbackLogView = createLogView({
+  collection: 'feedbackAdminLogs', actions: FEEDBACK_ACTIONS, cells: feedbackLogCells, columns: 4,
+  bodyId: 'fblog-body', countId: 'fblog-count', searchId: 'fblog-search', adminId: 'fblog-admin', exportId: 'fblog-export',
+  fileName: 'aurora-feedback-activity-log'
+});
+const photoLogView = createLogView({
+  collection: 'photoAdminLogs', actions: PHOTO_ACTIONS, cells: photoLogCells, columns: 5,
+  bodyId: 'plog-body', countId: 'plog-count', searchId: 'plog-search', adminId: 'plog-admin', exportId: 'plog-export',
+  fileName: 'aurora-photo-activity-log'
+});
+
+const photosLogsPane = $id('photos-logs-pane');
+
+function bindSubtabs(buttons, panes, onOpen) {
+  const entries = Object.entries(buttons);
+  entries.forEach(([name, btn]) => btn.addEventListener('click', () => {
+    entries.forEach(([n, b]) => {
+      const on = n === name;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+      panes[n].classList.toggle('hidden', !on);
+    });
+    if (onOpen) onOpen(name);
+  }));
+}
+bindSubtabs(
+  { inbox: $id('fb-subtab-inbox'), logs: $id('fb-subtab-logs') },
+  { inbox: $id('fb-inbox-pane'), logs: $id('fb-logs-pane') },
+  name => { if (name === 'logs') feedbackLogView.start(); }
+);
+bindSubtabs(
+  { library: $id('photos-subtab-library'), logs: $id('photos-subtab-logs') },
+  { library: $id('photos-library-pane'), logs: photosLogsPane },
+  name => { if (name === 'logs') photoLogView.start(); }
+);
+$id('plog-filters').addEventListener('click', e => {
+  const btn = e.target.closest('[data-pa]');
+  if (!btn) return;
+  $id('plog-filters').querySelectorAll('.dest-btn').forEach(b => b.classList.toggle('active', b === btn));
+  photoLogView.setGroup(btn.getAttribute('data-pa'));
+});
