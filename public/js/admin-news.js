@@ -15,6 +15,9 @@ let initialized = false;
 let services;
 let newsItems = [];
 let drafts = [];
+let subscribers = [];
+let subscribersError = '';
+let subscribersLoaded = false;
 let editor = null;
 let editorDirty = false;
 let saveTimer = null;
@@ -45,7 +48,14 @@ const messages = {
     emailResult:(sent,failed,skipped) => `Email delivery: ${sent} sent, ${failed} failed, ${skipped} already sent.`,
     emailFailed:'Could not send news emails. The announcement is published; use Send / retry subscriber emails to try again.',
     eta:(seconds) => `Estimated time left: about ${seconds} seconds`,
-    noLogs:'No activity has been recorded.', saveFirst:'Start typing to create an auto-saved draft.'
+    noLogs:'No activity has been recorded.', saveFirst:'Start typing to create an auto-saved draft.',
+    subscribers:'News subscribers', subActive:'active', subLoading:'Loading subscribers…',
+    subFailed:'Could not load subscribers.', subSearch:'Search by email…', subRefresh:'Refresh',
+    subFilterActive:'Active only', subFilterUnsub:'Unsubscribed only', subFilterAll:'All',
+    subStatActive:'Active subscribers', subStatUnsub:'Unsubscribed', subStatTotal:'Total sign-ups',
+    subEmail:'Email', subLanguage:'Language', subStatus:'Status', subSince:'Subscribed on', subUntil:'Unsubscribed on',
+    subStatusActive:'Subscribed', subStatusOff:'Unsubscribed', subEmpty:'No subscribers match.',
+    subShowing:(shown,total) => `Showing ${shown} of ${total}`
   },
   zh: {
     loading:'正在載入公告……', loadFailed:'無法載入公告。',
@@ -63,7 +73,14 @@ const messages = {
     emailResult:(sent,failed,skipped) => `電郵發送：已寄出 ${sent} 封，失敗 ${failed} 封，已發送 ${skipped} 封。`,
     emailFailed:'無法發送消息電郵。公告已發布；請使用「發送／重試訂閱者電郵」再試。',
     eta:(seconds) => `預計剩餘時間：約 ${seconds} 秒`,
-    noLogs:'尚未有操作紀錄。', saveFirst:'輸入內容後便會自動建立草稿。'
+    noLogs:'尚未有操作紀錄。', saveFirst:'輸入內容後便會自動建立草稿。',
+    subscribers:'消息訂閱者', subActive:'位訂閱中', subLoading:'正在載入訂閱者……',
+    subFailed:'無法載入訂閱者。', subSearch:'以電郵搜尋……', subRefresh:'重新整理',
+    subFilterActive:'僅顯示訂閱中', subFilterUnsub:'僅顯示已取消', subFilterAll:'全部',
+    subStatActive:'訂閱中', subStatUnsub:'已取消訂閱', subStatTotal:'總登記數',
+    subEmail:'電郵', subLanguage:'語言', subStatus:'狀態', subSince:'訂閱時間', subUntil:'取消訂閱時間',
+    subStatusActive:'訂閱中', subStatusOff:'已取消', subEmpty:'沒有符合的訂閱者。',
+    subShowing:(shown,total) => `顯示 ${shown} / ${total}`
   }
 };
 
@@ -80,6 +97,7 @@ function setLanguage(language) {
   });
   $('news-language-btn').textContent = language === 'en' ? '繁體中文' : 'English';
   renderNewsList();
+  renderSubscribers();
 }
 
 function setEditorStatus(message, isError = false) {
@@ -194,10 +212,99 @@ async function loadNewsData() {
     newsItems = newsSnapshot.docs.map(item => ({ id:item.id, ...item.data() }));
     drafts = draftSnapshot.docs.map(item => ({ id:item.id, ...item.data() }));
     renderNewsList();
+    loadSubscribers();
   } catch (error) {
     console.error('Could not load news management data:', error);
     list.textContent = `${t().loadFailed} ${error.message}`;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Subscribers: who signed up for news emails and when. Admins can read
+// newsSubscriptions under firestore.rules, so no extra API is needed.
+// ---------------------------------------------------------------------------
+const formatDate = value => {
+  const ms = timeMillis(value);
+  if (!ms) return '—';
+  return new Date(ms).toLocaleString(lang() === 'zh' ? 'zh-HK' : 'en-HK', { dateStyle:'medium', timeStyle:'short' });
+};
+
+async function loadSubscribers() {
+  const table = $('news-sub-table');
+  if (table && !subscribersLoaded) table.innerHTML = `<div class="news-sub-empty">${escapeHtml(t().subLoading)}</div>`;
+  try {
+    const snapshot = await getDocs(collection(services.db, 'newsSubscriptions'));
+    subscribers = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+    subscribersError = '';
+    subscribersLoaded = true;
+  } catch (error) {
+    console.error('Could not load news subscribers:', error);
+    subscribers = [];
+    subscribersError = error.message || '';
+  }
+  renderSubscribers();
+}
+
+function renderSubscribers() {
+  const summary = $('news-sub-summary');
+  if (!summary) return;
+  const text = t();
+  const activeCount = subscribers.filter(item => item.subscribed === true).length;
+  const unsubCount = subscribers.length - activeCount;
+
+  summary.textContent = subscribersLoaded
+    ? `${text.subscribers}: ${activeCount} ${text.subActive}`
+    : text.subscribers;
+  $('news-sub-search').placeholder = text.subSearch;
+  $('news-sub-refresh').textContent = text.subRefresh;
+  const options = $('news-sub-filter').options;
+  options[0].textContent = text.subFilterActive;
+  options[1].textContent = text.subFilterUnsub;
+  options[2].textContent = text.subFilterAll;
+
+  $('news-sub-stats').innerHTML = `
+    <div class="news-sub-stat"><b>${activeCount}</b><span>${escapeHtml(text.subStatActive)}</span></div>
+    <div class="news-sub-stat"><b>${unsubCount}</b><span>${escapeHtml(text.subStatUnsub)}</span></div>
+    <div class="news-sub-stat"><b>${subscribers.length}</b><span>${escapeHtml(text.subStatTotal)}</span></div>`;
+
+  const table = $('news-sub-table');
+  if (!subscribersLoaded) {
+    table.innerHTML = subscribersError
+      ? `<div class="news-sub-empty">${escapeHtml(text.subFailed)} ${escapeHtml(subscribersError)}</div>`
+      : `<div class="news-sub-empty">${escapeHtml(text.subLoading)}</div>`;
+    return;
+  }
+
+  const query = $('news-sub-search').value.trim().toLowerCase();
+  const filter = $('news-sub-filter').value;
+  const rows = subscribers
+    .filter(item => filter === 'all' || (filter === 'active' ? item.subscribed === true : item.subscribed !== true))
+    .filter(item => !query || String(item.email || '').toLowerCase().includes(query))
+    .sort((a, b) => timeMillis(b.createdAt) - timeMillis(a.createdAt));
+
+  if (!rows.length) {
+    table.innerHTML = `<div class="news-sub-empty">${escapeHtml(text.subEmpty)}</div>`;
+    return;
+  }
+
+  table.innerHTML = `
+    <table class="news-sub-table">
+      <thead><tr>
+        <th>#</th><th>${escapeHtml(text.subEmail)}</th><th>${escapeHtml(text.subLanguage)}</th>
+        <th>${escapeHtml(text.subStatus)}</th><th>${escapeHtml(text.subSince)}</th><th>${escapeHtml(text.subUntil)}</th>
+      </tr></thead>
+      <tbody>${rows.map((item, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${escapeHtml(item.email || '—')}</td>
+          <td>${item.language === 'zh' ? '中文' : item.language === 'en' ? 'English' : '—'}</td>
+          <td><span class="news-sub-badge ${item.subscribed === true ? 'on' : 'off'}">${escapeHtml(item.subscribed === true ? text.subStatusActive : text.subStatusOff)}</span></td>
+          <td>${escapeHtml(formatDate(item.createdAt))}</td>
+          <td>${escapeHtml(item.subscribed === true ? '—' : formatDate(item.unsubscribedAt))}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="news-sub-empty" style="padding:10px;">${escapeHtml(text.subShowing(rows.length, subscribers.length))}</div>`;
 }
 
 function renderNewsList() {
@@ -502,6 +609,9 @@ export function initAdminNews(options) {
     $('news-review-btn').addEventListener('click', reviewDraft);
     $('news-review-back-btn').addEventListener('click', () => showNewsStep('zh'));
     $('news-translate-zh-btn').addEventListener('click', translateChinese);
+    $('news-sub-search').addEventListener('input', renderSubscribers);
+    $('news-sub-filter').addEventListener('change', renderSubscribers);
+    $('news-sub-refresh').addEventListener('click', loadSubscribers);
     fields.forEach(field => $(fieldElements[field]).addEventListener('input', scheduleSave));
   }
   return loadNewsData();
