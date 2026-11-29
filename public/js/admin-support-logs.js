@@ -173,7 +173,7 @@ function init() {
       let ipCell;
       let deviceCell;
       if (entry && entry.error) {
-        ipCell = `<span class="sl-bad">⚠ ${escapeHtml(entry.error)}</span>`;
+        ipCell = `<span class="sl-bad">${escapeHtml(entry.error)}</span>`;
         deviceCell = '<span class="sl-muted">—</span>';
       } else if (entry) {
         ipCell = `<code class="sl-ip">${escapeHtml(entry.ip)}</code>`;
@@ -182,8 +182,8 @@ function init() {
           ? `<div>${escapeHtml(deviceSummary(entry.device))}</div><details><summary>Raw details</summary><pre>${escapeHtml(raw)}</pre></details>`
           : '<span class="sl-muted">No device data</span>';
       } else {
-        ipCell = '<span class="sl-muted">🔒 Encrypted</span>';
-        deviceCell = '<span class="sl-muted">🔒 Encrypted</span>';
+        ipCell = '<span class="sl-muted">Encrypted</span>';
+        deviceCell = '<span class="sl-muted">Encrypted</span>';
       }
 
       return `<tr><td>${escapeHtml(created)}</td><td>${account}</td><td>${ipCell}</td><td>${deviceCell}</td><td class="sl-muted">Permanent</td></tr>`;
