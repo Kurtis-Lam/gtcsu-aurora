@@ -10,7 +10,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <!-- Load page tracking script -->
 <script type="module" src="js/analytics.js"></script>
-<script type="module" src="js/fx.js"></script>
 
 <style>
   :root {
@@ -233,12 +232,6 @@
   }
   .folder-node:hover { background: rgba(127,233,240,0.08); }
   .folder-node.active { background: rgba(46,230,184,0.15); color: #eafffb; font-weight:600; }
-  .folder-delete-btn {
-    background: transparent; border: none; color: rgba(255,107,107,0.7); cursor: pointer;
-    font-size: 0.8rem; padding: 2px 6px; border-radius: 4px; opacity: 0; transition: opacity 0.2s ease;
-  }
-  .folder-node:hover .folder-delete-btn { opacity: 1; }
-  .folder-delete-btn:hover { background: rgba(255,107,107,0.15); }
 
   .upload-dropzone {
     border: 2px dashed rgba(127,233,240,0.35); border-radius: 12px; padding: 20px;
@@ -260,11 +253,6 @@
   }
   .photo-admin-card { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
   .photo-admin-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .photo-admin-delete {
-    position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.6); color: #ff9b9b;
-    border: none; border-radius: 50%; width: 22px; height: 22px; cursor: pointer; font-size: 0.75rem;
-  }
-  .photo-admin-delete:hover { background: rgba(255,0,0,0.5); color: #fff; }
 
   /* Compact Bottom Chart Card */
   .bottom-chart-card {
@@ -651,7 +639,7 @@
   }
 
   .btn-publish { background: var(--aurora-teal); color: #050b12; }
-  .btn-publish:hover:not(:disabled) { opacity: 0.9; box-shadow: 0 0 10px rgba(46, 230, 184, 0.4); }
+  .btn-publish:hover:not(:disabled) { opacity: 0.9; }
 
   .btn:disabled {
     opacity: 0.45;
@@ -756,15 +744,18 @@
 
   /* =====================  POLISH LAYER  ===================== */
   html { scroll-behavior: smooth; }
+  html { background: var(--void); }
   body {
-    background:
-      radial-gradient(900px 500px at 10% -10%, rgba(47,230,184,0.10), transparent 60%),
-      radial-gradient(800px 500px at 100% 0%, rgba(143,140,240,0.10), transparent 60%),
-      var(--void);
-    background-attachment: fixed;
+    background: transparent;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
   }
+
+  /* Background video (same clip as the public site) */
+  .sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--void); pointer-events: none; }
+  .bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--void); }
+  .sky-overlay { position: absolute; inset: 0; background: rgba(5, 11, 18, 0.45); }
+  #login-view, #admin-view { position: relative; z-index: 1; }
   ::selection { background: rgba(47,230,184,0.3); }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-thumb { background: rgba(127,233,240,0.25); border-radius: 8px; }
@@ -779,19 +770,19 @@
     flex-wrap: wrap; gap: 12px;
   }
   h1 { letter-spacing: 0.02em; }
-  header h1 { font-size: 1.5rem; background: linear-gradient(90deg,#eafffb,var(--aurora-teal)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .user-avatar { object-fit: cover; box-shadow: 0 0 0 3px rgba(127,233,240,0.12); }
+  header h1 { font-size: 1.5rem; color: #eafffb; }
+  .user-avatar { object-fit: cover; }
   .nav-btn { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-weight: 600; }
   .nav-btn:hover:not(:disabled) { background: rgba(127,233,240,0.12); border-color: var(--aurora-cyan); transform: translateY(-1px); }
   .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-  .auth-card { box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 40px rgba(47,230,184,0.06); }
+  .auth-card { box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
 
   .tab-bar { gap: 6px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--card-border); padding-bottom: 0; }
   .tab-bar::-webkit-scrollbar { display: none; }
   .tab-btn { font-family: inherit; white-space: nowrap; border-radius: 10px 10px 0 0; border-bottom: 2px solid transparent; padding: 10px 18px; }
   .tab-btn:hover { color: #fff; background: rgba(127,233,240,0.06); }
-  .tab-btn.active { border-bottom-color: var(--aurora-teal); background: linear-gradient(180deg, transparent, rgba(47,230,184,0.12)); }
+  .tab-btn.active { border-bottom-color: var(--aurora-teal); background: rgba(47,230,184,0.1); }
 
   .kpi-card, .chart-card, .card, .supporters-table-wrap {
     box-shadow: 0 6px 24px rgba(0,0,0,0.25);
@@ -802,7 +793,7 @@
   .btn, .page-btn, .dest-btn, .expand-btn { font-family: inherit; }
   .btn:hover:not(:disabled) { transform: translateY(-1px); }
   .btn-delete:hover { background: rgba(255,107,107,0.25); color: #ffb3b3; }
-  .input-text:focus, .input-textarea:focus, .select-input:focus { outline: none; border-color: var(--aurora-teal); box-shadow: 0 0 0 3px rgba(47,230,184,0.15); }
+  .input-text:focus, .input-textarea:focus, .select-input:focus { outline: none; border-color: var(--aurora-teal); }
   .select-input { background: rgba(5,11,18,0.7); color: #fff; border: 1px solid rgba(127,233,240,0.25); border-radius: 8px; font-family: inherit; }
   .logs-table th, .supporters-table th { position: sticky; top: 0; }
   .modal-content { animation: pop .18s ease-out; }
@@ -823,9 +814,6 @@
   .folder-node.active { border-color: rgba(47,230,184,0.35); }
   .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .folder-count { font-size: 0.72rem; color: rgba(223,246,242,0.55); background: rgba(127,233,240,0.1); padding: 1px 8px; border-radius: 999px; }
-  .folder-delete-btn { opacity: 0; }
-  .folder-node:hover .folder-delete-btn, .folder-node.active .folder-delete-btn { opacity: 1; }
-  @media (hover: none) { .folder-delete-btn { opacity: 1; } }
 
   .upload-target {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -837,12 +825,13 @@
     position: relative; cursor: pointer; margin-bottom: 14px; padding: 34px 20px;
     display: flex; flex-direction: column; align-items: center; gap: 8px;
     border: 2px dashed rgba(127,233,240,0.4); border-radius: 16px;
-    background: linear-gradient(180deg, rgba(127,233,240,0.05), rgba(47,230,184,0.03));
+    background: rgba(127,233,240,0.04);
     transition: all .2s ease;
   }
   .upload-dropzone:hover { border-color: var(--aurora-teal); background: rgba(47,230,184,0.07); }
-  .upload-dropzone.dragging { border-color: var(--aurora-teal); background: rgba(47,230,184,0.14); transform: scale(1.01); box-shadow: 0 0 0 4px rgba(47,230,184,0.12), 0 0 30px rgba(47,230,184,0.15); }
+  .upload-dropzone.dragging { border-color: var(--aurora-teal); background: rgba(47,230,184,0.14); }
   .upload-dropzone.busy { opacity: .85; }
+  .upload-dropzone.disabled { opacity: .55; cursor: not-allowed; }
   .dz-icon {
     width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
     background: rgba(47,230,184,0.14); color: var(--aurora-teal); transition: transform .2s ease;
@@ -850,7 +839,7 @@
   .upload-dropzone:hover .dz-icon, .upload-dropzone.dragging .dz-icon { transform: translateY(-3px); }
   .dz-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
   .dz-sub { font-size: 0.8rem; color: rgba(223,246,242,0.6); }
-  .dz-btn { margin-top: 6px; padding: 9px 22px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; background: var(--aurora-teal); color: #050b12; box-shadow: 0 4px 16px rgba(47,230,184,0.3); }
+  .dz-btn { margin-top: 6px; padding: 9px 22px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; background: var(--aurora-teal); color: #050b12; }
 
   .upload-progress-list { margin: -2px 0 14px; gap: 8px; }
   .upload-progress-list:empty { display: none; }
@@ -860,7 +849,7 @@
   .up-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .upload-progress-name { max-width: 100%; font-size: 0.82rem; }
   .up-bar { height: 5px; border-radius: 5px; background: rgba(255,255,255,0.1); overflow: hidden; }
-  .up-bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--aurora-teal), var(--aurora-cyan)); transition: width .15s ease; }
+  .up-bar-fill { height: 100%; width: 0; background: var(--aurora-teal); transition: width .15s ease; }
   .upload-progress-row.done .up-bar-fill { background: var(--aurora-teal); }
   .upload-progress-row.failed .up-bar-fill { background: var(--aurora-red); }
   .upload-progress-pct { font-weight: 700; font-size: 0.8rem; min-width: 58px; text-align: right; }
@@ -880,12 +869,9 @@
     opacity: 0; transition: opacity .2s ease;
   }
   .photo-admin-card:hover .photo-admin-cap { opacity: 1; }
-  .photo-admin-delete { top: 6px; right: 6px; width: 26px; height: 26px; opacity: 0; transition: all .2s ease; display: grid; place-items: center; }
-  .photo-admin-card:hover .photo-admin-delete, .photo-admin-delete:focus-visible { opacity: 1; }
-  @media (hover: none) { .photo-admin-delete, .photo-admin-cap { opacity: 1; } }
+  @media (hover: none) { .photo-admin-cap { opacity: 1; } }
 
   .empty-state { grid-column: 1 / -1; text-align: center; padding: 40px 16px; color: rgba(223,246,242,0.55); font-size: 0.9rem; }
-  .empty-state .big { font-size: 2.2rem; display: block; margin-bottom: 8px; }
 
   .toast-wrap { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
   .toast { background: var(--deep); border: 1px solid var(--aurora-teal); color: #eafffb; padding: 10px 18px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: pop .2s ease-out; }
@@ -893,12 +879,18 @@
   @media (max-width: 900px) { .photos-manager-grid { grid-template-columns: 1fr; } .folder-tree { max-height: 240px; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
+  /* =====================  RIGHT-CLICK MENU  ===================== */
+  .ctx-menu { position: fixed; z-index: 30000; min-width: 160px; padding: 4px; background: var(--deep); border: 1px solid var(--card-border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+  .ctx-item { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 0.85rem; cursor: pointer; }
+  .ctx-item:hover, .ctx-item:focus-visible { background: rgba(127,233,240,0.12); outline: none; }
+  .ctx-item.danger { color: var(--aurora-red); }
+  .ctx-item.danger:hover, .ctx-item.danger:focus-visible { background: rgba(255,107,107,0.15); }
+  .photo-admin-card.ctx-open, .folder-node.ctx-open { border-color: var(--aurora-cyan); }
+  .photo-admin-card, .folder-node { user-select: none; -webkit-user-select: none; }
+
   /* =====================  CUSTOM DIALOGS  ===================== */
   #ui-dialog { z-index: 20000; }
   .dlg { background: var(--deep); border: 1px solid var(--card-border); border-radius: 18px; width: 92%; max-width: 420px; padding: 26px 24px 20px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.65); animation: pop .18s ease-out; }
-  .dlg-icon { width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: rgba(127,233,240,0.12); }
-  .dlg.danger .dlg-icon, .dlg.error .dlg-icon { background: rgba(255,107,107,0.15); }
-  .dlg.success .dlg-icon { background: rgba(47,230,184,0.15); }
   .dlg-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin-bottom: 6px; }
   .dlg-msg { font-size: 0.9rem; line-height: 1.55; color: rgba(223,246,242,0.75); white-space: pre-wrap; overflow-wrap: anywhere; }
   .dlg-input { margin-top: 14px; text-align: left; }
@@ -907,7 +899,7 @@
   .btn-ghost { background: rgba(255,255,255,0.08); color: #fff; }
   .btn-ghost:hover { background: rgba(255,255,255,0.15); }
   .btn-danger { background: var(--aurora-red); color: #1a0505; }
-  .btn-danger:hover { box-shadow: 0 0 14px rgba(255,107,107,0.45); }
+  .btn-danger:hover { opacity: 0.9; }
 
   /* =====================  FEEDBACK EMBEDS  ===================== */
   .fb-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -953,8 +945,8 @@
   .news-subscribers { margin-top:18px; border:1px solid var(--card-border); border-radius:12px; background:var(--card-bg); }
   .news-subscribers > summary { cursor:pointer; padding:16px 18px; font-weight:700; color:var(--aurora-teal); list-style:none; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
   .news-subscribers > summary::-webkit-details-marker { display:none; }
-  .news-subscribers > summary::after { content:'▾'; color:var(--aurora-cyan); transition:transform .2s ease; }
-  .news-subscribers[open] > summary::after { transform:rotate(180deg); }
+  .news-subscribers > summary::after { content:''; width:7px; height:7px; border-right:2px solid var(--aurora-cyan); border-bottom:2px solid var(--aurora-cyan); transform:translateY(-2px) rotate(45deg); transition:transform .2s ease; }
+  .news-subscribers[open] > summary::after { transform:translateY(2px) rotate(225deg); }
   .news-sub-body { padding:0 18px 18px; }
   .news-sub-stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
   .news-sub-stat { flex:1 1 140px; padding:12px 14px; border:1px solid var(--card-border); border-radius:10px; background:rgba(127,233,240,.05); }
@@ -1016,6 +1008,13 @@
 </head>
 <body>
 
+  <div class="sky" aria-hidden="true">
+    <video id="bg-video" class="bg-video" autoplay muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" poster="assets/background_poster.png">
+      <source src="assets/background.mp4" type="video/mp4">
+    </video>
+    <div class="sky-overlay"></div>
+  </div>
+
   <!-- Login Section -->
   <div id="login-view" class="auth-card">
     <h1 style="font-size: 1.5rem; margin-bottom: 12px;">Admin Portal</h1>
@@ -1043,13 +1042,13 @@
 
     <!-- Navigation Tabs -->
     <div class="tab-bar">
-      <button class="tab-btn active" id="tab-analytics-btn">📊 Site Analytics</button>
-      <button class="tab-btn" id="tab-feedback-btn">💬 Feedback Inbox</button>
-      <button class="tab-btn" id="tab-supporters-btn">💙 Supporters</button>
-      <button class="tab-btn" id="tab-photos-btn">🖼 Upload Photos</button>
-      <button class="tab-btn" id="tab-photo-audit-btn">📥 Photo Downloads</button>
-      <button class="tab-btn" id="tab-admins-btn">🛡 Admins</button>
-      <button class="tab-btn news-i18n" id="tab-news-btn" data-en="📰 News" data-zh="📰 消息">📰 News</button>
+      <button class="tab-btn active" id="tab-analytics-btn">Site Analytics</button>
+      <button class="tab-btn" id="tab-feedback-btn">Feedback Inbox</button>
+      <button class="tab-btn" id="tab-supporters-btn">Supporters</button>
+      <button class="tab-btn" id="tab-photos-btn">Upload Photos</button>
+      <button class="tab-btn" id="tab-photo-audit-btn">Photo Downloads</button>
+      <button class="tab-btn" id="tab-admins-btn">Admins</button>
+      <button class="tab-btn news-i18n" id="tab-news-btn" data-en="News" data-zh="消息">News</button>
     </div>
 
     <!-- Analytics Dashboard View -->
@@ -1102,7 +1101,7 @@
         <div class="chart-card log-preview-card" id="open-logs-modal-card">
           <div class="chart-header">
             <h3 class="chart-title">Page Activity Logs</h3>
-            <button class="expand-btn" id="expand-logs-btn"> Expand Logs ↗</button>
+            <button class="expand-btn" id="expand-logs-btn">Expand Logs</button>
           </div>
           <div id="log-preview-list" class="log-preview-list">
             <p style="text-align: center; color: rgba(223, 246, 242, 0.5); padding: 20px;">Loading live logs...</p>
@@ -1133,9 +1132,9 @@
       <div class="fb-toolbar">
         <div class="fb-filters" id="fb-filters">
           <button class="dest-btn active" data-fb="all">All</button>
-          <button class="dest-btn" data-fb="named">👤 Signed in</button>
+          <button class="dest-btn" data-fb="named">Signed in</button>
           <button class="dest-btn" data-fb="anon">Anonymous</button>
-          <button class="dest-btn" data-fb="unchecked">⚠ Unchecked</button>
+          <button class="dest-btn" data-fb="unchecked">Unchecked</button>
         </div>
 
         <input type="search" id="fb-search" class="input-text fb-search" placeholder="Search feedback…">
@@ -1258,9 +1257,9 @@
             <div style="display: flex; align-items: center; gap: 8px;">
               <label for="supporters-sort-select" style="font-size: 0.8rem; color: var(--aurora-cyan); font-weight: 600;">Sort By:</label>
               <select id="supporters-sort-select" class="select-input">
-                <option value="time">⏱️ Latest Time</option>
-                <option value="votes">🔥 Most Votes</option>
-                <option value="cooldown">⏳ On Cooldown</option>
+                <option value="time">Latest Time</option>
+                <option value="votes">Most Votes</option>
+                <option value="cooldown">On Cooldown</option>
               </select>
             </div>
           </div>
@@ -1287,7 +1286,7 @@
         <div class="sl-key-row">
           <input type="password" id="sl-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste SUPPORT_ENCRYPTION_KEY (64 hex characters or base64)">
           <label class="sl-check"><input type="checkbox" id="sl-show-key"> Show</label>
-          <button class="nav-btn" id="sl-decrypt-btn" type="button">🔓 Decrypt all logs</button>
+          <button class="nav-btn" id="sl-decrypt-btn" type="button">Decrypt all logs</button>
           <button class="nav-btn" id="sl-clear-btn" type="button">Clear key</button>
         </div>
         <p class="sl-status" id="sl-status" role="status" aria-live="polite"></p>
@@ -1362,21 +1361,21 @@
       <div class="photos-manager-grid">
         <div class="chart-card" style="min-width:0;">
           <div class="chart-header">
-            <h3 class="chart-title">📁 Folders</h3>
+            <h3 class="chart-title">Folders</h3>
             <button class="nav-btn" id="new-root-folder-btn" style="font-size:0.8rem;">+ New Folder</button>
           </div>
           <div id="folder-tree" class="folder-tree">
-            <p style="color:rgba(223,246,242,0.5); padding:10px;">Loading folders…</p>
+            <p class="empty-state">Loading folders…</p>
           </div>
         </div>
 
         <div class="chart-card" style="min-width:0;">
           <div class="chart-header">
-            <h3 class="chart-title" id="current-folder-title">📂 All Photos</h3>
+            <h3 class="chart-title" id="current-folder-title">No folder selected</h3>
             <button class="nav-btn" id="new-subfolder-btn" style="font-size:0.8rem;" disabled>+ Subfolder Here</button>
           </div>
 
-          <div class="upload-target">Uploading to: <strong id="upload-target-label">Uncategorized</strong> <span style="opacity:.6;">— pick a folder on the left to change</span></div>
+          <div class="upload-target">Uploading to: <strong id="upload-target-label">None</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.</span></div>
 
           <div id="upload-dropzone" class="upload-dropzone" role="button" tabindex="0" aria-label="Upload photos: click to choose or drag and drop">
             <div class="dz-icon">
@@ -1390,7 +1389,7 @@
           <div id="upload-progress-list" class="upload-progress-list"></div>
 
           <div id="photos-grid-admin" class="photos-grid-admin">
-            <div class="empty-state"><span class="big">🖼</span>Loading photos…</div>
+            <div class="empty-state">Loading photos…</div>
           </div>
         </div>
       </div>
@@ -1399,7 +1398,6 @@
 
   <div id="ui-dialog" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="dlg" id="ui-dlg-box">
-      <div class="dlg-icon" id="ui-dlg-icon">ℹ️</div>
       <div class="dlg-title" id="ui-dlg-title"></div>
       <div class="dlg-msg" id="ui-dlg-msg"></div>
       <div class="dlg-input hidden" id="ui-dlg-input-wrap"><input type="text" id="ui-dlg-input" class="input-text" autocomplete="off"></div>
@@ -1416,7 +1414,7 @@
   <div id="logs-modal" class="modal-overlay hidden">
     <div class="modal-content">
       <div class="modal-header">
-        <h2 class="modal-title">📄 Page Open & Close Activity Logs</h2>
+        <h2 class="modal-title">Page Open & Close Activity Logs</h2>
         <button id="close-modal-btn" class="modal-close-btn">&times;</button>
       </div>
       <div class="modal-body">
@@ -1447,7 +1445,7 @@
   <div id="detail-modal" class="modal-overlay hidden">
     <div class="modal-content" style="max-width: 550px;">
       <div class="modal-header">
-        <h2 class="modal-title" id="detail-modal-title">📱 Full Log & Device Details</h2>
+        <h2 class="modal-title" id="detail-modal-title">Full Log & Device Details</h2>
         <button id="close-detail-modal-btn" class="modal-close-btn">&times;</button>
       </div>
       <div class="modal-body" id="detail-modal-body" style="display: flex; flex-direction: column; gap: 12px;"></div>
@@ -1768,8 +1766,9 @@
       photoAuditLoaded = false;
       photoAuditLogs = [];
       photoAuditPhotoStats = [];
-      for (const url of adminPhotoObjectUrls) URL.revokeObjectURL(url);
+      for (const url of adminPhotoObjectUrls.values()) URL.revokeObjectURL(url);
       adminPhotoObjectUrls.clear();
+      photosTabLoaded = false;
     }
 
     onAuthStateChanged(auth, async (user) => {
@@ -2034,7 +2033,7 @@
         const pColor = colorForRoute(log.path);
         const isOpened = log.event === 'Opened';
         const relativeAgo = getRelativeTimeAgo(log.date);
-        const userInfo = log.user ? `<span class="log-user-tag" title="${escapeHtml(log.user)}">👤 ${escapeHtml(log.user)}</span>` : '';
+        const userInfo = log.user ? `<span class="log-user-tag" title="${escapeHtml(log.user)}">${escapeHtml(log.user)}</span>` : '';
         html += `
           <div class="log-item" style="border-left-color: ${pColor};">
             <div class="log-item-left">
@@ -2072,7 +2071,7 @@
           const pColor = colorForRoute(log.path);
           const isOpened = log.event === 'Opened';
           const userText = log.user 
-            ? `<span style="color: var(--aurora-cyan); font-weight: 600;">👤 ${escapeHtml(log.user)}</span>` 
+            ? `<span style="color: var(--aurora-cyan); font-weight: 600;">${escapeHtml(log.user)}</span>` 
             : `<span style="color: rgba(223,246,242,0.4);">Visitor (Anonymous)</span>`;
           rows += `
             <tr>
@@ -2219,11 +2218,11 @@
       document.getElementById('fb-count').textContent = `${list.length} of ${feedbackItems.length} message${feedbackItems.length === 1 ? '' : 's'}`;
 
       if (!feedbackItems.length) {
-        container.innerHTML = `<div class="empty-state"><span class="big">💬</span>No feedback yet.</div>`;
+        container.innerHTML = `<div class="empty-state">No feedback yet.</div>`;
         return;
       }
       if (!list.length) {
-        container.innerHTML = `<div class="empty-state"><span class="big">🔍</span>No feedback matches your filter.</div>`;
+        container.innerHTML = `<div class="empty-state">No feedback matches your filter.</div>`;
         return;
       }
 
@@ -2238,9 +2237,9 @@
         const desc = String(item.description ?? '');
         const long = desc.length > 320 || desc.split('\n').length > 6;
         const badge = kind === 'unchecked'
-          ? `<span class="badge pending" title="The AI spam check was unavailable when this was submitted">⚠ Spam check skipped</span>` : '';
+          ? `<span class="badge pending" title="The AI spam check was unavailable when this was submitted">Spam check skipped</span>` : '';
         const reply = item.userEmail
-          ? `<a class="btn btn-ghost" href="mailto:${escapeHtml(item.userEmail)}?subject=${encodeURIComponent('Re: ' + (item.title || 'Your feedback'))}">✉ Reply</a>` : '';
+          ? `<a class="btn btn-ghost" href="mailto:${escapeHtml(item.userEmail)}?subject=${encodeURIComponent('Re: ' + (item.title || 'Your feedback'))}">Reply</a>` : '';
         return `
           <article class="embed ${kind}">
             <div class="embed-bar"></div>
@@ -2255,9 +2254,9 @@
               </div>
               <div class="embed-title">${escapeHtml(item.title)}</div>
               <div class="embed-desc ${long ? 'clamped' : ''}">${escapeHtml(desc)}</div>
-              ${long ? `<button class="embed-more" data-more>Show more ▾</button>` : ''}
+              ${long ? `<button class="embed-more" data-more>Show more</button>` : ''}
               <div class="embed-footer">
-                <span>🕒 ${escapeHtml(submitted)}</span>
+                <span>${escapeHtml(submitted)}</span>
                 ${badge}
                 <div class="embed-actions">
                   ${reply}
@@ -2275,7 +2274,7 @@
         btn.addEventListener('click', () => {
           const d = btn.previousElementSibling;
           const open = d.classList.toggle('clamped');
-          btn.textContent = open ? 'Show more ▾' : 'Show less ▴';
+          btn.textContent = open ? 'Show more' : 'Show less';
         });
       });
     }
@@ -2350,11 +2349,10 @@
       const email = supporterEmail(s);
       const tag = (t) => `<span style="font-size:0.7rem; color:rgba(223,246,242,0.5);">${t}</span>`;
       if (kind === 'account') {
-        return `👤 <strong style="color: var(--aurora-cyan);">${escapeHtml(email || '(no email)')}</strong> ${tag('account')}`;
+        return `<strong style="color: var(--aurora-cyan);">${escapeHtml(email || '(no email)')}</strong> ${tag('account')}`;
       }
-      const icon = kind === 'legacy' ? '🌐' : '📱';
       const label = kind === 'legacy' ? 'legacy IP' : 'device';
-      return `${icon} ${escapeHtml(maskId(s.id))} ${tag(label)}` +
+      return `${escapeHtml(maskId(s.id))} ${tag(label)}` +
         (email ? `<div style="font-size:0.75rem; color: var(--aurora-cyan); margin-top:2px;">signed in as ${escapeHtml(email)}</div>` : '');
     }
 
@@ -2443,7 +2441,7 @@
           const note = input ? input.value.trim() : '';
           try {
             await updateDoc(doc(db, "supporters", id), { note });
-            toast("Note saved ✓");
+            toast("Note saved");
           } catch (err) { uiError(err.message, "Couldn't save note"); }
         });
       });
@@ -2526,7 +2524,8 @@
     const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
     let allFolders = [];
     let allImages = [];
-    let selectedFolderId = null;
+    const UNSORTED = '__unsorted__';   // photos uploaded before folders were required
+    let selectedFolderId = null;       // folder id, UNSORTED, or null when there are no folders
 
     const folderTreeEl = document.getElementById('folder-tree');
     const photosGridAdminEl = document.getElementById('photos-grid-admin');
@@ -2549,21 +2548,23 @@
       return data;
     }
 
-    const adminPhotoObjectUrls = new Set();
+    const adminPhotoObjectUrls = new Map(); // imageId -> object URL, kept across re-renders so thumbnails never refetch
     async function loadAdminPhotoImage(imageEl) {
       if (imageEl.dataset.loading === 'true' || imageEl.dataset.loaded === 'true') return;
+      const imageId = imageEl.dataset.adminPhotoImage;
+      const cachedUrl = adminPhotoObjectUrls.get(imageId);
+      if (cachedUrl) { imageEl.src = cachedUrl; imageEl.dataset.loaded = 'true'; return; }
       imageEl.dataset.loading = 'true';
       try {
         const token = await auth.currentUser.getIdToken();
-        const res = await apiFetch(`${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageEl.dataset.adminPhotoImage)}&variant=thumb`, {
+        const res = await apiFetch(`${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageId)}&variant=thumb`, {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
         });
         if (!res.ok) throw new Error(`Photo preview unavailable (${res.status})`);
-        const objectUrl = URL.createObjectURL(await res.blob());
-        if (!imageEl.isConnected) { URL.revokeObjectURL(objectUrl); return; }
-        adminPhotoObjectUrls.add(objectUrl);
-        imageEl.src = objectUrl;
-        imageEl.dataset.loaded = 'true';
+        const blob = await res.blob();
+        let objectUrl = adminPhotoObjectUrls.get(imageId);
+        if (!objectUrl) { objectUrl = URL.createObjectURL(blob); adminPhotoObjectUrls.set(imageId, objectUrl); }
+        if (imageEl.isConnected) { imageEl.src = objectUrl; imageEl.dataset.loaded = 'true'; }
       } catch {
         imageEl.alt = `${imageEl.alt} (preview unavailable)`;
       } finally {
@@ -2572,7 +2573,7 @@
     }
 
     function observeAdminPhotoImages() {
-      const images = photosGridAdminEl.querySelectorAll('img[data-admin-photo-image]');
+      const images = photosGridAdminEl.querySelectorAll('img[data-admin-photo-image]:not([data-loaded])');
       if ('IntersectionObserver' in window) {
         adminPhotoObserver = new IntersectionObserver(entries => entries.forEach(entry => {
           if (entry.isIntersecting) { adminPhotoObserver.unobserve(entry.target); loadAdminPhotoImage(entry.target); }
@@ -2582,7 +2583,7 @@
     }
 
     async function loadPhotosTabData() {
-      folderTreeEl.innerHTML = '<p style="color:rgba(223,246,242,0.5); padding:10px;">Loading folders…</p>';
+      folderTreeEl.innerHTML = '<p class="empty-state">Loading folders…</p>';
       try {
         const [foldersSnap, imagesSnap] = await Promise.all([
           getDocs(collection(db, "galleryFolders")),
@@ -2590,124 +2591,313 @@
         ]);
         allFolders = foldersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         allImages = imagesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-
       } catch (err) {
-        folderTreeEl.innerHTML = `<p style="color:var(--aurora-red); padding:10px;">Failed to load: ${escapeHtml(err.message)}</p>`;
+        folderTreeEl.innerHTML = `<p class="empty-state" style="color:var(--aurora-red);">Failed to load: ${escapeHtml(err.message)}</p>`;
         return;
       }
+      refreshPhotosUi();
+    }
+
+    // Local state is the source of truth after the first load; every change updates it
+    // and repaints immediately, then syncs with Firestore in the background.
+    function refreshPhotosUi() {
       renderFolderTree();
       renderPhotosGridAdmin();
     }
 
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
     function childrenOf(parentId) {
-      return allFolders.filter(f => (f.parentId || null) === (parentId || null));
+      return allFolders.filter(f => (f.parentId || null) === (parentId || null)).sort(byName);
+    }
+    function descendantIds(folderId) {
+      const ids = [];
+      const walk = id => childrenOf(id).forEach(child => { ids.push(child.id); walk(child.id); });
+      walk(folderId);
+      return ids;
+    }
+    const hasUnsortedImages = () => allImages.some(img => !img.folderId);
+    function defaultSelection() {
+      const first = childrenOf(null)[0];
+      return first ? first.id : (hasUnsortedImages() ? UNSORTED : null);
+    }
+    function ensureValidSelection() {
+      const valid = selectedFolderId === UNSORTED
+        ? hasUnsortedImages()
+        : selectedFolderId !== null && allFolders.some(f => f.id === selectedFolderId);
+      if (!valid) selectedFolderId = defaultSelection();
     }
 
     function renderFolderTree() {
-      const rootBtn = `<div class="folder-node ${selectedFolderId === null ? 'active' : ''}" data-folder-id=""><span class="folder-name">📂 All Photos</span><span class="folder-count">${allImages.length}</span></div>`;
+      ensureValidSelection();
 
       function renderLevel(parentId, depth) {
-        return childrenOf(parentId).map(folder => {
-          const isActive = selectedFolderId === folder.id;
-          return `
-            <div class="folder-node ${isActive ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}" style="padding-left:${12 + depth * 16}px;">
-              <span class="folder-name">📁 ${escapeHtml(folder.name)}</span>
-              <span class="folder-count">${allImages.filter(i => i.folderId === folder.id).length}</span>
-              <button class="folder-delete-btn" data-folder-id="${escapeHtml(folder.id)}" title="Delete folder">✕</button>
-            </div>
-            ${renderLevel(folder.id, depth + 1)}
-          `;
-        }).join('');
+        return childrenOf(parentId).map(folder => `
+          <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}" style="padding-left:${12 + depth * 16}px;">
+            <span class="folder-name">${escapeHtml(folder.name)}</span>
+            <span class="folder-count">${allImages.filter(i => i.folderId === folder.id).length}</span>
+          </div>
+          ${renderLevel(folder.id, depth + 1)}`).join('');
       }
 
-      folderTreeEl.innerHTML = rootBtn + renderLevel(null, 0);
+      const unsorted = hasUnsortedImages()
+        ? `<div class="folder-node ${selectedFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}"><span class="folder-name">Unsorted</span><span class="folder-count">${allImages.filter(i => !i.folderId).length}</span></div>`
+        : '';
+      const tree = renderLevel(null, 0) + unsorted;
+      folderTreeEl.innerHTML = tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>';
 
-      folderTreeEl.querySelectorAll('.folder-node').forEach(node => {
-        node.addEventListener('click', (e) => {
-          if (e.target.classList.contains('folder-delete-btn')) return;
-          selectedFolderId = node.getAttribute('data-folder-id') || null;
-          renderFolderTree();
-          renderPhotosGridAdmin();
-        });
-      });
-
-      folderTreeEl.querySelectorAll('.folder-delete-btn').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const fid = btn.getAttribute('data-folder-id');
-          if (childrenOf(fid).length > 0) { uiAlert('This folder still has subfolders. Delete those first.', { title: 'Folder not empty' }); return; }
-          if (allImages.some(img => img.folderId === fid)) { uiAlert('Remove or move the photos in this folder first.', { title: 'Folder not empty' }); return; }
-          if (!await uiConfirm('This empty folder will be deleted.', { title: 'Delete folder?', okText: 'Delete' })) return;
-          try {
-            await deleteDoc(doc(db, "galleryFolders", fid));
-            if (selectedFolderId === fid) selectedFolderId = null;
-            await loadPhotosTabData();
-          } catch (err) { uiError(err.message, "Couldn't delete folder"); }
-        });
-      });
-
-      newSubfolderBtn.disabled = selectedFolderId === null;
       const activeFolder = allFolders.find(f => f.id === selectedFolderId);
-      currentFolderTitleEl.textContent = activeFolder ? `📂 ${activeFolder.path}` : '📂 All Photos';
-      document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'Uncategorized';
+      newSubfolderBtn.disabled = !activeFolder;
+      currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'No folder selected');
+      document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'None';
+
+      const canUpload = !!activeFolder;
+      dropzoneEl.classList.toggle('disabled', !canUpload);
+      dropzoneEl.setAttribute('aria-disabled', String(!canUpload));
+      if (!uploadsRunning) document.getElementById('dz-title').textContent = canUpload ? 'Drag & drop photos here' : 'Select or create a folder to upload photos';
+    }
+
+    folderTreeEl.addEventListener('click', (e) => {
+      const node = e.target.closest('.folder-node');
+      if (!node) return;
+      selectedFolderId = node.dataset.folderId;
+      refreshPhotosUi();
+    });
+
+    folderTreeEl.addEventListener('contextmenu', (e) => {
+      const node = e.target.closest('.folder-node');
+      if (!node) return;
+      const id = node.dataset.folderId;
+      if (id === UNSORTED) { e.preventDefault(); return; }
+      openContextMenu(e, node, [
+        { label: 'Rename', run: () => renameFolder(id) },
+        { label: 'Delete', danger: true, run: () => deleteFolder(id) }
+      ]);
+    });
+
+    // Folder names become part of the "a/b/c" path stored on every photo.
+    async function cleanFolderName(raw, parentId, ignoreId) {
+      const name = String(raw ?? '').trim();
+      if (!name) return null;
+      if (name.includes('/')) { await uiAlert('Folder names cannot contain "/".', { title: 'Invalid name' }); return null; }
+      if (name.length > 80) { await uiAlert('Folder names can be at most 80 characters.', { title: 'Name too long' }); return null; }
+      const clash = childrenOf(parentId).some(f => f.id !== ignoreId && f.name.toLowerCase() === name.toLowerCase());
+      if (clash) { await uiAlert('A folder with that name already exists here.', { title: 'Name taken' }); return null; }
+      return name;
     }
 
     async function createFolder(parentId) {
-      const name = await uiPrompt(parentId ? 'Name for the new subfolder:' : 'Name for the new folder:', { title: parentId ? 'New subfolder' : 'New folder', placeholder: 'e.g. Summer Camp 2026', okText: 'Create' });
-      if (!name || !name.trim()) return;
+      const raw = await uiPrompt(parentId ? 'Name for the new subfolder:' : 'Name for the new folder:', { title: parentId ? 'New subfolder' : 'New folder', placeholder: 'e.g. Summer Camp 2026', okText: 'Create' });
+      const name = await cleanFolderName(raw, parentId);
+      if (!name) return;
       const parent = allFolders.find(f => f.id === parentId);
-      const path = parent ? `${parent.path}/${name.trim()}` : name.trim();
+      const path = parent ? `${parent.path}/${name}` : name;
+
+      // Show it right away; the write happens in the background.
+      const ref = doc(collection(db, "galleryFolders"));
+      const folder = { id: ref.id, name, parentId: parentId || null, path };
+      const previousSelection = selectedFolderId;
+      allFolders.push(folder);
+      selectedFolderId = folder.id;
+      refreshPhotosUi();
+      folderTreeEl.querySelector(`[data-folder-id="${CSS.escape(folder.id)}"]`)?.scrollIntoView({ block: 'nearest' });
       try {
-        await addDoc(collection(db, "galleryFolders"), {
-          name: name.trim(),
-          parentId: parentId || null,
-          path,
-          createdAt: serverTimestamp()
-        });
-        await loadPhotosTabData();
-      } catch (err) { uiError(err.message, "Couldn't create folder"); }
+        await setDoc(ref, { name, parentId: parentId || null, path, createdAt: serverTimestamp() });
+      } catch (err) {
+        allFolders = allFolders.filter(f => f.id !== folder.id);
+        selectedFolderId = previousSelection;
+        refreshPhotosUi();
+        uiError(err.message, "Couldn't create folder");
+      }
+    }
+
+    async function renameFolder(folderId) {
+      const folder = allFolders.find(f => f.id === folderId);
+      if (!folder) return;
+      const raw = await uiPrompt('New name for this folder:', { title: 'Rename folder', defaultValue: folder.name, okText: 'Rename' });
+      if (raw === null) return;
+      const name = await cleanFolderName(raw, folder.parentId, folder.id);
+      if (!name || name === folder.name) return;
+
+      const parent = allFolders.find(f => f.id === folder.parentId);
+      const oldPath = folder.path;
+      const newPath = parent ? `${parent.path}/${name}` : name;
+      const affectedIds = new Set([folder.id, ...descendantIds(folder.id)]);
+      const repath = p => newPath + String(p).slice(oldPath.length);
+
+      // Subfolders and photos store the full path, so they all need the new one.
+      const writes = [];
+      allFolders.forEach(f => {
+        if (!affectedIds.has(f.id)) return;
+        const fields = f.id === folder.id ? { name, path: newPath } : { path: repath(f.path) };
+        Object.assign(f, fields);
+        writes.push({ ref: doc(db, "galleryFolders", f.id), fields });
+      });
+      allImages.forEach(img => {
+        if (!affectedIds.has(img.folderId)) return;
+        const folderPath = allFolders.find(f => f.id === img.folderId).path;
+        img.folderPath = folderPath;
+        writes.push({ ref: doc(db, "galleryImages", img.id), fields: { folderPath } });
+      });
+      refreshPhotosUi();
+
+      try {
+        for (let i = 0; i < writes.length; i += 400) {
+          const batch = writeBatch(db);
+          writes.slice(i, i + 400).forEach(w => batch.update(w.ref, w.fields));
+          await batch.commit();
+        }
+      } catch (err) {
+        uiError(err.message, "Couldn't rename folder");
+        loadPhotosTabData();
+      }
+    }
+
+    async function deleteFolder(folderId) {
+      const folder = allFolders.find(f => f.id === folderId);
+      if (!folder) return;
+      if (childrenOf(folderId).length > 0) { uiAlert('This folder still has subfolders. Delete those first.', { title: 'Folder not empty' }); return; }
+      if (allImages.some(img => img.folderId === folderId)) { uiAlert('Delete the photos in this folder first.', { title: 'Folder not empty' }); return; }
+      if (!await uiConfirm(`"${folder.name}" will be deleted.`, { title: 'Delete folder?', okText: 'Delete' })) return;
+
+      const previousFolders = allFolders;
+      const previousSelection = selectedFolderId;
+      allFolders = allFolders.filter(f => f.id !== folderId);
+      if (selectedFolderId === folderId) selectedFolderId = folder.parentId || null;
+      refreshPhotosUi();
+      try {
+        await deleteDoc(doc(db, "galleryFolders", folderId));
+      } catch (err) {
+        allFolders = previousFolders;
+        selectedFolderId = previousSelection;
+        refreshPhotosUi();
+        uiError(err.message, "Couldn't delete folder");
+      }
     }
 
     newRootFolderBtn.addEventListener('click', () => createFolder(null));
-    newSubfolderBtn.addEventListener('click', () => { if (selectedFolderId) createFolder(selectedFolderId); });
+    newSubfolderBtn.addEventListener('click', () => { if (allFolders.some(f => f.id === selectedFolderId)) createFolder(selectedFolderId); });
 
     let adminPhotoObserver = null;
     function renderPhotosGridAdmin() {
       if (adminPhotoObserver) { adminPhotoObserver.disconnect(); adminPhotoObserver = null; }
-      for (const url of adminPhotoObjectUrls) URL.revokeObjectURL(url);
-      adminPhotoObjectUrls.clear();
-      const imgs = selectedFolderId === null
-        ? allImages
+      ensureValidSelection();
+      const imgs = selectedFolderId === null ? []
+        : selectedFolderId === UNSORTED ? allImages.filter(img => !img.folderId)
         : allImages.filter(img => img.folderId === selectedFolderId);
 
       if (imgs.length === 0) {
-        photosGridAdminEl.innerHTML = '<div class="empty-state"><span class="big">🖼</span>No photos here yet.<br>Drop some into the box above to get started.</div>';
+        photosGridAdminEl.innerHTML = `<div class="empty-state">${selectedFolderId === null
+          ? 'Create a folder to start adding photos.'
+          : 'No photos here yet.<br>Drop some into the box above to get started.'}</div>`;
         return;
       }
 
-      photosGridAdminEl.innerHTML = imgs.map(img => `
-        <div class="photo-admin-card">
+      photosGridAdminEl.innerHTML = imgs.map(img => {
+        const cachedUrl = adminPhotoObjectUrls.get(img.id);
+        return `
+        <div class="photo-admin-card" data-img-id="${escapeHtml(img.id)}">
           ${img.publicId
-            ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy">`
-            : `<div style="padding:10px; font-size:0.75rem; color:#ffb3b3; overflow-wrap:anywhere;" title="Old record without a private file. Remove it and re-upload.">⚠ ${escapeHtml(img.name || 'Old photo')}</div>`}
+            ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy"${cachedUrl ? ` src="${cachedUrl}" data-loaded="true"` : ''}>`
+            : `<div style="padding:10px; font-size:0.75rem; color:#ffb3b3; overflow-wrap:anywhere;" title="Old record without a private file. Remove it and re-upload.">${escapeHtml(img.name || 'Old photo')} (no file)</div>`}
           <div class="photo-admin-cap">${escapeHtml(img.title || img.name || '')}</div>
-          <button class="photo-admin-delete" data-img-id="${escapeHtml(img.id)}" title="Delete photo">✕</button>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
 
       observeAdminPhotoImages();
-
-      photosGridAdminEl.querySelectorAll('.photo-admin-delete').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const img = allImages.find(x => x.id === btn.getAttribute('data-img-id'));
-          if (!img || !await uiConfirm('This photo will be permanently deleted.', { title: 'Delete photo?', okText: 'Delete' })) return;
-          try {
-            await apiPost('/api/delete-photo', { imageId: img.id });
-            await loadPhotosTabData();
-          } catch (err) { uiError(err.message, "Couldn't delete photo"); }
-        });
-      });
     }
+
+    photosGridAdminEl.addEventListener('contextmenu', (e) => {
+      const card = e.target.closest('.photo-admin-card');
+      if (!card) return;
+      const id = card.dataset.imgId;
+      openContextMenu(e, card, [
+        { label: 'Rename', run: () => renamePhoto(id) },
+        { label: 'Delete', danger: true, run: () => deletePhoto(id) }
+      ]);
+    });
+
+    async function renamePhoto(imageId) {
+      const img = allImages.find(x => x.id === imageId);
+      if (!img) return;
+      const current = img.title || String(img.name || '').replace(/\.[^/.]+$/, '');
+      const raw = await uiPrompt('New name for this photo:', { title: 'Rename photo', defaultValue: current, okText: 'Rename' });
+      if (raw === null) return;
+      const title = raw.trim().slice(0, 200);
+      if (!title || title === img.title) return;
+
+      const previousTitle = img.title;
+      img.title = title;
+      renderPhotosGridAdmin();
+      try {
+        await updateDoc(doc(db, "galleryImages", imageId), { title });
+      } catch (err) {
+        img.title = previousTitle;
+        renderPhotosGridAdmin();
+        uiError(err.message, "Couldn't rename photo");
+      }
+    }
+
+    async function deletePhoto(imageId) {
+      const img = allImages.find(x => x.id === imageId);
+      if (!img || !await uiConfirm('This photo will be permanently deleted.', { title: 'Delete photo?', okText: 'Delete' })) return;
+      try {
+        await apiPost('/api/delete-photo', { imageId });
+      } catch (err) {
+        uiError(err.message, "Couldn't delete photo");
+        return;
+      }
+      allImages = allImages.filter(x => x.id !== imageId);
+      const url = adminPhotoObjectUrls.get(imageId);
+      if (url) { URL.revokeObjectURL(url); adminPhotoObjectUrls.delete(imageId); }
+      refreshPhotosUi();
+      toast('Photo deleted');
+    }
+
+    /* ---------- right-click menu ---------- */
+    let ctxMenuEl = null;
+    let ctxTarget = null;
+    function closeContextMenu() {
+      if (!ctxMenuEl) return;
+      ctxMenuEl.remove();
+      ctxTarget?.classList.remove('ctx-open');
+      ctxMenuEl = null;
+      ctxTarget = null;
+    }
+    function openContextMenu(event, target, items) {
+      event.preventDefault();
+      closeContextMenu();
+      const menu = document.createElement('div');
+      menu.className = 'ctx-menu';
+      menu.setAttribute('role', 'menu');
+      items.forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ctx-item' + (item.danger ? ' danger' : '');
+        button.setAttribute('role', 'menuitem');
+        button.textContent = item.label;
+        button.addEventListener('click', () => { closeContextMenu(); item.run(); });
+        menu.appendChild(button);
+      });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const buttons = Array.from(menu.querySelectorAll('.ctx-item'));
+        const next = buttons.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+        buttons[(next + buttons.length) % buttons.length].focus();
+      });
+      document.body.appendChild(menu);
+      menu.style.left = Math.max(4, Math.min(event.clientX, window.innerWidth - menu.offsetWidth - 4)) + 'px';
+      menu.style.top = Math.max(4, Math.min(event.clientY, window.innerHeight - menu.offsetHeight - 4)) + 'px';
+      target.classList.add('ctx-open');
+      ctxMenuEl = menu;
+      ctxTarget = target;
+      menu.querySelector('.ctx-item').focus();
+    }
+    document.addEventListener('pointerdown', (e) => { if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeContextMenu(); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeContextMenu(); });
+    window.addEventListener('scroll', closeContextMenu, true);
+    window.addEventListener('resize', closeContextMenu);
+    window.addEventListener('blur', closeContextMenu);
 
     async function uploadToCloudinary(file, progressRow) {
       const s = await apiPost('/api/sign-upload');
@@ -2744,10 +2934,8 @@
         const cancelBtn = document.getElementById('ui-dlg-cancel');
         const inputWrap = document.getElementById('ui-dlg-input-wrap');
         const input = document.getElementById('ui-dlg-input');
-        const icons = { info: 'ℹ️', error: '⚠️', danger: '🗑️', success: '✅', prompt: '✏️' };
         const kind = opts.kind || 'info';
         box.className = 'dlg ' + kind;
-        document.getElementById('ui-dlg-icon').textContent = opts.icon || icons[kind] || 'ℹ️';
         document.getElementById('ui-dlg-title').textContent = opts.title || '';
         document.getElementById('ui-dlg-msg').textContent = opts.message || '';
         okBtn.textContent = opts.okText || 'OK';
@@ -2818,7 +3006,7 @@
 
     function markRow(row, ok, msg) {
       row.classList.add(ok ? 'done' : 'failed');
-      row.querySelector('.upload-progress-pct').textContent = ok ? '✓ Done' : '✗ Failed';
+      row.querySelector('.upload-progress-pct').textContent = ok ? 'Done' : 'Failed';
       row.querySelector('.up-bar-fill').style.width = '100%';
       if (!ok && msg) {
         const e = document.createElement('span');
@@ -2836,14 +3024,15 @@
       if (skipped) toast(`${skipped} file${skipped > 1 ? 's' : ''} skipped (not an image)`, true);
       if (files.length === 0) return;
       if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+      const folderId = selectedFolderId;
+      const folder = allFolders.find(f => f.id === folderId);
+      if (!folder) { toast('Select or create a folder first', true); return; }
       uploadsRunning = true;
       dropzoneEl.classList.add('busy');
       document.getElementById('dz-title').textContent = `Uploading ${files.length} photo${files.length > 1 ? 's' : ''}…`;
       uploadProgressListEl.innerHTML = '';
 
-      const folderId = selectedFolderId;
-      const folder = allFolders.find(f => f.id === folderId);
-      const folderPath = folder ? folder.path : null;
+      const folderPath = folder.path;
       const rows = files.map(makeProgressRow);
       let okCount = 0, next = 0;
 
@@ -2854,14 +3043,16 @@
           try {
             if (file.size > MAX_UPLOAD_BYTES) throw new Error('Larger than 10 MB');
             const result = await uploadToCloudinary(file, row);
-            await addDoc(collection(db, "galleryImages"), {
-              folderId: folderId || null,
-              folderPath: folderPath || "Uncategorized",
+            const record = {
+              folderId,
+              folderPath,
               publicId: result.public_id,
               name: file.name,
-              title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
-              createdAt: serverTimestamp()
-            });
+              title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
+            };
+            const docRef = await addDoc(collection(db, "galleryImages"), { ...record, createdAt: serverTimestamp() });
+            allImages.push({ id: docRef.id, ...record });
+            refreshPhotosUi();
             okCount++;
             markRow(row, true);
           } catch (err) {
@@ -2873,17 +3064,17 @@
       await Promise.all([worker(), worker(), worker()]);
 
       const failed = files.length - okCount;
-      toast(failed ? `${okCount} uploaded, ${failed} failed` : `${okCount} photo${okCount > 1 ? 's' : ''} uploaded ✓`, failed > 0);
+      toast(failed ? `${okCount} uploaded, ${failed} failed` : `${okCount} photo${okCount > 1 ? 's' : ''} uploaded`, failed > 0);
       uploadsRunning = false;
       dropzoneEl.classList.remove('busy');
-      document.getElementById('dz-title').textContent = 'Drag & drop photos here';
       setTimeout(() => { if (!uploadsRunning) uploadProgressListEl.innerHTML = ''; }, failed ? 12000 : 4000);
-      await loadPhotosTabData();
+      refreshPhotosUi();
     }
 
-    dropzoneEl.addEventListener('click', () => { if (!uploadsRunning) fileInputEl.click(); });
+    const uploadBlocked = () => { if (!allFolders.some(f => f.id === selectedFolderId)) { toast('Select or create a folder first', true); return true; } return uploadsRunning; };
+    dropzoneEl.addEventListener('click', () => { if (!uploadBlocked()) fileInputEl.click(); });
     dropzoneEl.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && !uploadsRunning) { e.preventDefault(); fileInputEl.click(); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!uploadBlocked()) fileInputEl.click(); }
     });
     document.addEventListener('paste', (e) => {
       if (photosSection.classList.contains('hidden')) return;
@@ -2892,7 +3083,7 @@
     });
 
     fileInputEl.addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
-    dropzoneEl.addEventListener('dragover', (e) => { e.preventDefault(); dropzoneEl.classList.add('dragging'); });
+    dropzoneEl.addEventListener('dragover', (e) => { e.preventDefault(); if (!dropzoneEl.classList.contains('disabled')) dropzoneEl.classList.add('dragging'); });
     dropzoneEl.addEventListener('dragleave', () => dropzoneEl.classList.remove('dragging'));
     dropzoneEl.addEventListener('drop', (e) => {
       e.preventDefault();
