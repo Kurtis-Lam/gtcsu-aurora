@@ -28,9 +28,9 @@ body::before {
 /* ---- hidden until the background is on screen ---- */
 html body:not(.bg-ready) :is(.page-container, .wrap, main > header, #news-content, footer) {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(56px);
   pointer-events: none;
-  animation: aurora-bg-fallback 1.6s ease 2.6s forwards;
+  animation: aurora-bg-fallback 2.8s cubic-bezier(0.16, 1, 0.3, 1) 2.6s forwards;
 }
 html body.bg-ready :is(.page-container, .wrap, main > header, #news-content, footer) {
   animation: none;
@@ -41,8 +41,8 @@ html body.bg-ready.is-loaded :is(.page-container, .wrap, main > header, #news-co
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
-  transition: opacity 1.8s cubic-bezier(0.22, 0.61, 0.36, 1), transform 1.8s cubic-bezier(0.16, 1, 0.3, 1);
-  transition-delay: 0.15s;
+  transition: opacity 2.6s cubic-bezier(0.25, 0.1, 0.25, 1), transform 3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: 0.3s;
 }
 
 /* children that carry their own hidden state must not stack a second, delayed fade */
@@ -50,7 +50,7 @@ html body.bg-ready.is-loaded :is(.header-section, .section-block) {
   opacity: 1;
   transform: none;
   pointer-events: auto;
-  transition-delay: 0s;
+  transition: none;
 }
 html body:not(.bg-ready) :is(.header-section, .section-block) { opacity: 0; }
 
