@@ -4,6 +4,7 @@ import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN } from './_lib/photos.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
+import { FieldValue } from 'firebase-admin/firestore';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
@@ -44,6 +45,22 @@ export default async function handler(req, res) {
     batch.delete(imageRef);
     batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_thumb`));
     batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_view`));
+    // Audit trail: written by the server in the same commit as the deletion, so a
+    // photo can never be removed without a record of which admin removed it.
+    batch.set(db.collection('photoAdminLogs').doc(), {
+      action: 'photo.delete',
+      actorUid: String(admin.uid),
+      actorEmail: String(admin.email || ''),
+      actorName: String(admin.name || '').slice(0, 200),
+      createdAt: FieldValue.serverTimestamp(),
+      target: String(image.title || image.name || imageId).slice(0, 500),
+      details: {
+        imageId,
+        fileName: String(image.name || '').slice(0, 300),
+        folderPath: String(image.folderPath || '').slice(0, 500),
+        folderId: String(image.folderId || '')
+      }
+    });
     await batch.commit();
     return res.status(200).json({ ok: true });
   } catch (err) {
