@@ -612,12 +612,41 @@ async function mountInfo() {
   initInfo(infoMount, document.getElementById('info-btn'));
 }
 
+// Pages hide their text until this class is set, so the background is always
+// on screen first and the content then fades in over it.
+function markBackgroundReady() {
+  if (document.body.classList.contains('bg-ready')) return;
+  requestAnimationFrame(() => document.body.classList.add('bg-ready'));
+}
+
+function whenBackgroundReady(video) {
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    markBackgroundReady();
+  };
+  setTimeout(finish, 1800);
+  if (video.readyState >= 2) { finish(); return; }
+  video.addEventListener('loadeddata', finish, { once: true });
+  video.addEventListener('canplay', finish, { once: true });
+  const posterUrl = video.getAttribute('poster');
+  if (posterUrl) {
+    const img = new Image();
+    img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(finish);
+    img.onerror = () => {};
+    img.src = posterUrl;
+  }
+}
+
 async function mountBackground() {
   const bgMountPoint = document.getElementById('background-container');
   const backgroundHtml = await backgroundFetchPromise;
-  if (!bgMountPoint || !backgroundHtml) return;
+  if (!bgMountPoint || !backgroundHtml) { markBackgroundReady(); return; }
   bgMountPoint.innerHTML = backgroundHtml;
   wireBackgroundVideo();
+  const video = document.getElementById('bg-video');
+  if (video) whenBackgroundReady(video); else markBackgroundReady();
 }
 
 function loadPanel() {
