@@ -11,6 +11,8 @@ import {
   setDoc,
   serverTimestamp,
   query,
+  where,
+  Timestamp,
   orderBy,
   limit
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
@@ -55,6 +57,9 @@ let currentUser = null;
 let analyticsUnsub = null;
 let analyticsRetryTimer = null;
 let analyticsRetryAttempts = 0;
+let analyticsRenderTimer = null;
+let analyticsPendingSnapshot = null;
+let analyticsRenderedOnce = false;
 let photoAuditUnsubs = [];
 let photoAuditLoaded = false;
 let photoAuditLogs = [];
@@ -344,6 +349,9 @@ function stopListeners() {
   if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
   if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
   analyticsRetryAttempts = 0;
+  if (analyticsRenderTimer) { clearTimeout(analyticsRenderTimer); analyticsRenderTimer = null; }
+  analyticsPendingSnapshot = null;
+  analyticsRenderedOnce = false;
   if (supportersUnsubCounter) { supportersUnsubCounter(); supportersUnsubCounter = null; }
   if (supportersUnsubList) { supportersUnsubList(); supportersUnsubList = null; }
   photoAuditUnsubs.forEach(unsubscribe => unsubscribe());
@@ -429,10 +437,10 @@ onAuthStateChanged(auth, async (user) => {
   const keys = ['analytics', 'feedback', 'supporters'];
   let finished = 0;
   keys.forEach(k => loads[k].promise.then(() => { finished += 1; Boot.data(finished, keys.length); }));
-  // Never trap the admin behind the loader: reveal whatever has arrived after 15 s.
+  // Only analytics gates the loader, capped at 3 s; feedback and supporters fill in as they arrive.
   await Promise.race([
-    Promise.all(keys.map(k => loads[k].promise)),
-    new Promise(resolve => setTimeout(resolve, 15000))
+    loads.analytics.promise,
+    new Promise(resolve => setTimeout(resolve, 3000))
   ]);
   if (stale()) return;
 
@@ -542,16 +550,20 @@ function showAnalyticsLoadError(error) {
   preview.append(text, retry);
 }
 
-function loadAnalyticsData() {
-  if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
-  if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
-  const preview = document.getElementById('log-preview-list');
-  if (preview && !allActivityLogs.length) {
-    preview.textContent = 'Connecting to live page activity…';
-  }
-  analyticsUnsub = onSnapshot(collection(db, "pageviews"), (querySnapshot) => {
-    analyticsRetryAttempts = 0;
-    firstLoads?.analytics.resolve();
+const ANALYTICS_MAX_DOCS = 20000;
+const ANALYTICS_RENDER_INTERVAL_MS = 1500;
+
+function analyticsQuery() {
+  const cutoff = Timestamp.fromMillis(Date.now() - (MAX_RANGE_DAYS + 1) * 24 * 60 * 60 * 1000);
+  return query(
+    collection(db, "pageviews"),
+    where('timestamp', '>=', cutoff),
+    orderBy('timestamp', 'desc'),
+    limit(ANALYTICS_MAX_DOCS)
+  );
+}
+
+function renderAnalyticsSnapshot(querySnapshot) {
     let totalViews = 0;
     let totalTimeSeconds = 0;
 
@@ -658,7 +670,37 @@ function loadAnalyticsData() {
     renderDestinationFilterButtons(metricRoutes);
     renderCharts(pageMetrics);
     renderLogPreview();
+}
 
+function flushAnalyticsRender() {
+  if (analyticsRenderTimer) { clearTimeout(analyticsRenderTimer); analyticsRenderTimer = null; }
+  const snapshot = analyticsPendingSnapshot;
+  analyticsPendingSnapshot = null;
+  if (!snapshot) return;
+  try {
+    renderAnalyticsSnapshot(snapshot);
+    analyticsRenderedOnce = true;
+  } finally {
+    firstLoads?.analytics.resolve();
+  }
+}
+
+function scheduleAnalyticsRender(snapshot) {
+  analyticsPendingSnapshot = snapshot;
+  if (!analyticsRenderedOnce) { flushAnalyticsRender(); return; }
+  if (!analyticsRenderTimer) analyticsRenderTimer = setTimeout(flushAnalyticsRender, ANALYTICS_RENDER_INTERVAL_MS);
+}
+
+function loadAnalyticsData() {
+  if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
+  if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
+  const preview = document.getElementById('log-preview-list');
+  if (preview && !allActivityLogs.length) {
+    preview.textContent = 'Connecting to live page activity…';
+  }
+  analyticsUnsub = onSnapshot(analyticsQuery(), (querySnapshot) => {
+    analyticsRetryAttempts = 0;
+    scheduleAnalyticsRender(querySnapshot);
   }, (err) => {
     console.error('Error subscribing to pageviews:', err);
     firstLoads?.analytics.resolve();
