@@ -41,9 +41,10 @@ export async function getAppCheckToken() {
   return result.token || null;
 }
 
-// Use Firestore's HTTP long-polling transport on networks that interrupt WebChannel streams.
+// WebChannel streaming is much faster than long-polling; Firestore falls back to
+// long-polling by itself on networks that interrupt the stream.
 export const db = initializeFirestore(app, {
-  experimentalForceLongPolling: true
+  experimentalAutoDetectLongPolling: true
 });
 export const auth = getAuth(app);
 
