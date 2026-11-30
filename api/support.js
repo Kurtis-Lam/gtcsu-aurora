@@ -58,16 +58,18 @@ function collectDeviceInfo(req) {
   };
 }
 
-// Anonymous visitors may vote. A supplied token must belong to a verified
-// Google account on the school domain; invalid or ineligible tokens are rejected.
+// Anonymous visitors may vote. A supplied token is only used to attribute the
+// vote to a verified Google account on the school domain; a missing, expired,
+// revoked or non-school token (for example an admin signed in with a personal
+// account in the same browser) is ignored and the visitor votes anonymously
+// under the device and IP cooldowns.
 async function getUser(req) {
   if (!req.headers.authorization) return { user: null };
   const token = bearerToken(req);
-  if (!token) return { error: true };
-  const decoded = await verifySchoolUser(token);
+  const decoded = token ? await verifySchoolUser(token) : null;
   return decoded
     ? { user: { uid: decoded.uid, email: decoded.email ?? null } }
-    : { error: true };
+    : { user: null };
 }
 
 export default async function handler(req, res) {
@@ -90,10 +92,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: 'Missing or invalid device id.' });
     }
 
-    const { user, error } = await getUser(req);
-    if (error) {
-      return res.status(401).json({ ok: false, error: 'Invalid or expired sign-in.' });
-    }
+    const { user } = await getUser(req);
 
     const deviceRef = db.collection('supporters').doc(`device_${hashIp(`device:${deviceId}`)}`);
     const accountRef = user ? db.collection('supporters').doc(`user_${user.uid}`) : null;
