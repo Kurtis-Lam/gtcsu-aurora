@@ -221,6 +221,28 @@
   .expand-indicator svg { width: 16px; height: 16px; transition: transform 0.3s ease; stroke: var(--aurora-cyan); }
   .offer-card.expanded .expand-indicator svg { transform: rotate(180deg); }
 
+  .code-card {
+    background: var(--glass-bg); border: 1px solid var(--glass-border);
+    border-radius: 16px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px;
+    transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+  .code-card:hover { transform: translateY(-3px); border-color: var(--aurora-cyan); box-shadow: 0 6px 20px rgba(46, 230, 184, 0.12); }
+  .code-name { font-size: 1.05rem; font-weight: 600; color: #ffffff; }
+  .code-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .code-chip {
+    font-family: 'SFMono-Regular', Consolas, 'Courier New', monospace; font-size: 0.92rem; letter-spacing: 0.04em;
+    padding: 6px 12px; border-radius: 8px; color: #eafffb; word-break: break-all;
+    background: rgba(127, 233, 240, 0.1); border: 1px dashed rgba(127, 233, 240, 0.45);
+  }
+  .copy-btn {
+    font-family: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+    padding: 6px 14px; border-radius: 999px; color: var(--aurora-cyan);
+    background: transparent; border: 1px solid rgba(127, 233, 240, 0.4); transition: all 0.25s ease;
+  }
+  .copy-btn:hover { background: rgba(127, 233, 240, 0.12); border-color: var(--aurora-cyan); color: #ffffff; }
+  .copy-btn.copied { color: var(--aurora-teal); border-color: var(--aurora-teal); background: rgba(46, 230, 184, 0.12); }
+  .code-offer { font-size: 0.9rem; color: rgba(223, 246, 242, 0.85); line-height: 1.5; }
+
   footer { position: relative; z-index: 1; text-align: center; padding: 0 6vw 40px; font-size: 0.78rem; color: rgba(223, 246, 242, 0.4); }
 
   @media (max-width: 768px) {
@@ -267,13 +289,13 @@
           <div>
             <span class="badge i18n" data-en="Theme Parks" data-zh="主題樂園">Theme Parks</span>
             <h3 class="offer-title i18n" data-en="Theme Parks Exclusive Discount" data-zh="景點門票優惠">Theme Parks Exclusive Discount</h3>
-            <p class="offer-brief i18n" data-en="Extra 5% off tickets for HK Disneyland, Ocean Park, Ngong Ping 360." data-zh="經 KKday 購買迪士尼、海洋公園及昂坪360門票享額外95折。">Extra 5% off tickets for HK Disneyland, Ocean Park, Ngong Ping 360.</p>
+            <p class="offer-brief i18n" data-en="5% off HK Disneyland, Ocean Park and Ngong Ping 360 tickets via KKday with code 26KKAURORA." data-zh="經 KKday 購買香港迪士尼樂園、海洋公園及昂坪360門票，輸入優惠碼 26KKAURORA 即享95折。">5% off HK Disneyland, Ocean Park and Ngong Ping 360 tickets via KKday with code 26KKAURORA.</p>
           </div>
           <div class="details-wrapper">
             <div class="details-inner">
               <div class="details-content i18n"
-                data-en="<strong>Partners:</strong> KKday <br><strong>Offer:</strong> Extra 5% off via KKday platform using exclusive promo code (code to be announced)."
-                data-zh="<strong>商戶：</strong>香港迪士尼樂園、香港海洋公園、昂坪360纜車<br><strong>福利：</strong>通過 KKday 平台購票輸入專屬優惠碼可額外享 95 折優惠（優惠碼將另行公佈）。">
+                data-en="<strong>Partner:</strong> KKday<br><strong>Applicable attractions:</strong> Hong Kong Disneyland, Ocean Park, Ngong Ping 360<br><strong>Promo code:</strong> 26KKAURORA<br><strong>Offer:</strong> 5% off when you buy tickets through the KKday platform and enter the exclusive promo code."
+                data-zh="<strong>商戶：</strong>KKday<br><strong>適用景點：</strong>香港迪士尼樂園、香港海洋公園、昂坪360<br><strong>專屬優惠碼：</strong>26KKAURORA<br><strong>福利：</strong>通過 KKday 平台購票並輸入專屬優惠碼，即享 95 折優惠。">
               </div>
             </div>
           </div>
@@ -287,13 +309,13 @@
           <div>
             <span class="badge i18n" data-en="Transport" data-zh="交通出行">Transport</span>
             <h3 class="offer-title i18n" data-en="HelloRide Exclusive Discount" data-zh="HelloRide 共享單車優惠">HelloRide Exclusive Discount</h3>
-            <p class="offer-brief i18n" data-en="Exclusive 12% off monthly and season passes." data-zh="享專屬 88 折單車月卡與季卡優惠。">Exclusive 12% off monthly and season passes.</p>
+            <p class="offer-brief i18n" data-en="15% off any Hellopass Riding pass when you sign up with your school email." data-zh="以學校電郵註冊，購買任何 Hellopass Riding 即享 85 折優惠。">15% off any Hellopass Riding pass when you sign up with your school email.</p>
           </div>
           <div class="details-wrapper">
             <div class="details-inner">
               <div class="details-content i18n"
-                data-en="<strong>Partner:</strong> HelloRide<br><strong>Offer:</strong> Exclusive 12% off discount on monthly and season passes for GT students."
-                data-zh="<strong>商戶：</strong>HelloRide<br><strong>福利：</strong>優才學生專屬 88 折購卡（月卡/季卡）優惠。">
+                data-en="<strong>Partner:</strong> HelloRide<br><strong>Offer:</strong> 15% off (85% of original price) any Hellopass Riding pass.<br><strong>How to redeem:</strong><br>1. Register and log in to the Helloride App with your school email.<br>2. Tap Menu on the page.<br>3. Go to the Hellopass section and purchase any Hellopass Riding to enjoy 15% off."
+                data-zh="<strong>商戶：</strong>HelloRide<br><strong>福利：</strong>購買任何 Hellopass Riding 即享 15% off（85 折）優惠。<br><strong>領取步驟：</strong><br>1. 使用學校電郵（School Email）註冊並登入 Helloride App。<br>2. 點選頁面中嘅 Menu。<br>3. 進入 Hellopass 版面，購買任何 Hellopass Riding 即可享有 15% off（85 折）優惠。">
               </div>
             </div>
           </div>
@@ -301,6 +323,60 @@
             <span class="i18n" data-en="Click for Details" data-zh="點擊查看詳情">Click for Details</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Section: Promo Codes Quick Reference -->
+    <div class="section-block">
+      <h2 class="section-heading i18n" data-en="Featured Promo Codes" data-zh="其他精選優惠碼">Featured Promo Codes</h2>
+      <p class="page-description i18n" style="margin: -8px 0 24px; max-width: none; font-size: 0.95rem;" data-en="A quick-reference list of promo codes. Tap Copy and enter the code when you check out or enrol." data-zh="方便查閱的優惠碼一覽。按「複製」後，於結帳或報名時輸入即可。">A quick-reference list of promo codes. Tap Copy and enter the code when you check out or enrol.</p>
+      <div class="offers-grid">
+
+        <div class="code-card fade-in">
+          <div class="code-name">Untouched United</div>
+          <div class="code-row">
+            <span class="code-chip">GTEYC_AURORA2627</span>
+            <button type="button" class="copy-btn" data-code="GTEYC_AURORA2627" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+          </div>
+          <div class="code-offer i18n" data-en="20% off selected collections (house brand)." data-zh="20% off selected collections：自家品牌。">20% off selected collections (house brand).</div>
+        </div>
+
+        <div class="code-card fade-in">
+          <div class="code-name">topickstore.hk</div>
+          <div class="code-row">
+            <span class="code-chip">Aurora50</span>
+            <button type="button" class="copy-btn" data-code="Aurora50" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+          </div>
+          <div class="code-offer i18n" data-en="$50 off online orders over $500." data-zh="網店買滿 $500 減 $50。">$50 off online orders over $500.</div>
+        </div>
+
+        <div class="code-card fade-in">
+          <div class="code-name">Tutorcircle</div>
+          <div class="code-row">
+            <span class="code-chip">2526SU</span>
+            <button type="button" class="copy-btn" data-code="2526SU" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+          </div>
+          <div class="code-offer i18n" data-en="$50 off when you pay two weeks of tutoring fees totalling $550 or more." data-zh="繳交的兩星期補習學費滿 $550，即可減 $50。">$50 off when you pay two weeks of tutoring fees totalling $550 or more.</div>
+        </div>
+
+        <div class="code-card fade-in">
+          <div class="code-name">Notesityhk</div>
+          <div class="code-row">
+            <span class="code-chip">NOTESITY2627</span>
+            <button type="button" class="copy-btn" data-code="NOTESITY2627" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+          </div>
+          <div class="code-offer i18n" data-en="5% off your entire order." data-zh="全單 95 折優惠。">5% off your entire order.</div>
+        </div>
+
+        <div class="code-card fade-in">
+          <div class="code-name">Fungwork_shop</div>
+          <div class="code-row">
+            <span class="code-chip">0726_SCDIS</span>
+            <button type="button" class="copy-btn" data-code="0726_SCDIS" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+          </div>
+          <div class="code-offer i18n" data-en="10% off designated pottery experience classes." data-zh="參加陶瓷體驗班指定課程，可獲 9 折優惠。">10% off designated pottery experience classes.</div>
         </div>
 
       </div>
@@ -528,8 +604,8 @@
           <div class="details-wrapper">
             <div class="details-inner">
               <div class="details-content i18n"
-                data-en="<strong>@definingeducationhk:</strong> Group enrollment discounts.<br><strong>@tutorcircle:</strong> Enter promo code [2526SU] when applying.<br><strong>@deskonehk:</strong> 10% off for visits of 3 hours or more.<br><strong>@notesity.hk:</strong> 5% off sitewide with promo code [NOTESITY2627].<br><strong>@tutor.buddy:</strong> 30% off 1st lesson for 1 student; 50% off 1st lesson for 2+ students.<br><strong>@mrleung_english:</strong> 20% off 1st lesson.<br><strong>@pastpaper_perfect:</strong> 5% off storewide.<br><strong>@pastpaper_king:</strong> 5% off with redemption code.<br><strong>@upskyler.tutor:</strong> $50 tuition deduction when spending $720+ on first 2 lessons.<br><strong>@hkdsechemistry:</strong> $50 off per course.<br><strong>@afterschool.dse:</strong> 7 subjects with 9 free DSE revision notes."
-                data-zh="<strong>@definingeducationhk：</strong>團體報讀優惠。<br><strong>@tutorcircle：</strong>申請補習時填寫【2526SU】優惠碼。<br><strong>@deskonehk：</strong>到訪使用 3 小時或以上享 9 折優惠。<br><strong>@notesity.hk：</strong>結帳前輸入【NOTESITY2627】享全單 95 折。<br><strong>@tutor.buddy：</strong>一位學生補習第一堂 7 折；兩位或以上學生一同補習第一堂半價。<br><strong>@mrleung_english：</strong>首堂 8 折優惠。<br><strong>@pastpaper_perfect：</strong>全線商品 95 折。<br><strong>@pastpaper_king：</strong>以兌換碼領取 95 折。<br><strong>@upskyler.tutor：</strong>首兩堂滿 $720 獲 $50 學費扣減。<br><strong>@hkdsechemistry：</strong>每個 course 減 $50。<br><strong>@afterschool.dse：</strong>報讀 7 科共送 9 份 DSE 精讀筆記。">
+                data-en="<strong>@definingeducationhk:</strong> Group enrollment discounts.<br><strong>@tutorcircle:</strong> Enter promo code [2526SU] when applying: $50 off when you pay two weeks of tutoring fees totalling $550 or more.<br><strong>@deskonehk:</strong> 10% off for visits of 3 hours or more.<br><strong>@notesity.hk:</strong> 5% off your entire order with promo code [NOTESITY2627].<br><strong>@tutor.buddy:</strong> 30% off 1st lesson for 1 student; 50% off 1st lesson for 2+ students.<br><strong>@mrleung_english:</strong> 20% off 1st lesson.<br><strong>@pastpaper_perfect:</strong> 5% off storewide.<br><strong>@pastpaper_king:</strong> 5% off with redemption code.<br><strong>@upskyler.tutor:</strong> $50 tuition deduction when spending $720+ on first 2 lessons.<br><strong>@hkdsechemistry:</strong> $50 off per course.<br><strong>@afterschool.dse:</strong> 7 subjects with 9 free DSE revision notes."
+                data-zh="<strong>@definingeducationhk：</strong>團體報讀優惠。<br><strong>@tutorcircle：</strong>申請補習時填寫【2526SU】優惠碼：繳交的兩星期補習學費滿 $550，即可減 $50。<br><strong>@deskonehk：</strong>到訪使用 3 小時或以上享 9 折優惠。<br><strong>@notesity.hk：</strong>結帳前輸入【NOTESITY2627】享全單 95 折。<br><strong>@tutor.buddy：</strong>一位學生補習第一堂 7 折；兩位或以上學生一同補習第一堂半價。<br><strong>@mrleung_english：</strong>首堂 8 折優惠。<br><strong>@pastpaper_perfect：</strong>全線商品 95 折。<br><strong>@pastpaper_king：</strong>以兌換碼領取 95 折。<br><strong>@upskyler.tutor：</strong>首兩堂滿 $720 獲 $50 學費扣減。<br><strong>@hkdsechemistry：</strong>每個 course 減 $50。<br><strong>@afterschool.dse：</strong>報讀 7 科共送 9 份 DSE 精讀筆記。">
               </div>
             </div>
           </div>
@@ -645,6 +721,32 @@
     }
 
     setLanguage(currentLang);
+
+    function copyCode(btn) {
+      const code = btn.getAttribute('data-code');
+      const label = btn.querySelector('.i18n');
+      const done = () => {
+        btn.classList.add('copied');
+        label.textContent = currentLang === 'zh' ? '已複製' : 'Copied!';
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          label.textContent = label.getAttribute('data-' + currentLang);
+        }, 1600);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(code).then(done).catch(() => fallbackCopy(code, done));
+      } else {
+        fallbackCopy(code, done);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); cb(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
 
     function toggleCard(card) {
       card.classList.toggle('expanded');
