@@ -82,7 +82,12 @@ if (path) {
     }
   }
 
-  async function openSession() {
+  function retryOpenSession(attempt) {
+    if (attempt >= 3) return;
+    setTimeout(() => openSession(attempt + 1), 4000 * (attempt + 1) + Math.random() * 2000);
+  }
+
+  async function openSession(attempt = 0) {
     try {
       const response = await fetch(`${API_BASE}/api/pageview`, {
         method: 'POST',
@@ -90,12 +95,17 @@ if (path) {
         body: JSON.stringify({ action: 'open', pageviewId, path }),
         keepalive: true
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if ([429, 502, 503, 504].includes(response.status)) retryOpenSession(attempt);
+        return;
+      }
       const result = await response.json();
       sessionToken = typeof result.token === 'string' ? result.token : null;
       opened = !!sessionToken;
       if (opened) sendIdentity();
-    } catch {}
+    } catch {
+      retryOpenSession(attempt);
+    }
   }
 
   // The signed-in account is attached to this pageview as soon as BOTH the
