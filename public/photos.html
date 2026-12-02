@@ -178,19 +178,11 @@
     .folder-thumb { width: 72px; height: 54px; font-size: 1.4rem; }
   }
 
-  /* Download notice */
-  .notice-card {
-    display: flex; gap: 14px; align-items: flex-start;
-    background: rgba(47, 230, 184, 0.07); border: 1px solid rgba(47, 230, 184, 0.28);
-    border-radius: 14px; padding: 14px 18px; margin: 0 0 18px;
-  }
   .notice-icon {
     flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px;
     display: grid; place-items: center; background: rgba(47, 230, 184, 0.16); color: var(--aurora-teal);
   }
   .notice-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .notice-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; margin-bottom: 2px; }
-  .notice-text { font-size: 0.82rem; line-height: 1.55; color: rgba(223, 246, 242, 0.78); }
 
   /* Toolbar: view + sort */
   .toolbar {
@@ -248,15 +240,14 @@
   .ghost-btn:focus-visible, .download-btn:focus-visible, .view-switch button:focus-visible, .sort-select:focus-visible,
   .sort-dir:focus-visible, .photo-card:focus-visible, .photo-row:focus-visible, .lightbox-nav:focus-visible { outline: 2px solid var(--aurora-cyan); outline-offset: 2px; }
 
-  /* Bottom action bar */
+  /* Top action bar */
   .action-bar {
-    position: sticky; bottom: 78px; z-index: 45;
+    position: relative; z-index: 45;
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
     background: rgba(10, 26, 32, 0.92); border: 1px solid var(--glass-border);
-    border-radius: 14px; padding: 10px 14px; margin-top: 18px;
+    border-radius: 14px; padding: 10px 14px; margin-bottom: 14px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   }
-  @media (max-width: 768px) { .action-bar { bottom: 68px; } }
   .action-left, .action-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
   /* Progress + status */
@@ -511,6 +502,24 @@
       <!-- Folder heading -->
       <div class="folder-heading" id="folder-filters"></div>
 
+      <!-- Download action bar (visible only inside a folder) -->
+      <div class="action-bar" id="action-bar" style="display: none;">
+        <div class="action-left">
+          <span class="count-chip" id="selected-count">0 selected</span>
+          <button type="button" class="ghost-btn i18n" id="clear-selection-btn" data-en="Clear" data-zh="清除" disabled>Clear</button>
+        </div>
+        <div class="action-right">
+          <button type="button" class="ghost-btn" id="preview-btn" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="preview-btn-label">Preview</span>
+          </button>
+          <button type="button" class="download-btn" id="download-zip-btn" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span id="download-btn-label">Download selected</span>
+          </button>
+        </div>
+      </div>
+
       <!-- View + sort toolbar -->
       <div class="toolbar" id="view-toolbar">
         <div class="toolbar-left">
@@ -554,35 +563,6 @@
         <p style="grid-column: 1/-1; text-align: center; color: rgba(223,246,242,0.5); padding: 40px;">
           Loading photos gallery...
         </p>
-      </div>
-
-      <!-- Download notice -->
-      <div class="notice-card" style="margin-top: 26px;">
-        <div class="notice-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
-        </div>
-        <div>
-          <div class="notice-title i18n" data-en="Protected &amp; audited downloads" data-zh="受保護及稽核的下載">Protected &amp; audited downloads</div>
-          <div class="notice-text i18n" data-en="Every download carries an invisible digital watermark and is recorded against your verified school account, the photo, the time, and limited device/network details. Records are kept permanently." data-zh="每次下載的相片均載有不可見的數碼水印，並記錄於你已驗證的學校帳戶、相片、時間及有限的裝置／網絡資料之下。紀錄會永久保存。">Every download carries an invisible digital watermark and is recorded against your verified school account, the photo, the time, and limited device/network details. Records are kept permanently.</div>
-        </div>
-      </div>
-
-      <!-- Bottom action bar -->
-      <div class="action-bar" id="action-bar">
-        <div class="action-left">
-          <span class="count-chip" id="selected-count">0 selected</span>
-          <button type="button" class="ghost-btn i18n" id="clear-selection-btn" data-en="Clear" data-zh="清除" disabled>Clear</button>
-        </div>
-        <div class="action-right">
-          <button type="button" class="ghost-btn" id="preview-btn" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span id="preview-btn-label">Preview</span>
-          </button>
-          <button type="button" class="download-btn" id="download-zip-btn" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
-            <span id="download-btn-label">Download selected</span>
-          </button>
-        </div>
       </div>
     </div>
   </div>
