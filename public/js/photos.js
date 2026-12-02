@@ -233,7 +233,7 @@ function revokeImageObjectUrls() {
 
 async function fetchProtectedImage(imageId, variant, user, options = {}) {
   if (!user) throw new Error('A verified school account is required.');
-  return fetchPhotoBlob(imageId, variant, () => user.getIdToken(), options);
+  return fetchPhotoBlob(imageId, variant, () => user.getIdToken(), { ...options, userKey: user.uid });
 }
 
 async function loadThumbnail(imageEl) {
@@ -244,7 +244,7 @@ async function loadThumbnail(imageEl) {
   try {
     if (!isPhotoCacheSessionCurrent(user, generation)) return;
     const imageId = imageEl.dataset.photoImage;
-    let blob = await readCachedThumb(imageId);
+    let blob = await readCachedThumb(imageId, user.uid);
     if (!isPhotoCacheSessionCurrent(user, generation)) return;
     if (!blob) {
       blob = await fetchProtectedImage(imageId, 'thumb', user, {
@@ -409,8 +409,8 @@ function renderGallery() {
     gridEl.innerHTML = rowsHead() + filtered.map(img => {
       const label = escapeHtml(imageLabel(img));
       return `
-      <div class="photo-row ${stateClass(img)}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-pressed="${selectedImageIds.has(img.id)}" aria-label="${label}">
-        <div class="row-thumb">${CHECK_BADGE}<img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false"></div>
+      <div class="photo-row ${stateClass(img)}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="group" aria-label="${label}">
+        <div class="row-thumb">${CHECK_BADGE}<img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false"><button class="photo-preview-btn row-preview-btn" type="button" data-preview-id="${escapeHtml(img.id)}" aria-label="${escapeHtml(t().preview)} ${label}" title="${escapeHtml(t().preview)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
         <div class="row-name" title="${label}">${label}</div>
         <div class="row-cell row-size">${escapeHtml(formatBytes(img.bytes))}</div>
         <div class="row-cell row-folder">${escapeHtml(img.folderPath || t().gallery)}</div>
@@ -422,13 +422,14 @@ function renderGallery() {
       const label = escapeHtml(imageLabel(img));
       const size = formatBytes(img.bytes);
       return `
-      <div class="photo-card ${stateClass(img)}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-pressed="${selectedImageIds.has(img.id)}" aria-label="${label}">
+      <div class="photo-card ${stateClass(img)}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="group" aria-label="${label}">
         ${CHECK_BADGE}
         <img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false">
         <div class="photo-overlay">
           <span class="photo-title">${label}</span>
           <span class="photo-folder">${escapeHtml(img.folderPath || t().gallery)}${size !== '—' ? ` · ${escapeHtml(size)}` : ''}</span>
         </div>
+        <button class="photo-preview-btn" type="button" data-preview-id="${escapeHtml(img.id)}" aria-label="${escapeHtml(t().preview)} ${label}" title="${escapeHtml(t().preview)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
       </div>`;
     }).join('');
   }
@@ -444,7 +445,7 @@ function toggleSelection(id, element) {
   gridEl.querySelectorAll('.current').forEach(el => el.classList.remove('current'));
   element.classList.toggle('selected', selectedImageIds.has(id));
   element.classList.add('current');
-  element.setAttribute('aria-pressed', String(selectedImageIds.has(id)));
+  element.setAttribute('aria-label', `${selectedImageIds.has(id) ? 'Selected' : 'Not selected'}: ${imageLabel(allImages.find(img => img.id === id) || {})}`);
   updateToolbar();
 }
 
@@ -457,6 +458,12 @@ gridEl.addEventListener('click', (e) => {
     savePrefs();
     syncViewControls();
     renderGallery();
+    return;
+  }
+  const preview = e.target.closest('[data-preview-id]');
+  if (preview) {
+    const image = allImages.find(img => img.id === preview.dataset.previewId);
+    if (image) openLightbox(image);
     return;
   }
   const item = e.target.closest('[data-img-id]');
@@ -525,7 +532,6 @@ clearBtn.addEventListener('click', () => {
   selectedImageIds.clear();
   gridEl.querySelectorAll('[data-img-id]').forEach(el => {
     el.classList.remove('selected');
-    el.setAttribute('aria-pressed', 'false');
   });
   updateToolbar();
 });
@@ -557,7 +563,7 @@ async function openLightbox(img) {
   lightbox.classList.add('active');
   updateToolbar();
   try {
-    const cachedThumb = await readCachedThumb(img.id);
+    const cachedThumb = await readCachedThumb(img.id, user.uid);
     if (sequence !== lightboxFetchSequence) return;
     if (cachedThumb) {
       lightboxObjectUrl = URL.createObjectURL(cachedThumb);
