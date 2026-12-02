@@ -443,7 +443,6 @@ section.view { animation: rise .35s var(--ease); }
 .upload-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
 .upload-actions .di-launch-btn:disabled { opacity: .5; cursor: not-allowed; }
 #photos-main-card.dragging { outline: 2px dashed var(--aurora-teal); outline-offset: 4px; }
-.folder-node.root-node { color: var(--aurora-cyan); }
 .di-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }
 .di-choice { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px; cursor: pointer; font: inherit; color: var(--muted); border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); transition: border-color .18s ease, background .18s ease, transform .15s ease; }
 .di-choice:hover { border-color: var(--aurora-teal); background: rgba(47, 230, 184, 0.08); transform: translateY(-1px); }
@@ -478,6 +477,39 @@ section.view { animation: rise .35s var(--ease); }
 .photo-admin-card:hover .photo-admin-cap { opacity: 1; }
 @media (hover: none) { .photo-admin-cap { opacity: 1; } }
 .photo-admin-card.ctx-open, .folder-node.ctx-open { border-color: var(--aurora-cyan); }
+.photo-admin-card { cursor: pointer; }
+.photo-admin-card:focus-visible { outline: 2px solid var(--aurora-cyan); outline-offset: 2px; }
+.photo-admin-fail { display: none; position: absolute; inset: 0; padding: 10px; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; font-size: 0.74rem; font-weight: 700; color: #ffb3b3; background: rgba(255, 107, 107, 0.07); }
+.photo-admin-fail span { font-weight: 500; color: var(--muted); }
+.photo-admin-card.failed .photo-admin-fail { display: flex; }
+.photo-admin-card.failed img { visibility: hidden; }
+
+.pv-overlay { z-index: 12000; background: rgba(3, 8, 12, 0.92); }
+.pv-stage { margin: 0; max-width: min(92vw, 1200px); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pv-frame { position: relative; min-width: 220px; min-height: 160px; display: grid; place-items: center; }
+.pv-img { max-width: 100%; max-height: 78vh; border-radius: 10px; object-fit: contain; box-shadow: 0 0 36px rgba(0, 0, 0, 0.8); background: rgba(255, 255, 255, 0.03); }
+.pv-img:not([src]) { visibility: hidden; width: 320px; height: 200px; }
+.pv-title { color: #fff; font-weight: 700; font-size: 1.02rem; text-align: center; overflow-wrap: anywhere; }
+.pv-meta { color: var(--aurora-cyan); font-size: 0.82rem; text-align: center; margin-top: 2px; }
+.pv-close { position: absolute; top: 18px; right: 24px; background: transparent; border: none; color: #fff; font-size: 2.2rem; line-height: 1; cursor: pointer; z-index: 3; }
+.pv-close:hover { color: var(--aurora-teal); }
+.pv-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; z-index: 3; color: #fff; background: rgba(10, 26, 32, 0.85); border: 1px solid var(--line-strong); transition: background .2s ease, color .2s ease; }
+.pv-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pv-nav:hover:not(:disabled) { background: var(--aurora-teal); color: #04121c; }
+.pv-nav:disabled { opacity: .25; cursor: not-allowed; }
+.pv-nav:focus-visible, .pv-close:focus-visible { outline: 2px solid var(--aurora-cyan); outline-offset: 2px; }
+.pv-prev { left: 20px; }
+.pv-next { right: 20px; }
+.pv-spinner { display: none; position: absolute; width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(127, 233, 240, 0.25); border-top-color: var(--aurora-teal); animation: pv-spin .8s linear infinite; }
+.pv-overlay.loading .pv-spinner { display: block; }
+.pv-error { display: none; position: absolute; color: #ffb3b3; font-size: 0.9rem; }
+.pv-overlay.failed .pv-error { display: block; }
+@keyframes pv-spin { to { transform: rotate(360deg); } }
+@media (max-width: 700px) {
+  .pv-nav { width: 42px; height: 42px; top: auto; bottom: 22px; transform: none; }
+  .pv-prev { left: 16px; }
+  .pv-next { right: 16px; }
+}
 
 /* =============================================================================
    Dialogs, modals, toasts, context menu
