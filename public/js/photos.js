@@ -1,5 +1,6 @@
 import { AuroraAuth } from './load-components.js';
 import { API_BASE, apiFetch } from './api-config.js';
+import { fetchPhotoBlob, formatBytes } from './photo-loader.js';
 import { readPhotoCache, readCachedThumb, storeCachedThumb, preloadPhotos, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 
 const CONSENT_VERSION = '2026-10-v1';
@@ -12,7 +13,15 @@ const countEl = document.getElementById('selected-count');
 const downloadBtn = document.getElementById('download-zip-btn');
 const downloadLabel = document.getElementById('download-btn-label');
 const clearBtn = document.getElementById('clear-selection-btn');
-const selectAllEl = document.getElementById('select-all-checkbox');
+const previewBtn = document.getElementById('preview-btn');
+const previewLabel = document.getElementById('preview-btn-label');
+const viewGridBtn = document.getElementById('view-grid-btn');
+const viewRowsBtn = document.getElementById('view-rows-btn');
+const viewGridLabel = document.getElementById('view-grid-label');
+const viewRowsLabel = document.getElementById('view-rows-label');
+const sortSelect = document.getElementById('sort-select');
+const sortDirBtn = document.getElementById('sort-dir-btn');
+const sortLabel = document.getElementById('sort-label');
 const progressPanel = document.getElementById('progress-panel');
 const progressLabel = document.getElementById('progress-label');
 const progressPercent = document.getElementById('progress-percent');
@@ -22,6 +31,9 @@ const statusBanner = document.getElementById('status-banner');
 const lightbox = document.getElementById('lightbox');
 const lightboxImg = document.getElementById('lightbox-img');
 const lightboxTitle = document.getElementById('lightbox-title');
+const lightboxMeta = document.getElementById('lightbox-meta');
+const lightboxPrev = document.getElementById('lightbox-prev');
+const lightboxNext = document.getElementById('lightbox-next');
 const lightboxDownloadBtn = document.getElementById('lightbox-download-btn');
 const lightboxDownloadLabel = document.getElementById('lightbox-download-label');
 
@@ -40,7 +52,22 @@ let lightboxImage = null;
 
 const T = {
   en: {
-    allPhotos: '✨ All Photos',
+    unsorted: 'Unsorted',
+    grid: 'Grid',
+    rows: 'Rows',
+    sortBy: 'Sort by',
+    sortName: 'Name',
+    sortSize: 'Size',
+    sortDate: 'Date added',
+    colName: 'Name',
+    colSize: 'Size',
+    colFolder: 'Folder',
+    colDate: 'Added',
+    ascending: 'Ascending',
+    descending: 'Descending',
+    preview: 'Preview',
+    prev: 'Previous photo',
+    next: 'Next photo',
     selected: (n) => `${n} selected`,
     downloadSelected: (n) => (n > 1 ? `Download ${n} photos (ZIP)` : n === 1 ? 'Download 1 photo' : 'Download selected'),
     download: 'Download',
@@ -61,7 +88,22 @@ const T = {
     zipMissing: 'The ZIP component could not be loaded. Please refresh the page.'
   },
   zh: {
-    allPhotos: '✨ 全部相片',
+    unsorted: '未分類',
+    grid: '網格',
+    rows: '列表',
+    sortBy: '排序方式',
+    sortName: '名稱',
+    sortSize: '檔案大小',
+    sortDate: '加入日期',
+    colName: '名稱',
+    colSize: '大小',
+    colFolder: '資料夾',
+    colDate: '加入日期',
+    ascending: '由小到大',
+    descending: '由大到小',
+    preview: '預覽',
+    prev: '上一張',
+    next: '下一張',
     selected: (n) => `已選擇 ${n} 張`,
     downloadSelected: (n) => (n > 1 ? `下載 ${n} 張相片 (ZIP)` : n === 1 ? '下載 1 張相片' : '下載所選相片'),
     download: '下載',
@@ -86,15 +128,37 @@ const t = () => T[currentLang];
 
 let allImages = [];
 let allFolders = [];
-let activeFolderId = 'all';
+let activeFolderId = null;
 let galleryLoaded = false;
 const selectedImageIds = new Set();
+let currentImageId = null;
+let viewMode = 'grid';
+let sortKey = 'name';
+let sortDir = 'asc';
+const UNSORTED = '__unsorted__';
+
+try {
+  const savedView = localStorage.getItem('aurora_photos_view');
+  const savedSort = localStorage.getItem('aurora_photos_sort');
+  const savedDir = localStorage.getItem('aurora_photos_dir');
+  if (savedView === 'grid' || savedView === 'rows') viewMode = savedView;
+  if (['name', 'size', 'date'].includes(savedSort)) sortKey = savedSort;
+  if (savedDir === 'asc' || savedDir === 'desc') sortDir = savedDir;
+} catch {}
+
+function savePrefs() {
+  try {
+    localStorage.setItem('aurora_photos_view', viewMode);
+    localStorage.setItem('aurora_photos_sort', sortKey);
+    localStorage.setItem('aurora_photos_dir', sortDir);
+  } catch {}
+}
 
 const escapeHtml = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
-const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>';
+const CHECK_BADGE = '<span class="select-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>';
 
 document.getElementById('google-signin-btn').addEventListener('click', () => AuroraAuth.signIn());
 
@@ -109,6 +173,8 @@ AuroraAuth.onChange((user) => {
     galleryLoaded = false;
     allImages = [];
     allFolders = [];
+    activeFolderId = null;
+    currentImageId = null;
     selectedImageIds.clear();
     pendingDownload = null;
     lightboxImage = null;
@@ -165,20 +231,9 @@ function revokeImageObjectUrls() {
   lightboxImg.removeAttribute('src');
 }
 
-async function fetchProtectedImage(imageId, variant, user) {
+async function fetchProtectedImage(imageId, variant, user, options = {}) {
   if (!user) throw new Error('A verified school account is required.');
-  const token = await user.getIdToken();
-  const response = await apiFetch(`${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageId)}&variant=${encodeURIComponent(variant)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer'
-  });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || `Could not load photo (${response.status})`);
-  }
-  return response.blob();
+  return fetchPhotoBlob(imageId, variant, () => user.getIdToken(), options);
 }
 
 async function loadThumbnail(imageEl) {
@@ -192,7 +247,9 @@ async function loadThumbnail(imageEl) {
     let blob = await readCachedThumb(imageId);
     if (!isPhotoCacheSessionCurrent(user, generation)) return;
     if (!blob) {
-      blob = await fetchProtectedImage(imageId, 'thumb', user);
+      blob = await fetchProtectedImage(imageId, 'thumb', user, {
+        isCancelled: () => !imageEl.isConnected || !isPhotoCacheSessionCurrent(user, generation)
+      });
       if (!isPhotoCacheSessionCurrent(user, generation)) return;
       await storeCachedThumb(imageId, blob, generation, user.uid);
     }
@@ -203,7 +260,7 @@ async function loadThumbnail(imageEl) {
     imageEl.src = objectUrl;
     imageEl.dataset.loaded = 'true';
   } catch {
-    imageEl.alt = `${imageEl.alt} (${t().unavailable})`;
+    if (imageEl.isConnected) imageEl.alt = `${imageEl.alt} (${t().unavailable})`;
   } finally {
     imageEl.dataset.loading = 'false';
   }
@@ -258,16 +315,38 @@ async function initGallery() {
   }
 }
 
+function sortedFolders() {
+  return allFolders.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+function hasUnsorted() {
+  return allImages.some(img => !img.folderId);
+}
+
+function ensureActiveFolder() {
+  const folders = sortedFolders();
+  const valid = (activeFolderId === UNSORTED && hasUnsorted())
+    || folders.some(folder => folder.id === activeFolderId);
+  if (valid) return;
+  const withPhotos = folders.find(folder => allImages.some(img => img.folderId === folder.id));
+  activeFolderId = (withPhotos || folders[0])?.id || (hasUnsorted() ? UNSORTED : null);
+}
+
 function renderFilters() {
-  let html = `<button class="filter-btn ${activeFolderId === 'all' ? 'active' : ''}" data-folder-id="all">${t().allPhotos}</button>`;
-  allFolders.forEach(folder => {
+  ensureActiveFolder();
+  let html = '';
+  sortedFolders().forEach(folder => {
     html += `<button class="filter-btn ${activeFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}">📁 ${escapeHtml(folder.name)}</button>`;
   });
+  if (hasUnsorted()) {
+    html += `<button class="filter-btn ${activeFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}">📁 ${escapeHtml(t().unsorted)}</button>`;
+  }
   filtersEl.innerHTML = html;
 
   filtersEl.querySelectorAll('.filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       activeFolderId = btn.getAttribute('data-folder-id');
+      currentImageId = null;
       filtersEl.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       renderGallery();
@@ -275,15 +354,48 @@ function renderFilters() {
   });
 }
 
+function imageLabel(img) {
+  return img.title || img.name || t().photo;
+}
+
+function compareImages(a, b) {
+  let result;
+  if (sortKey === 'size') result = (Number(a.bytes) || 0) - (Number(b.bytes) || 0);
+  else if (sortKey === 'date') result = (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
+  else result = imageLabel(a).localeCompare(imageLabel(b), undefined, { numeric: true, sensitivity: 'base' });
+  if (result === 0) result = imageLabel(a).localeCompare(imageLabel(b), undefined, { numeric: true, sensitivity: 'base' });
+  return sortDir === 'asc' ? result : -result;
+}
+
 function visibleImages() {
-  return activeFolderId === 'all'
-    ? allImages
+  if (activeFolderId === null) return [];
+  const list = activeFolderId === UNSORTED
+    ? allImages.filter(img => !img.folderId)
     : allImages.filter(img => img.folderId === activeFolderId);
+  return list.slice().sort(compareImages);
+}
+
+function formatDate(ms) {
+  const value = Number(ms);
+  if (!value) return '—';
+  try {
+    return new Date(value).toLocaleDateString(currentLang === 'zh' ? 'zh-HK' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+  } catch {
+    return '—';
+  }
+}
+
+function rowsHead() {
+  const col = (key, cls, label) => `<button type="button" class="${cls} ${sortKey === key ? 'sorted' : ''}" data-sort="${key}">${escapeHtml(label)}${sortKey === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>`;
+  return `<div class="rows-head"><span></span>${col('name', 'col-name', t().colName)}${col('size', 'col-size', t().colSize)}<span class="col-folder">${escapeHtml(t().colFolder)}</span>${col('date', 'col-date', t().colDate)}</div>`;
 }
 
 function renderGallery() {
   revokeImageObjectUrls();
+  ensureActiveFolder();
   const filtered = visibleImages();
+  if (currentImageId && !filtered.some(img => img.id === currentImageId)) currentImageId = null;
+  gridEl.classList.toggle('rows', viewMode === 'rows');
 
   if (filtered.length === 0) {
     showMessage('empty', false);
@@ -291,55 +403,111 @@ function renderGallery() {
     return;
   }
 
-  gridEl.innerHTML = filtered.map(img => {
-    const label = escapeHtml(img.title || img.name || t().photo);
-    const checked = selectedImageIds.has(img.id);
-    return `
-    <div class="photo-card ${checked ? 'selected' : ''}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-label="${label}">
-      <input type="checkbox" class="photo-select-checkbox" data-id="${escapeHtml(img.id)}" aria-label="${label}" ${checked ? 'checked' : ''}>
-      <button type="button" class="card-download" data-download-id="${escapeHtml(img.id)}" aria-label="${escapeHtml(t().downloadPhoto)}" title="${escapeHtml(t().downloadPhoto)}">${DOWNLOAD_ICON}</button>
-      <img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false">
-      <div class="photo-overlay">
-        <span class="photo-title">${escapeHtml(img.title || img.name || t().untitled)}</span>
-        <span class="photo-folder">${escapeHtml(img.folderPath || t().gallery)}</span>
-      </div>
-    </div>`;
-  }).join('');
+  const stateClass = (img) => `${selectedImageIds.has(img.id) ? 'selected' : ''} ${currentImageId === img.id ? 'current' : ''}`;
+
+  if (viewMode === 'rows') {
+    gridEl.innerHTML = rowsHead() + filtered.map(img => {
+      const label = escapeHtml(imageLabel(img));
+      return `
+      <div class="photo-row ${stateClass(img)}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-pressed="${selectedImageIds.has(img.id)}" aria-label="${label}">
+        <div class="row-thumb">${CHECK_BADGE}<img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false"></div>
+        <div class="row-name" title="${label}">${label}</div>
+        <div class="row-cell row-size">${escapeHtml(formatBytes(img.bytes))}</div>
+        <div class="row-cell row-folder">${escapeHtml(img.folderPath || t().gallery)}</div>
+        <div class="row-cell row-date">${escapeHtml(formatDate(img.createdAt))}</div>
+      </div>`;
+    }).join('');
+  } else {
+    gridEl.innerHTML = filtered.map(img => {
+      const label = escapeHtml(imageLabel(img));
+      const size = formatBytes(img.bytes);
+      return `
+      <div class="photo-card ${stateClass(img)}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-pressed="${selectedImageIds.has(img.id)}" aria-label="${label}">
+        ${CHECK_BADGE}
+        <img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false">
+        <div class="photo-overlay">
+          <span class="photo-title">${label}</span>
+          <span class="photo-folder">${escapeHtml(img.folderPath || t().gallery)}${size !== '—' ? ` · ${escapeHtml(size)}` : ''}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
 
   observeThumbnails();
-
-  gridEl.querySelectorAll('.photo-select-checkbox').forEach(cb => {
-    cb.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = cb.getAttribute('data-id');
-      if (cb.checked) selectedImageIds.add(id); else selectedImageIds.delete(id);
-      cb.closest('.photo-card').classList.toggle('selected', cb.checked);
-      updateToolbar();
-    });
-  });
-
-  gridEl.querySelectorAll('.card-download').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const img = allImages.find(x => x.id === btn.getAttribute('data-download-id'));
-      if (img) requestDownload([img]);
-    });
-  });
-
-  gridEl.querySelectorAll('.photo-card').forEach(card => {
-    const open = () => {
-      const img = allImages.find(x => x.id === card.getAttribute('data-img-id'));
-      if (img) openLightbox(img);
-    };
-    card.addEventListener('click', open);
-    card.addEventListener('keydown', (e) => {
-      if (e.target !== card) return;
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
-    });
-  });
-
   updateToolbar();
 }
+
+function toggleSelection(id, element) {
+  if (selectedImageIds.has(id)) selectedImageIds.delete(id);
+  else selectedImageIds.add(id);
+  currentImageId = id;
+  gridEl.querySelectorAll('.current').forEach(el => el.classList.remove('current'));
+  element.classList.toggle('selected', selectedImageIds.has(id));
+  element.classList.add('current');
+  element.setAttribute('aria-pressed', String(selectedImageIds.has(id)));
+  updateToolbar();
+}
+
+gridEl.addEventListener('click', (e) => {
+  const head = e.target.closest('[data-sort]');
+  if (head) {
+    const key = head.getAttribute('data-sort');
+    if (sortKey === key) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+    else { sortKey = key; sortDir = 'asc'; }
+    savePrefs();
+    syncViewControls();
+    renderGallery();
+    return;
+  }
+  const item = e.target.closest('[data-img-id]');
+  if (item) toggleSelection(item.getAttribute('data-img-id'), item);
+});
+
+gridEl.addEventListener('keydown', (e) => {
+  const item = e.target.closest('[data-img-id]');
+  if (!item || e.target !== item) return;
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    toggleSelection(item.getAttribute('data-img-id'), item);
+  }
+});
+
+function previewTarget() {
+  const visible = visibleImages();
+  if (currentImageId && visible.some(img => img.id === currentImageId)) return currentImageId;
+  const firstSelected = visible.find(img => selectedImageIds.has(img.id));
+  return firstSelected ? firstSelected.id : null;
+}
+
+function syncViewControls() {
+  viewGridBtn.classList.toggle('active', viewMode === 'grid');
+  viewRowsBtn.classList.toggle('active', viewMode === 'rows');
+  viewGridBtn.setAttribute('aria-pressed', String(viewMode === 'grid'));
+  viewRowsBtn.setAttribute('aria-pressed', String(viewMode === 'rows'));
+  sortSelect.value = sortKey;
+  sortDirBtn.classList.toggle('desc', sortDir === 'desc');
+  const dirLabel = sortDir === 'asc' ? t().ascending : t().descending;
+  sortDirBtn.title = dirLabel;
+  sortDirBtn.setAttribute('aria-label', dirLabel);
+}
+
+function updateControlLabels() {
+  viewGridLabel.textContent = t().grid;
+  viewRowsLabel.textContent = t().rows;
+  sortLabel.textContent = t().sortBy;
+  sortSelect.options[0].textContent = t().sortName;
+  sortSelect.options[1].textContent = t().sortSize;
+  sortSelect.options[2].textContent = t().sortDate;
+  previewLabel.textContent = t().preview;
+  lightboxPrev.setAttribute('aria-label', t().prev);
+  lightboxNext.setAttribute('aria-label', t().next);
+  syncViewControls();
+}
+
+viewGridBtn.addEventListener('click', () => { viewMode = 'grid'; savePrefs(); syncViewControls(); renderGallery(); });
+viewRowsBtn.addEventListener('click', () => { viewMode = 'rows'; savePrefs(); syncViewControls(); renderGallery(); });
+sortSelect.addEventListener('change', () => { sortKey = sortSelect.value; savePrefs(); syncViewControls(); renderGallery(); });
+sortDirBtn.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; savePrefs(); syncViewControls(); renderGallery(); });
 
 function updateToolbar() {
   const count = selectedImageIds.size;
@@ -348,37 +516,24 @@ function updateToolbar() {
   downloadLabel.textContent = t().downloadSelected(count);
   downloadBtn.disabled = busy || count === 0;
   clearBtn.disabled = busy || count === 0;
+  previewBtn.disabled = !previewTarget();
   lightboxDownloadLabel.textContent = t().download;
   lightboxDownloadBtn.disabled = busy;
-
-  const visible = visibleImages();
-  const visibleSelected = visible.filter(img => selectedImageIds.has(img.id)).length;
-  selectAllEl.disabled = busy || visible.length === 0;
-  selectAllEl.checked = visible.length > 0 && visibleSelected === visible.length;
-  selectAllEl.indeterminate = visibleSelected > 0 && visibleSelected < visible.length;
 }
 
-selectAllEl.addEventListener('change', () => {
-  const visible = visibleImages();
-  if (selectAllEl.checked) visible.forEach(img => selectedImageIds.add(img.id));
-  else visible.forEach(img => selectedImageIds.delete(img.id));
-  gridEl.querySelectorAll('.photo-card').forEach(card => {
-    const checked = selectedImageIds.has(card.getAttribute('data-img-id'));
-    card.classList.toggle('selected', checked);
-    const cb = card.querySelector('.photo-select-checkbox');
-    if (cb) cb.checked = checked;
+clearBtn.addEventListener('click', () => {
+  selectedImageIds.clear();
+  gridEl.querySelectorAll('[data-img-id]').forEach(el => {
+    el.classList.remove('selected');
+    el.setAttribute('aria-pressed', 'false');
   });
   updateToolbar();
 });
 
-clearBtn.addEventListener('click', () => {
-  selectedImageIds.clear();
-  gridEl.querySelectorAll('.photo-card').forEach(card => {
-    card.classList.remove('selected');
-    const cb = card.querySelector('.photo-select-checkbox');
-    if (cb) cb.checked = false;
-  });
-  updateToolbar();
+previewBtn.addEventListener('click', () => {
+  const id = previewTarget();
+  const img = id && allImages.find(x => x.id === id);
+  if (img) openLightbox(img);
 });
 
 async function openLightbox(img) {
@@ -387,20 +542,50 @@ async function openLightbox(img) {
   const generation = getPhotoCacheGeneration();
   if (!isPhotoCacheSessionCurrent(user, generation)) return;
   lightboxImage = img;
+  currentImageId = img.id;
   if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
   lightboxObjectUrl = null;
   lightboxImg.removeAttribute('src');
+  lightboxImg.alt = imageLabel(img);
   lightboxTitle.textContent = img.title || img.name || '';
+  const visible = visibleImages();
+  const index = visible.findIndex(x => x.id === img.id);
+  const size = formatBytes(img.bytes);
+  lightboxMeta.textContent = [index >= 0 ? `${index + 1} / ${visible.length}` : '', size !== '—' ? size : ''].filter(Boolean).join(' · ');
+  lightboxPrev.disabled = index <= 0;
+  lightboxNext.disabled = index < 0 || index >= visible.length - 1;
   lightbox.classList.add('active');
   updateToolbar();
   try {
-    const blob = await fetchProtectedImage(img.id, 'view', user);
+    const cachedThumb = await readCachedThumb(img.id);
+    if (sequence !== lightboxFetchSequence) return;
+    if (cachedThumb) {
+      lightboxObjectUrl = URL.createObjectURL(cachedThumb);
+      lightboxImg.src = lightboxObjectUrl;
+    }
+    const blob = await fetchProtectedImage(img.id, 'view', user, {
+      priority: true,
+      isCancelled: () => sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation)
+    });
     if (sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation)) return;
-    lightboxObjectUrl = URL.createObjectURL(blob);
-    lightboxImg.src = lightboxObjectUrl;
+    const nextUrl = URL.createObjectURL(blob);
+    if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
+    lightboxObjectUrl = nextUrl;
+    lightboxImg.src = nextUrl;
   } catch {
-    if (sequence === lightboxFetchSequence) lightboxTitle.textContent = `${img.title || img.name || t().photo} — ${t().unavailable}`;
+    if (sequence === lightboxFetchSequence && !lightboxImg.getAttribute('src')) {
+      lightboxTitle.textContent = `${img.title || img.name || t().photo} — ${t().unavailable}`;
+    }
   }
+}
+
+function stepLightbox(offset) {
+  if (!lightboxImage) return;
+  const visible = visibleImages();
+  const index = visible.findIndex(x => x.id === lightboxImage.id);
+  const next = visible[index + offset];
+  if (index < 0 || !next) return;
+  openLightbox(next);
 }
 
 const closeLightbox = () => {
@@ -410,12 +595,26 @@ const closeLightbox = () => {
   if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
   lightboxObjectUrl = null;
   lightboxImg.removeAttribute('src');
+  gridEl.querySelectorAll('.current').forEach(el => el.classList.remove('current'));
+  const currentEl = currentImageId && gridEl.querySelector(`[data-img-id="${CSS.escape(currentImageId)}"]`);
+  if (currentEl) currentEl.classList.add('current');
 };
 document.getElementById('lightbox-close').addEventListener('click', closeLightbox);
+lightboxPrev.addEventListener('click', () => stepLightbox(-1));
+lightboxNext.addEventListener('click', () => stepLightbox(1));
 lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
 lightboxDownloadBtn.addEventListener('click', () => {
   if (lightboxImage) requestDownload([lightboxImage]);
 });
+
+let touchStartX = null;
+lightbox.addEventListener('touchstart', (e) => { touchStartX = e.touches[0]?.clientX ?? null; }, { passive: true });
+lightbox.addEventListener('touchend', (e) => {
+  if (touchStartX === null) return;
+  const delta = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
+  touchStartX = null;
+  if (Math.abs(delta) > 60) stepLightbox(delta < 0 ? 1 : -1);
+}, { passive: true });
 
 // ---- Consent gate: no download starts until the audit notice is accepted ----
 function openConsent() {
@@ -452,9 +651,15 @@ consentAccept.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (consentModal.classList.contains('active')) { pendingDownload = null; closeConsent(); return; }
-  closeLightbox();
+  const lightboxOpen = lightbox.classList.contains('active');
+  if (e.key === 'Escape') {
+    if (consentModal.classList.contains('active')) { pendingDownload = null; closeConsent(); return; }
+    closeLightbox();
+    return;
+  }
+  if (!lightboxOpen || consentModal.classList.contains('active')) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); }
 });
 
 downloadBtn.addEventListener('click', () => {
@@ -553,13 +758,13 @@ function setLanguage(lang) {
   if (langText) langText.textContent = lang === 'en' ? '繁體中文' : 'English';
 
   if (pendingDownload) consentCount.textContent = t().consentCount(pendingDownload.length);
+  updateControlLabels();
   updateToolbar();
-  if (allImages.length) {
+  if (allImages.length || allFolders.length) {
     renderFilters();
     renderGallery();
-  } else {
-    filtersEl.innerHTML = `<button class="filter-btn active" data-folder-id="all">${t().allPhotos}</button>`;
-    if (lastMessage) showMessage(lastMessage.key, lastMessage.isError);
+  } else if (lastMessage) {
+    showMessage(lastMessage.key, lastMessage.isError);
   }
   if (lastStatus && lastStatus.kind === 'success') hideStatus();
 }
