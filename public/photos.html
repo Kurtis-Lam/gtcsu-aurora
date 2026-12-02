@@ -143,6 +143,41 @@
     box-shadow: 0 0 12px rgba(46, 230, 184, 0.3);
   }
 
+  /* Folder heading + folder rows */
+  .folder-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 24px; }
+  .folder-title { margin: 0; font-size: 1.3rem; font-weight: 600; color: #ffffff; overflow-wrap: anywhere; }
+  .folder-back-btn {
+    background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--ink);
+    padding: 8px 16px; border-radius: 999px; font: inherit; font-size: 0.85rem; font-weight: 500;
+    cursor: pointer; transition: all 0.3s ease;
+  }
+  .folder-back-btn:hover, .folder-back-btn:focus-visible {
+    background: rgba(46, 230, 184, 0.2); border-color: var(--aurora-teal); color: #ffffff; outline: none;
+  }
+  .folder-list { display: flex; flex-direction: column; gap: 10px; }
+  .folder-row {
+    display: grid; grid-template-columns: 96px minmax(0, 1fr) 24px; align-items: center; gap: 16px;
+    width: 100%; padding: 10px 18px 10px 10px; text-align: left; font: inherit; color: var(--ink);
+    background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 14px; cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+  }
+  .folder-row:hover, .folder-row:focus-visible { border-color: var(--aurora-cyan); background: rgba(18, 42, 50, 0.8); outline: none; }
+  .folder-row:hover { transform: translateY(-2px); }
+  .folder-thumb {
+    width: 96px; height: 72px; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+    background: rgba(223, 246, 242, 0.06); font-size: 1.7rem;
+  }
+  .folder-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; color: transparent; }
+  .folder-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .folder-name { font-size: 1.02rem; font-weight: 600; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-meta { font-size: 0.8rem; color: var(--aurora-cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-chevron svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
+  .folder-empty { text-align: center; color: rgba(223, 246, 242, 0.5); padding: 40px; }
+  @media (max-width: 700px) {
+    .folder-row { grid-template-columns: 72px minmax(0, 1fr) 20px; gap: 12px; }
+    .folder-thumb { width: 72px; height: 54px; font-size: 1.4rem; }
+  }
+
   /* Download notice */
   .notice-card {
     display: flex; gap: 14px; align-items: flex-start;
@@ -473,8 +508,8 @@
 
     <!-- Gallery Content (Shown after successful authentication) -->
     <div id="gallery-content" style="display: none;">
-      <!-- Category Filter Bar -->
-      <div class="filter-bar" id="folder-filters"></div>
+      <!-- Folder heading -->
+      <div class="folder-heading" id="folder-filters"></div>
 
       <!-- View + sort toolbar -->
       <div class="toolbar" id="view-toolbar">
@@ -510,6 +545,9 @@
         <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       </div>
       <div class="status-banner" id="status-banner" role="status" aria-live="polite"></div>
+
+      <!-- Folder list (shown until a folder is opened) -->
+      <div class="folder-list" id="folder-list" style="display: none;"></div>
 
       <!-- Gallery Grid -->
       <div class="photos-grid" id="photos-grid">
