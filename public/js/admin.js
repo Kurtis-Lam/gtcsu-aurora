@@ -1315,11 +1315,19 @@ const driveBtnEl = document.getElementById('drive-import-btn');
 
 async function apiPost(path, payload) {
   const token = await auth.currentUser.getIdToken();
-  const res = await apiFetch(API_BASE + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(payload || {})
-  });
+  let res;
+  try {
+    res = await apiFetch(API_BASE + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload || {})
+    });
+  } catch (cause) {
+    const err = new Error('Could not reach the server. Retrying…');
+    err.status = 0;
+    err.cause = cause;
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);
@@ -1886,18 +1894,22 @@ window.addEventListener('resize', closeContextMenu);
 window.addEventListener('blur', closeContextMenu);
 
 async function signUploadWithRetry() {
+  const maxAttempts = 8;
   for (let attempt = 0; ; attempt++) {
     try {
       return await apiPost('/api/sign-upload');
     } catch (err) {
-      if (err.status !== 429 || attempt >= 6) throw err;
-      const waitSeconds = Math.min(30, err.retryAfter || 4 * (attempt + 1));
-      await new Promise(r => setTimeout(r, waitSeconds * 1000));
+      const status = Number(err.status) || 0;
+      const transient = status === 0 || status === 408 || status === 429 || status >= 500;
+      if (!transient || attempt >= maxAttempts - 1) throw err;
+      const base = err.retryAfter || Math.min(20, 2 ** (attempt + 1));
+      const waitMs = (base + Math.random() * 1.5) * 1000;
+      await new Promise(r => setTimeout(r, waitMs));
     }
   }
 }
 
-async function uploadToCloudinary(file, progress) {
+async function uploadToCloudinaryOnce(file, progress) {
   const report = typeof progress === 'function' ? progress : (pct) => {
     if (!progress) return;
     progress.querySelector('.upload-progress-pct').textContent = `${pct}%`;
@@ -1919,11 +1931,31 @@ async function uploadToCloudinary(file, progress) {
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
-      else reject(new Error(`Cloudinary upload failed (${xhr.status})`));
+      else {
+        const err = new Error(`Cloudinary upload failed (${xhr.status})`);
+        err.status = xhr.status;
+        err.permanent = xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429;
+        reject(err);
+      }
     };
-    xhr.onerror = () => reject(new Error('Network error during upload.'));
+    xhr.onerror = () => { const err = new Error('Network error during upload.'); err.status = 0; reject(err); };
+    xhr.ontimeout = () => { const err = new Error('Upload timed out.'); err.status = 408; reject(err); };
     xhr.send(form);
   });
+}
+
+async function uploadToCloudinary(file, progress) {
+  const maxAttempts = 3;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await uploadToCloudinaryOnce(file, progress);
+    } catch (err) {
+      const status = Number(err.status) || 0;
+      const retryable = !err.permanent && (status === 0 || status === 408 || status === 429 || status >= 500);
+      if (!retryable || attempt >= maxAttempts - 1) throw err;
+      await new Promise(r => setTimeout(r, (2 ** (attempt + 1) + Math.random()) * 1000));
+    }
+  }
 }
 
 let dlgQueue = Promise.resolve();
@@ -2074,7 +2106,7 @@ async function runUploads(entries) {
       }
     }
   }
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker()]);
 
   const failed = entries.length - okCount;
   toast(failed ? `${okCount} uploaded, ${failed} failed` : `${okCount} photo${okCount > 1 ? 's' : ''} uploaded`, failed > 0);
