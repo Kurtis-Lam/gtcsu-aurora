@@ -78,6 +78,12 @@
     },
     "api/pageview.js": {
       "maxDuration": 30
+    },
+    "api/sign-upload.js": {
+      "maxDuration": 30
+    },
+    "api/list-admins.js": {
+      "maxDuration": 30
     }
   }
 }
