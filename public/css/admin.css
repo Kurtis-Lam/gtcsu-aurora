@@ -55,6 +55,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 ::-webkit-scrollbar-thumb:hover { background: rgba(127, 233, 240, 0.4); background-clip: padding-box; border: 2px solid transparent; }
 :focus-visible { outline: 2px solid var(--aurora-teal); outline-offset: 2px; }
 button, input, select, textarea { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+button::after, [role="button"]::after, .tab-btn::before { content: none !important; display: none !important; }
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -441,6 +442,13 @@ section.view { animation: rise .35s var(--ease); }
 .upload-dropzone.disabled { opacity: 0.5; cursor: not-allowed; }
 .upload-dropzone { padding: 22px 20px; }
 .upload-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+.upload-folder-wrap { position: relative; }
+.upload-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 80; min-width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 13px; background: #0a1a22; box-shadow: 0 14px 32px rgba(0,0,0,.48); }
+.upload-menu button { width: 100%; border: 0; border-radius: 8px; padding: 10px 12px; text-align: left; color: var(--ink); background: transparent; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.upload-menu button:hover:not(:disabled) { color: #fff; background: var(--surface-hover); }
+.upload-menu button:disabled { opacity: .5; cursor: not-allowed; }
+.upload-menu-caret { opacity: .75; transition: transform .18s ease; }
+#act-upload-folder[aria-expanded="true"] .upload-menu-caret { transform: rotate(180deg); }
 .upload-actions .di-launch-btn:disabled { opacity: .5; cursor: not-allowed; }
 #photos-main-card.dragging { outline: 2px dashed var(--aurora-teal); outline-offset: 4px; }
 .di-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }
