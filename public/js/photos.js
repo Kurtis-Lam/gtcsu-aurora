@@ -29,6 +29,7 @@ const progressFill = document.getElementById('progress-fill');
 const statusBanner = document.getElementById('status-banner');
 const folderListEl = document.getElementById('folder-list');
 const viewToolbarEl = document.getElementById('view-toolbar');
+const actionBarEl = document.getElementById('action-bar');
 
 const lightbox = document.getElementById('lightbox');
 const lightboxImg = document.getElementById('lightbox-img');
@@ -204,6 +205,7 @@ function showMessage(key, isError) {
   folderListEl.style.display = 'none';
   gridEl.style.display = '';
   viewToolbarEl.style.display = activeFolderId === null ? 'none' : '';
+  actionBarEl.style.display = activeFolderId === null ? 'none' : '';
   gridEl.innerHTML = `<p style="grid-column:1/-1; text-align:center; color:${isError ? '#ff6b6b' : 'rgba(223,246,242,0.5)'}; padding:40px;">${escapeHtml(text)}</p>`;
 }
 
@@ -374,6 +376,7 @@ function renderFolderList() {
   gridEl.style.display = 'none';
   gridEl.innerHTML = '';
   viewToolbarEl.style.display = 'none';
+  actionBarEl.style.display = 'none';
   folderListEl.style.display = '';
 
   const counts = new Map();
@@ -468,6 +471,7 @@ function renderGallery() {
   folderListEl.innerHTML = '';
   gridEl.style.display = '';
   viewToolbarEl.style.display = '';
+  actionBarEl.style.display = '';
   const filtered = visibleImages();
   if (currentImageId && !filtered.some(img => img.id === currentImageId)) currentImageId = null;
   gridEl.classList.toggle('rows', viewMode === 'rows');
