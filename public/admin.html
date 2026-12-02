@@ -537,22 +537,37 @@
                 </div>
               </div>
 
-              <div class="chart-card">
+              <div class="chart-card" id="photos-main-card">
                 <div class="chart-header">
-                  <h3 class="chart-title" id="current-folder-title">No folder selected</h3>
-                  <button class="nav-btn sm" id="new-subfolder-btn" type="button" disabled>+ Subfolder here</button>
+                  <h3 class="chart-title" id="current-folder-title">All folders</h3>
+                  <button class="nav-btn sm hidden" id="new-subfolder-btn" type="button">+ Subfolder here</button>
                 </div>
 
-                <div class="upload-target">Uploading to: <strong id="upload-target-label">None</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.</span></div>
+                <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.</span></div>
 
-                <div id="upload-dropzone" class="upload-dropzone" role="button" tabindex="0" aria-label="Upload photos: click to choose or drag and drop">
+                <div id="upload-actions" class="upload-actions">
+                  <button type="button" class="di-launch-btn hidden" id="act-upload-photos">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>
+                    <span>Upload photos</span>
+                  </button>
+                  <button type="button" class="di-launch-btn" id="act-upload-folder">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    <span id="act-upload-folder-label">Upload folder</span>
+                  </button>
+                  <button type="button" class="di-launch-btn" id="drive-import-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 3h8l6 10.5-4 7H6l-4-7L8 3z"/><path d="M8 3l8 13.5M16 3l-8 13.5M2 13.5h20" opacity=".55"/></svg>
+                    <span>Import from Google Drive</span>
+                  </button>
+                  <input type="file" id="upload-file-input" accept="image/*" multiple style="display:none;">
+                  <input type="file" id="upload-folder-input" webkitdirectory multiple style="display:none;">
+                </div>
+
+                <div id="upload-dropzone" class="upload-dropzone hidden" aria-label="Drop photos or folders here">
                   <div class="dz-icon">
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                   </div>
-                  <div class="dz-title" id="dz-title">Drag &amp; drop photos here</div>
-                  <div class="dz-sub">or click anywhere in this box &middot; you can pick many at once &middot; JPG, PNG, WebP up to 10 MB each</div>
-                  <span class="dz-btn">Choose photos</span>
-                  <input type="file" id="upload-file-input" accept="image/*" multiple style="display:none;">
+                  <div class="dz-title" id="dz-title">Drag &amp; drop photos or folders here</div>
+                  <div class="dz-sub">Dropped folders become subfolders &middot; JPG, PNG, WebP up to 10 MB each</div>
                 </div>
                 <div id="upload-progress-list" class="upload-progress-list"></div>
 
