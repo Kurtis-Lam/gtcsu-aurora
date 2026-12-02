@@ -24,6 +24,7 @@ import {
 import { db, auth, googleProvider } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
 import { initAdminNews } from './admin-news.js';
+import { initDriveImport } from './drive-import.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
 const Boot = window.AdminBoot || {
@@ -1302,7 +1303,12 @@ async function apiPost(path, payload) {
     body: JSON.stringify(payload || {})
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.retryAfter = Number(res.headers.get('Retry-After')) || 0;
+    throw err;
+  }
   return data;
 }
 
@@ -1687,8 +1693,25 @@ window.addEventListener('scroll', closeContextMenu, true);
 window.addEventListener('resize', closeContextMenu);
 window.addEventListener('blur', closeContextMenu);
 
-async function uploadToCloudinary(file, progressRow) {
-  const s = await apiPost('/api/sign-upload');
+async function signUploadWithRetry() {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await apiPost('/api/sign-upload');
+    } catch (err) {
+      if (err.status !== 429 || attempt >= 6) throw err;
+      const waitSeconds = Math.min(30, err.retryAfter || 4 * (attempt + 1));
+      await new Promise(r => setTimeout(r, waitSeconds * 1000));
+    }
+  }
+}
+
+async function uploadToCloudinary(file, progress) {
+  const report = typeof progress === 'function' ? progress : (pct) => {
+    if (!progress) return;
+    progress.querySelector('.upload-progress-pct').textContent = `${pct}%`;
+    progress.querySelector('.up-bar-fill').style.width = pct + '%';
+  };
+  const s = await signUploadWithRetry();
   const form = new FormData();
   form.append('file', file);
   form.append('api_key', s.apiKey);
@@ -1699,9 +1722,7 @@ async function uploadToCloudinary(file, progressRow) {
     xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(s.cloudName)}/image/upload`);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
-        const pct = Math.round((e.loaded / e.total) * 100);
-        progressRow.querySelector('.upload-progress-pct').textContent = `${pct}%`;
-        progressRow.querySelector('.up-bar-fill').style.width = pct + '%';
+        report(Math.round((e.loaded / e.total) * 100));
       }
     };
     xhr.onload = () => {
@@ -1804,6 +1825,29 @@ function markRow(row, ok, msg) {
   }
 }
 
+async function recordUploadedPhoto(file, folder, result) {
+  const record = {
+    folderId: folder.id,
+    folderPath: folder.path,
+    publicId: result.public_id,
+    name: file.name,
+    title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
+  };
+  const docRef = doc(collection(db, "galleryImages"));
+  const batch = writeBatch(db);
+  batch.set(docRef, { ...record, createdAt: serverTimestamp() });
+  addAdminLog(batch, 'photoAdminLogs', 'photo.upload', record.title, {
+    imageId: docRef.id,
+    fileName: file.name,
+    folderPath: folder.path,
+    folderId: folder.id,
+    sizeBytes: file.size
+  });
+  await batch.commit();
+  allImages.push({ id: docRef.id, ...record });
+  return record;
+}
+
 let uploadsRunning = false;
 async function handleFiles(fileList) {
   const all = Array.from(fileList);
@@ -1820,7 +1864,6 @@ async function handleFiles(fileList) {
   document.getElementById('dz-title').textContent = `Uploading ${files.length} photo${files.length > 1 ? 's' : ''}…`;
   uploadProgressListEl.innerHTML = '';
 
-  const folderPath = folder.path;
   const rows = files.map(makeProgressRow);
   let okCount = 0, next = 0;
 
@@ -1831,25 +1874,7 @@ async function handleFiles(fileList) {
       try {
         if (file.size > MAX_UPLOAD_BYTES) throw new Error('Larger than 10 MB');
         const result = await uploadToCloudinary(file, row);
-        const record = {
-          folderId,
-          folderPath,
-          publicId: result.public_id,
-          name: file.name,
-          title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
-        };
-        const docRef = doc(collection(db, "galleryImages"));
-        const batch = writeBatch(db);
-        batch.set(docRef, { ...record, createdAt: serverTimestamp() });
-        addAdminLog(batch, 'photoAdminLogs', 'photo.upload', record.title, {
-          imageId: docRef.id,
-          fileName: file.name,
-          folderPath,
-          folderId,
-          sizeBytes: file.size
-        });
-        await batch.commit();
-        allImages.push({ id: docRef.id, ...record });
+        await recordUploadedPhoto(file, folder, result);
         refreshPhotosUi();
         okCount++;
         markRow(row, true);
@@ -1889,6 +1914,66 @@ dropzoneEl.addEventListener('drop', (e) => {
   handleFiles(e.dataTransfer.files);
 });
 
+const refreshPhotosUiSoon = (() => {
+  let timer = null;
+  return () => {
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; refreshPhotosUi(); }, 700);
+  };
+})();
+
+// Parents always come before their children in `items`. Nothing is added to local
+// state until every Firestore write has succeeded.
+async function createFolderTree(items, rootParentId) {
+  const rootParent = allFolders.find(f => f.id === rootParentId) || null;
+  const made = new Map();
+  const created = [];
+  items.forEach(it => {
+    const parent = it.parentKey === null || it.parentKey === undefined ? rootParent : made.get(it.parentKey);
+    const ref = doc(collection(db, "galleryFolders"));
+    const path = parent ? `${parent.path}/${it.name}` : it.name;
+    const folder = { id: ref.id, name: it.name, parentId: parent ? parent.id : null, path };
+    made.set(it.key, folder);
+    created.push({ folder, parentPath: parent ? parent.path : undefined });
+  });
+  const CHUNK = 150;
+  for (let i = 0; i < created.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    created.slice(i, i + CHUNK).forEach(({ folder, parentPath }) => {
+      batch.set(doc(db, "galleryFolders", folder.id), { name: folder.name, parentId: folder.parentId, path: folder.path, createdAt: serverTimestamp() });
+      addAdminLog(batch, 'photoAdminLogs', 'folder.create', folder.path, { folderId: folder.id, folderName: folder.name, parentPath });
+    });
+    await batch.commit();
+  }
+  created.forEach(({ folder }) => allFolders.push(folder));
+  refreshPhotosUi();
+  return made;
+}
+
+initDriveImport({
+  anchor: dropzoneEl,
+  maxBytes: MAX_UPLOAD_BYTES,
+  getFolders: () => allFolders,
+  getUserEmail: () => auth.currentUser?.email || '',
+  isBusy: () => uploadsRunning,
+  setBusy(on) {
+    uploadsRunning = on;
+    dropzoneEl.classList.toggle('busy', on);
+    if (!on) refreshPhotosUi();
+  },
+  createFolderTree,
+  async uploadPhoto(file, folder, onProgress) {
+    const result = await uploadToCloudinary(file, onProgress);
+    await recordUploadedPhoto(file, folder, result);
+    refreshPhotosUiSoon();
+  },
+  showFolder(folderId) {
+    selectedFolderId = folderId;
+    refreshPhotosUi();
+  },
+  toast,
+  alert: uiError
+});
 
 /* =========================================================================
    ADMIN ACTIVITY LOGS (feedback deletions, photo uploads / renames / deletes)
