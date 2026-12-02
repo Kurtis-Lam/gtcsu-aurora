@@ -27,6 +27,8 @@ const progressLabel = document.getElementById('progress-label');
 const progressPercent = document.getElementById('progress-percent');
 const progressFill = document.getElementById('progress-fill');
 const statusBanner = document.getElementById('status-banner');
+const folderListEl = document.getElementById('folder-list');
+const viewToolbarEl = document.getElementById('view-toolbar');
 
 const lightbox = document.getElementById('lightbox');
 const lightboxImg = document.getElementById('lightbox-img');
@@ -77,6 +79,10 @@ const T = {
     loading: 'Loading photos gallery...',
     loadFail: 'Failed to load photos. Please refresh and try again.',
     empty: 'No photos available in this folder.',
+    folders: 'Folders',
+    allFolders: 'All folders',
+    noFolders: 'No folders available yet.',
+    photoCount: (n) => (n === 1 ? '1 photo' : `${n} photos`),
     untitled: 'Untitled',
     gallery: 'Gallery',
     photo: 'Photo',
@@ -113,6 +119,10 @@ const T = {
     loading: '正在載入相片庫...',
     loadFail: '載入相片失敗，請重新整理後再試。',
     empty: '此資料夾暫無相片。',
+    folders: '資料夾',
+    allFolders: '所有資料夾',
+    noFolders: '暫無資料夾。',
+    photoCount: (n) => `${n} 張相片`,
     untitled: '無標題',
     gallery: '相片庫',
     photo: '相片',
@@ -191,6 +201,9 @@ AuroraAuth.onChange((user) => {
 function showMessage(key, isError) {
   lastMessage = { key, isError };
   const text = t()[key];
+  folderListEl.style.display = 'none';
+  gridEl.style.display = '';
+  viewToolbarEl.style.display = activeFolderId === null ? 'none' : '';
   gridEl.innerHTML = `<p style="grid-column:1/-1; text-align:center; color:${isError ? '#ff6b6b' : 'rgba(223,246,242,0.5)'}; padding:40px;">${escapeHtml(text)}</p>`;
 }
 
@@ -275,8 +288,8 @@ const thumbnailObserver = 'IntersectionObserver' in window
     }), { rootMargin: '400px' })
   : null;
 
-function observeThumbnails() {
-  gridEl.querySelectorAll('img[data-photo-image]').forEach(imageEl => {
+function observeThumbnails(root = gridEl) {
+  root.querySelectorAll('img[data-photo-image]').forEach(imageEl => {
     if (thumbnailObserver) thumbnailObserver.observe(imageEl);
     else loadThumbnail(imageEl);
   });
@@ -324,35 +337,88 @@ function hasUnsorted() {
 }
 
 function ensureActiveFolder() {
-  const folders = sortedFolders();
   const valid = (activeFolderId === UNSORTED && hasUnsorted())
-    || folders.some(folder => folder.id === activeFolderId);
-  if (valid) return;
-  const withPhotos = folders.find(folder => allImages.some(img => img.folderId === folder.id));
-  activeFolderId = (withPhotos || folders[0])?.id || (hasUnsorted() ? UNSORTED : null);
+    || allFolders.some(folder => folder.id === activeFolderId);
+  if (!valid) activeFolderId = null;
 }
 
 function renderFilters() {
   ensureActiveFolder();
-  let html = '';
-  sortedFolders().forEach(folder => {
-    html += `<button class="filter-btn ${activeFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}">📁 ${escapeHtml(folder.name)}</button>`;
-  });
-  if (hasUnsorted()) {
-    html += `<button class="filter-btn ${activeFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}">📁 ${escapeHtml(t().unsorted)}</button>`;
+  if (activeFolderId === null) {
+    filtersEl.innerHTML = `<h2 class="folder-title">📁 ${escapeHtml(t().folders)}</h2>`;
+    return;
   }
-  filtersEl.innerHTML = html;
-
-  filtersEl.querySelectorAll('.filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      activeFolderId = btn.getAttribute('data-folder-id');
-      currentImageId = null;
-      filtersEl.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      renderGallery();
-    });
-  });
+  const folder = allFolders.find(f => f.id === activeFolderId);
+  const name = activeFolderId === UNSORTED ? t().unsorted : (folder?.name || '');
+  filtersEl.innerHTML = `<button type="button" class="folder-back-btn" data-folder-back>← ${escapeHtml(t().allFolders)}</button><h2 class="folder-title">📁 ${escapeHtml(name)}</h2>`;
 }
+
+filtersEl.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-folder-back]')) return;
+  activeFolderId = null;
+  currentImageId = null;
+  renderFilters();
+  renderGallery();
+});
+
+function openFolder(folderId) {
+  activeFolderId = folderId;
+  currentImageId = null;
+  renderFilters();
+  renderGallery();
+  filtersEl.scrollIntoView({ block: 'nearest' });
+}
+
+function renderFolderList() {
+  currentImageId = null;
+  gridEl.style.display = 'none';
+  gridEl.innerHTML = '';
+  viewToolbarEl.style.display = 'none';
+  folderListEl.style.display = '';
+
+  const counts = new Map();
+  allImages.forEach(img => {
+    const key = img.folderId || UNSORTED;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  const entries = sortedFolders().map(folder => ({
+    id: folder.id,
+    name: folder.name || '',
+    path: folder.path && folder.path !== folder.name ? folder.path : '',
+    thumbId: folder.thumbImageId || null,
+    count: counts.get(folder.id) || 0
+  }));
+  if (hasUnsorted()) entries.push({ id: UNSORTED, name: t().unsorted, path: '', thumbId: null, count: counts.get(UNSORTED) || 0 });
+
+  if (entries.length === 0) {
+    folderListEl.innerHTML = `<p class="folder-empty">${escapeHtml(t().noFolders)}</p>`;
+    return;
+  }
+
+  const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  folderListEl.innerHTML = entries.map(entry => {
+    const hasThumb = entry.thumbId && allImages.some(img => img.id === entry.thumbId && (img.folderId || UNSORTED) === entry.id);
+    const thumb = hasThumb
+      ? `<img data-photo-image="${escapeHtml(entry.thumbId)}" alt="" loading="lazy" draggable="false">`
+      : '<span aria-hidden="true">📁</span>';
+    const meta = [entry.path, t().photoCount(entry.count)].filter(Boolean).join(' · ');
+    return `
+    <button type="button" class="folder-row" data-folder-id="${escapeHtml(entry.id)}">
+      <span class="folder-thumb">${thumb}</span>
+      <span class="folder-info">
+        <span class="folder-name">${escapeHtml(entry.name)}</span>
+        <span class="folder-meta">${escapeHtml(meta)}</span>
+      </span>
+      <span class="folder-chevron">${chevron}</span>
+    </button>`;
+  }).join('');
+  observeThumbnails(folderListEl);
+}
+
+folderListEl.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-folder-id]');
+  if (row) openFolder(row.getAttribute('data-folder-id'));
+});
 
 function imageLabel(img) {
   return img.title || img.name || t().photo;
@@ -393,6 +459,15 @@ function rowsHead() {
 function renderGallery() {
   revokeImageObjectUrls();
   ensureActiveFolder();
+  if (activeFolderId === null) {
+    renderFolderList();
+    updateToolbar();
+    return;
+  }
+  folderListEl.style.display = 'none';
+  folderListEl.innerHTML = '';
+  gridEl.style.display = '';
+  viewToolbarEl.style.display = '';
   const filtered = visibleImages();
   if (currentImageId && !filtered.some(img => img.id === currentImageId)) currentImageId = null;
   gridEl.classList.toggle('rows', viewMode === 'rows');
