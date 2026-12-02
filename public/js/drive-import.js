@@ -4,7 +4,6 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const SCHOOL_DOMAIN = 'gtcollege.edu.hk';
 const MAX_PHOTOS = 500;
 const MAX_FOLDERS = 100;
 const MAX_DEPTH = 6;
@@ -84,37 +83,21 @@ function ensureGoogle() {
 
 const isConfigured = () => !!(String(DRIVE_CLIENT_ID).trim() && String(DRIVE_API_KEY).trim());
 
-async function verifySchoolDriveAccount(accessToken) {
-  let email = '';
-  try {
-    const res = await fetch(`${DRIVE_API}/about?fields=user(emailAddress)`, { headers: { Authorization: `Bearer ${accessToken}` } });
-    if (res.ok) email = String((await res.json())?.user?.emailAddress || '').toLowerCase();
-  } catch (e) {}
-  if (!email.endsWith(`@${SCHOOL_DOMAIN}`)) {
-    throw new Error(`Only @${SCHOOL_DOMAIN} Google accounts can import from Drive. Sign in with your school account and try again.`);
-  }
-}
-
 function requestToken() {
   return new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: DRIVE_CLIENT_ID,
       scope: DRIVE_SCOPE,
-      hd: SCHOOL_DOMAIN,
+      prompt: 'select_account',
       login_hint: hooks.getUserEmail() || undefined,
       callback: r => {
         if (r.error) return reject(new Error(r.error_description || r.error));
         if (!window.google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)) {
           return reject(new Error('Google Drive access was not granted. Tick the Drive permission and try again.'));
         }
-        verifySchoolDriveAccount(r.access_token).then(() => {
-          token = r.access_token;
-          tokenExp = Date.now() + Math.max(60, Number(r.expires_in || 3600) - 120) * 1000;
-          resolve(token);
-        }, err => {
-          window.google.accounts.oauth2.revoke(r.access_token, () => {});
-          reject(err);
-        });
+        token = r.access_token;
+        tokenExp = Date.now() + Math.max(60, Number(r.expires_in || 3600) - 120) * 1000;
+        resolve(token);
       },
       error_callback: e => {
         if (e?.type === 'popup_closed') return reject(new CancelError('closed'));
