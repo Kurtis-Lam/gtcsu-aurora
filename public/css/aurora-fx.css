@@ -185,6 +185,17 @@ body .info-popup.active .info-footer { --fx-delay: .09s; }
 body .aurora-modal.active .aurora-modal-btn { animation: fx-item-in .3s var(--fx-ease) backwards; }
 body .aurora-modal.active .aurora-modal-btn + .aurora-modal-btn { animation-delay: .05s; }
 
+/* Remove the decorative vertical accent stripe from every interactive button.
+   Keep hover colour, focus outlines, and the non-intrusive shimmer effect. */
+body :is(button, [role="button"], .nav-btn, .nav-auth-btn, .cta, .submit-btn, .identity-toggle,
+  .support-button, .read-btn, .google-btn, .filter-btn, .ghost-btn, .download-btn,
+  .aurora-modal-btn, .page-btn, .tab-btn, .btn, .dest-btn, .dz-btn, .expand-btn,
+  .lang-toggle, .info-toggle, .info-close, .card-download, .lightbox-close,
+  .modal-close-btn)::after {
+  content: none !important;
+  display: none !important;
+}
+
 /* ---------- 4. Floating language and info buttons ---------- */
 html body :is(.lang-toggle, .info-toggle),
 html body.is-loaded :is(.lang-toggle, .info-toggle) {
