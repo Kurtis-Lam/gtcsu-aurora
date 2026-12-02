@@ -1603,6 +1603,38 @@ function adminVisibleImages() {
     : allImages.filter(img => img.folderId === selectedFolderId);
 }
 
+const STAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>';
+
+function starButton(img, folderThumbId) {
+  if (!img.publicId || !allFolders.some(f => f.id === img.folderId)) return '';
+  const active = folderThumbId === img.id;
+  const label = active ? 'Remove as folder thumbnail' : 'Use as folder thumbnail';
+  return `<button type="button" class="photo-admin-star${active ? ' active' : ''}" data-star-id="${escapeHtml(img.id)}" aria-pressed="${active}" aria-label="${label}" title="${label}">${STAR_ICON}</button>`;
+}
+
+let folderThumbBusy = false;
+async function toggleFolderThumbnail(imageId) {
+  if (folderThumbBusy) return;
+  const img = allImages.find(x => x.id === imageId);
+  const folder = img && allFolders.find(f => f.id === img.folderId);
+  if (!img || !folder) return;
+  const previous = folder.thumbImageId || null;
+  const next = previous === imageId ? null : imageId;
+  folderThumbBusy = true;
+  folder.thumbImageId = next;
+  renderPhotosGridAdmin();
+  try {
+    await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: next });
+    toast(next ? 'Folder thumbnail set' : 'Folder thumbnail removed');
+  } catch (err) {
+    folder.thumbImageId = previous;
+    renderPhotosGridAdmin();
+    uiError(err.message, "Couldn't update folder thumbnail");
+  } finally {
+    folderThumbBusy = false;
+  }
+}
+
 function renderPhotosGridAdmin() {
   if (adminPhotoObserver) { adminPhotoObserver.disconnect(); adminPhotoObserver = null; }
   const imgs = adminVisibleImages();
@@ -1614,6 +1646,7 @@ function renderPhotosGridAdmin() {
     return;
   }
 
+  const folderThumbId = allFolders.find(f => f.id === selectedFolderId)?.thumbImageId || null;
   photosGridAdminEl.innerHTML = imgs.map(img => {
     const cachedUrl = adminPhotoObjectUrls.get(img.id);
     return `
@@ -1622,6 +1655,7 @@ function renderPhotosGridAdmin() {
         ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy"${cachedUrl ? ` src="${cachedUrl}" data-loaded="true"` : ''}>
            <div class="photo-admin-fail">Preview unavailable<br><span>Click to open</span></div>`
         : `<div style="padding:10px; font-size:0.75rem; color:#ffb3b3; overflow-wrap:anywhere;" title="Old record without a private file. Remove it and re-upload.">${escapeHtml(img.name || 'Old photo')} (no file)</div>`}
+      ${starButton(img, folderThumbId)}
       <div class="photo-admin-cap">${escapeHtml(img.title || img.name || '')}</div>
     </div>`;
   }).join('');
@@ -1725,6 +1759,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 photosGridAdminEl.addEventListener('click', (e) => {
+  const star = e.target.closest('[data-star-id]');
+  if (star) { toggleFolderThumbnail(star.dataset.starId); return; }
   const card = e.target.closest('.photo-admin-card');
   if (card) openPhotoViewer(card.dataset.imgId);
 });
@@ -1738,10 +1774,17 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
   const card = e.target.closest('.photo-admin-card');
   if (!card) return;
   const id = card.dataset.imgId;
-  openContextMenu(e, card, [
-    { label: 'Rename', run: () => renamePhoto(id) },
-    { label: 'Delete', danger: true, run: () => deletePhoto(id) }
-  ]);
+  const photo = allImages.find(x => x.id === id);
+  const owner = photo && allFolders.find(f => f.id === photo.folderId);
+  const items = [{ label: 'Rename', run: () => renamePhoto(id) }];
+  if (owner && photo.publicId) {
+    items.push({
+      label: owner.thumbImageId === id ? 'Remove as folder thumbnail' : 'Use as folder thumbnail',
+      run: () => toggleFolderThumbnail(id)
+    });
+  }
+  items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
+  openContextMenu(e, card, items);
 });
 
 async function renamePhoto(imageId) {
@@ -1782,6 +1825,12 @@ async function deletePhoto(imageId) {
   } catch (err) {
     uiError(err.message, "Couldn't delete photo");
     return;
+  }
+  const owner = allFolders.find(f => f.id === img.folderId);
+  const wasThumb = !!owner && owner.thumbImageId === imageId;
+  if (wasThumb) {
+    owner.thumbImageId = null;
+    updateDoc(doc(db, "galleryFolders", owner.id), { thumbImageId: null }).catch(() => {});
   }
   allImages = allImages.filter(x => x.id !== imageId);
   const url = adminPhotoObjectUrls.get(imageId);
