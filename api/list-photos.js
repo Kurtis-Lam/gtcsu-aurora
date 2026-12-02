@@ -31,7 +31,9 @@ async function loadImages(db) {
         name: safeString(data.name, 200, 'photo'),
         title: safeString(data.title, 200, 'Untitled'),
         folderId: safeString(data.folderId, 128) || null,
-        folderPath: safeString(data.folderPath, 300, 'Uncategorized')
+        folderPath: safeString(data.folderPath, 300, 'Uncategorized'),
+        bytes: Number.isSafeInteger(data.bytes) && data.bytes > 0 ? data.bytes : 0,
+        createdAt: typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : 0
       }];
     });
     listCache = { at: now, images };
