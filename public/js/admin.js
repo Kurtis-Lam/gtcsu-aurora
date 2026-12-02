@@ -24,6 +24,7 @@ import {
 import { db, auth, googleProvider } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob, formatBytes as formatPhotoBytes } from './photo-loader.js';
+import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 import { initAdminNews } from './admin-news.js';
 import { initDriveImport } from './drive-import.js';
 
@@ -383,7 +384,12 @@ async function checkAdminAccess(user) {
 }
 
 let authSeq = 0;
+let lastAdminPhotoUid = null;
 onAuthStateChanged(auth, async (user) => {
+  const nextPhotoUid = user?.uid || null;
+  if (lastAdminPhotoUid !== null && lastAdminPhotoUid !== nextPhotoUid) void clearPhotoCaches();
+  if (!nextPhotoUid && lastAdminPhotoUid === null) void clearPhotoCaches();
+  lastAdminPhotoUid = nextPhotoUid;
   const seq = ++authSeq;
   const stale = () => seq !== authSeq; // a newer auth event (sign-out, account switch) supersedes this run
   currentUser = null;
@@ -1297,14 +1303,15 @@ const dropzoneEl = document.getElementById('upload-dropzone');
 const fileInputEl = document.getElementById('upload-file-input');
 const uploadProgressListEl = document.getElementById('upload-progress-list');
 const folderInputEl = document.getElementById('upload-folder-input');
+const zipInputEl = document.getElementById('upload-zip-input');
+const folderUploadMenuEl = document.getElementById('folder-upload-menu');
+const chooseUploadFolderBtn = document.getElementById('choose-upload-folder');
+const chooseUploadZipBtn = document.getElementById('choose-upload-zip');
 const mainCardEl = document.getElementById('photos-main-card');
 const uploadActionsEl = document.getElementById('upload-actions');
 const uploadPhotosBtn = document.getElementById('act-upload-photos');
 const uploadFolderBtn = document.getElementById('act-upload-folder');
-const uploadRootFolderBtn = document.getElementById('act-upload-root-folder');
-const uploadFolderLabelEl = document.getElementById('act-upload-folder-label');
 const driveBtnEl = document.getElementById('drive-import-btn');
-let folderUploadToTop = false;
 
 async function apiPost(path, payload) {
   const token = await auth.currentUser.getIdToken();
@@ -1326,21 +1333,36 @@ async function apiPost(path, payload) {
 const adminPhotoObjectUrls = new Map(); // imageId -> object URL, kept across re-renders so thumbnails never refetch
 async function loadAdminPhotoImage(imageEl) {
   if (imageEl.dataset.loading === 'true' || imageEl.dataset.loaded === 'true') return;
+  const user = auth.currentUser;
+  if (!user) return;
+  const generation = getPhotoCacheGeneration();
   const imageId = imageEl.dataset.adminPhotoImage;
   const cachedUrl = adminPhotoObjectUrls.get(imageId);
   if (cachedUrl) { imageEl.src = cachedUrl; imageEl.dataset.loaded = 'true'; return; }
   imageEl.dataset.loading = 'true';
   const card = imageEl.closest('.photo-admin-card');
   try {
-    const blob = await fetchPhotoBlob(imageId, 'thumb', () => auth.currentUser.getIdToken(), {
-      isCancelled: () => !imageEl.isConnected
-    });
+    let blob = await readCachedThumb(imageId, user.uid);
+    if (!isPhotoCacheSessionCurrent(user, generation)) return;
+    if (!blob) {
+      blob = await fetchPhotoBlob(imageId, 'thumb', () => user.getIdToken(), {
+        userKey: user.uid,
+        isCancelled: () => !imageEl.isConnected || !isPhotoCacheSessionCurrent(user, generation)
+      });
+      if (!isPhotoCacheSessionCurrent(user, generation)) return;
+      await storeCachedThumb(imageId, blob, generation, user.uid);
+    }
+    if (!imageEl.isConnected || !isPhotoCacheSessionCurrent(user, generation)) return;
     let objectUrl = adminPhotoObjectUrls.get(imageId);
-    if (!objectUrl) { objectUrl = URL.createObjectURL(blob); adminPhotoObjectUrls.set(imageId, objectUrl); }
-    if (imageEl.isConnected) { imageEl.src = objectUrl; imageEl.dataset.loaded = 'true'; }
+    if (!objectUrl) {
+      objectUrl = URL.createObjectURL(blob);
+      adminPhotoObjectUrls.set(imageId, objectUrl);
+    }
+    imageEl.src = objectUrl;
+    imageEl.dataset.loaded = 'true';
     card?.classList.remove('failed');
   } catch {
-    if (imageEl.isConnected) card?.classList.add('failed');
+    if (imageEl.isConnected && isPhotoCacheSessionCurrent(user, generation)) card?.classList.add('failed');
   } finally {
     imageEl.dataset.loading = 'false';
   }
@@ -1424,12 +1446,10 @@ function renderFolderTree() {
   document.getElementById('upload-target').classList.toggle('hidden', selectedFolderId === UNSORTED);
   document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'Top level';
   uploadActionsEl.classList.toggle('hidden', selectedFolderId === UNSORTED);
-  uploadPhotosBtn.classList.toggle('hidden', !activeFolder);
-  uploadFolderLabelEl.textContent = atRoot ? 'Upload folder' : 'Upload folder as subfolder';
-  uploadRootFolderBtn.classList.toggle('hidden', atRoot || selectedFolderId === UNSORTED);
+  uploadPhotosBtn.classList.toggle('hidden', selectedFolderId === UNSORTED);
   dropzoneEl.classList.toggle('hidden', !activeFolder);
   if (!uploadsRunning) document.getElementById('dz-title').textContent = 'Drag & drop photos or folders here';
-  [uploadPhotosBtn, uploadFolderBtn, uploadRootFolderBtn, driveBtnEl].forEach(b => { b.disabled = uploadsRunning; });
+  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn].forEach(b => { b.disabled = uploadsRunning; });
 }
 
 folderTreeEl.addEventListener('click', (e) => {
@@ -1485,6 +1505,7 @@ async function createFolder(parentId) {
       parentPath: parent ? parent.path : undefined
     });
     await batch.commit();
+    return folder;
   } catch (err) {
     allFolders = allFolders.filter(f => f.id !== folder.id);
     selectedFolderId = previousSelection;
@@ -1630,6 +1651,9 @@ async function openPhotoViewer(imageId) {
   const index = list.findIndex(img => img.id === imageId);
   if (index < 0) return;
   const img = list[index];
+  const user = auth.currentUser;
+  if (!user) return;
+  const generation = getPhotoCacheGeneration();
   const sequence = ++viewerSequence;
   viewerImageId = imageId;
   releaseViewerUrl();
@@ -1649,16 +1673,17 @@ async function openPhotoViewer(imageId) {
   if (!img.publicId) { viewerEl.classList.remove('loading'); viewerEl.classList.add('failed'); return; }
 
   try {
-    const blob = await fetchPhotoBlob(imageId, 'view', () => auth.currentUser.getIdToken(), {
+    const blob = await fetchPhotoBlob(imageId, 'view', () => user.getIdToken(), {
       priority: true,
-      isCancelled: () => sequence !== viewerSequence
+      userKey: user.uid,
+      isCancelled: () => sequence !== viewerSequence || !isPhotoCacheSessionCurrent(user, generation)
     });
-    if (sequence !== viewerSequence) return;
+    if (sequence !== viewerSequence || !isPhotoCacheSessionCurrent(user, generation)) return;
     viewerFullUrl = URL.createObjectURL(blob);
     viewerImgEl.src = viewerFullUrl;
     viewerEl.classList.remove('loading');
   } catch {
-    if (sequence !== viewerSequence) return;
+    if (sequence !== viewerSequence || !isPhotoCacheSessionCurrent(user, generation)) return;
     viewerEl.classList.remove('loading');
     if (!viewerImgEl.getAttribute('src')) viewerEl.classList.add('failed');
   }
@@ -1684,6 +1709,14 @@ viewerPrevBtn.addEventListener('click', () => stepPhotoViewer(-1));
 viewerNextBtn.addEventListener('click', () => stepPhotoViewer(1));
 viewerCloseBtn.addEventListener('click', closePhotoViewer);
 viewerEl.addEventListener('click', (e) => { if (e.target === viewerEl) closePhotoViewer(); });
+let viewerTouchStartX = null;
+viewerEl.addEventListener('touchstart', e => { viewerTouchStartX = e.touches[0]?.clientX ?? null; }, { passive: true });
+viewerEl.addEventListener('touchend', e => {
+  if (viewerTouchStartX === null) return;
+  const delta = (e.changedTouches[0]?.clientX ?? viewerTouchStartX) - viewerTouchStartX;
+  viewerTouchStartX = null;
+  if (Math.abs(delta) > 60) stepPhotoViewer(delta < 0 ? 1 : -1);
+}, { passive: true });
 document.addEventListener('keydown', (e) => {
   if (viewerEl.classList.contains('hidden')) return;
   if (e.key === 'Escape') closePhotoViewer();
@@ -1964,7 +1997,7 @@ let uploadsRunning = false;
 function setUploadsBusy(on) {
   uploadsRunning = on;
   dropzoneEl.classList.toggle('busy', on);
-  [uploadPhotosBtn, uploadFolderBtn, uploadRootFolderBtn, driveBtnEl].forEach(b => { b.disabled = on; });
+  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn].forEach(b => { b.disabled = on; });
 }
 
 // entries: [{ file, folder }]. Callers have already checked uploadsRunning and set it.
@@ -2009,8 +2042,12 @@ async function handleFiles(fileList) {
   if (skipped) toast(`${skipped} file${skipped > 1 ? 's' : ''} skipped (not an image)`, true);
   if (files.length === 0) return;
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
-  const folder = allFolders.find(f => f.id === selectedFolderId);
-  if (!folder) { toast('Open a folder first, or upload a whole folder', true); return; }
+  let folder = allFolders.find(f => f.id === selectedFolderId);
+  if (!folder && selectedFolderId === null) {
+    folder = await createFolder(null);
+    if (!folder) return;
+  }
+  if (!folder) { toast('Choose a folder before uploading images.', true); return; }
   setUploadsBusy(true);
   await runUploads(files.map(file => ({ file, folder })));
 }
@@ -2074,7 +2111,54 @@ async function handleFolderUpload(items, parentId) {
   await runUploads(entries);
 }
 
+async function handleZipUpload(zipFile, parentId) {
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  if (zipFile.size > 250 * 1024 * 1024) { toast('ZIP files must be 250 MB or smaller.', true); return; }
+  if (!window.JSZip) { toast('The ZIP reader could not be loaded. Refresh and try again.', true); return; }
+
+  try {
+    const archive = await window.JSZip.loadAsync(zipFile, { checkCRC32: false });
+    const imageEntries = Object.values(archive.files).filter(entry => {
+      if (entry.dir) return false;
+      return /\.(jpe?g|png|webp)$/i.test(entry.name);
+    });
+    if (!imageEntries.length) { toast('No JPG, PNG or WebP images were found in that ZIP.', true); return; }
+    if (imageEntries.length > 500) { toast('A ZIP can contain at most 500 images per upload.', true); return; }
+
+    const zipBaseName = folderLabel(zipFile.name.replace(/\.zip$/i, ''));
+    const items = await Promise.all(imageEntries.map(async entry => {
+      const path = entry.name.replace(/\\/g, '/').replace(/^\/+/, '');
+      const blob = await entry.async('blob');
+      if (blob.size > MAX_UPLOAD_BYTES) throw new Error(`${path.split('/').pop()} is larger than 10 MB.`);
+      const ext = path.split('.').pop().toLowerCase();
+      const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp';
+      const file = new File([blob], path.split('/').pop(), { type: mime, lastModified: zipFile.lastModified || Date.now() });
+      return { file, path };
+    }));
+
+    if (!parentId) {
+      const hasNestedItems = items.some(item => item.path.includes('/'));
+      if (!hasNestedItems) {
+        items.forEach(item => { item.path = `${zipBaseName}/${item.path}`; });
+      } else {
+        items.forEach(item => {
+          if (!item.path.includes('/')) item.path = `${zipBaseName}/${item.path}`;
+        });
+      }
+    }
+    await handleFolderUpload(items, parentId);
+  } catch (err) {
+    console.error('ZIP upload failed:', err);
+    toast(err.message || 'Could not read this ZIP file.', true);
+  }
+}
+
 const currentParentId = () => (allFolders.some(f => f.id === selectedFolderId) ? selectedFolderId : null);
+
+function closeFolderUploadMenu() {
+  folderUploadMenuEl.classList.add('hidden');
+  uploadFolderBtn.setAttribute('aria-expanded', 'false');
+}
 
 uploadPhotosBtn.addEventListener('click', () => {
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
@@ -2082,21 +2166,34 @@ uploadPhotosBtn.addEventListener('click', () => {
 });
 uploadFolderBtn.addEventListener('click', () => {
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
-  folderUploadToTop = false;
-  folderInputEl.click();
+  const open = folderUploadMenuEl.classList.contains('hidden');
+  folderUploadMenuEl.classList.toggle('hidden', !open);
+  uploadFolderBtn.setAttribute('aria-expanded', String(open));
 });
-uploadRootFolderBtn.addEventListener('click', () => {
-  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
-  folderUploadToTop = true;
-  folderInputEl.click();
+chooseUploadFolderBtn.addEventListener('click', () => {
+  closeFolderUploadMenu();
+  if (!uploadsRunning) folderInputEl.click();
 });
-fileInputEl.addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
+chooseUploadZipBtn.addEventListener('click', () => {
+  closeFolderUploadMenu();
+  if (!uploadsRunning) zipInputEl.click();
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.upload-folder-wrap')) closeFolderUploadMenu();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeFolderUploadMenu();
+});
+fileInputEl.addEventListener('change', (e) => { void handleFiles(e.target.files); e.target.value = ''; });
 folderInputEl.addEventListener('change', (e) => {
   const items = Array.from(e.target.files).map(file => ({ file, path: file.webkitRelativePath || file.name }));
   e.target.value = '';
-  const parentId = folderUploadToTop ? null : currentParentId();
-  folderUploadToTop = false;
-  handleFolderUpload(items, parentId);
+  void handleFolderUpload(items, currentParentId());
+});
+zipInputEl.addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) void handleZipUpload(file, currentParentId());
 });
 document.addEventListener('paste', (e) => {
   if (photosSection.classList.contains('hidden') || !photosLogsPane.classList.contains('hidden')) return;
