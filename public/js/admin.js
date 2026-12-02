@@ -23,6 +23,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
 import { db, auth, googleProvider } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
+import { fetchPhotoBlob, formatBytes as formatPhotoBytes } from './photo-loader.js';
 import { initAdminNews } from './admin-news.js';
 import { initDriveImport } from './drive-import.js';
 
@@ -360,6 +361,7 @@ function stopListeners() {
   photoAuditLoaded = false;
   photoAuditLogs = [];
   photoAuditPhotoStats = [];
+  closePhotoViewer();
   for (const url of adminPhotoObjectUrls.values()) URL.revokeObjectURL(url);
   adminPhotoObjectUrls.clear();
   photosTabLoaded = false;
@@ -1299,9 +1301,10 @@ const mainCardEl = document.getElementById('photos-main-card');
 const uploadActionsEl = document.getElementById('upload-actions');
 const uploadPhotosBtn = document.getElementById('act-upload-photos');
 const uploadFolderBtn = document.getElementById('act-upload-folder');
+const uploadRootFolderBtn = document.getElementById('act-upload-root-folder');
 const uploadFolderLabelEl = document.getElementById('act-upload-folder-label');
 const driveBtnEl = document.getElementById('drive-import-btn');
-const ROOT = '__root__';           // data-folder-id of the "All folders" node
+let folderUploadToTop = false;
 
 async function apiPost(path, payload) {
   const token = await auth.currentUser.getIdToken();
@@ -1327,18 +1330,17 @@ async function loadAdminPhotoImage(imageEl) {
   const cachedUrl = adminPhotoObjectUrls.get(imageId);
   if (cachedUrl) { imageEl.src = cachedUrl; imageEl.dataset.loaded = 'true'; return; }
   imageEl.dataset.loading = 'true';
+  const card = imageEl.closest('.photo-admin-card');
   try {
-    const token = await auth.currentUser.getIdToken();
-    const res = await apiFetch(`${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageId)}&variant=thumb`, {
-      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
+    const blob = await fetchPhotoBlob(imageId, 'thumb', () => auth.currentUser.getIdToken(), {
+      isCancelled: () => !imageEl.isConnected
     });
-    if (!res.ok) throw new Error(`Photo preview unavailable (${res.status})`);
-    const blob = await res.blob();
     let objectUrl = adminPhotoObjectUrls.get(imageId);
     if (!objectUrl) { objectUrl = URL.createObjectURL(blob); adminPhotoObjectUrls.set(imageId, objectUrl); }
     if (imageEl.isConnected) { imageEl.src = objectUrl; imageEl.dataset.loaded = 'true'; }
+    card?.classList.remove('failed');
   } catch {
-    imageEl.alt = `${imageEl.alt} (preview unavailable)`;
+    if (imageEl.isConnected) card?.classList.add('failed');
   } finally {
     imageEl.dataset.loading = 'false';
   }
@@ -1388,11 +1390,13 @@ function descendantIds(folderId) {
   return ids;
 }
 const hasUnsortedImages = () => allImages.some(img => !img.folderId);
-// null means "no folder open": the top level, where only folders can be added.
+// null only when there is nothing to show yet (no folders and no unsorted photos).
 function ensureValidSelection() {
-  const valid = selectedFolderId === null
-    || (selectedFolderId === UNSORTED ? hasUnsortedImages() : allFolders.some(f => f.id === selectedFolderId));
-  if (!valid) selectedFolderId = null;
+  const valid = (selectedFolderId === UNSORTED && hasUnsortedImages())
+    || allFolders.some(f => f.id === selectedFolderId);
+  if (valid) return;
+  const first = childrenOf(null)[0];
+  selectedFolderId = first ? first.id : (hasUnsortedImages() ? UNSORTED : null);
 }
 
 function renderFolderTree() {
@@ -1410,28 +1414,28 @@ function renderFolderTree() {
   const unsorted = hasUnsortedImages()
     ? `<div class="folder-node ${selectedFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}"><span class="folder-name">Unsorted</span><span class="folder-count">${allImages.filter(i => !i.folderId).length}</span></div>`
     : '';
-  const rootNode = `<div class="folder-node root-node ${selectedFolderId === null ? 'active' : ''}" data-folder-id="${ROOT}"><span class="folder-name">All folders</span><span class="folder-count">${allFolders.length}</span></div>`;
   const tree = renderLevel(null, 0) + unsorted;
-  folderTreeEl.innerHTML = rootNode + (tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>');
+  folderTreeEl.innerHTML = tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>';
 
   const activeFolder = allFolders.find(f => f.id === selectedFolderId);
   const atRoot = selectedFolderId === null;
-  currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'All folders');
+  currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos');
   newSubfolderBtn.classList.toggle('hidden', !activeFolder);
   document.getElementById('upload-target').classList.toggle('hidden', selectedFolderId === UNSORTED);
   document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'Top level';
   uploadActionsEl.classList.toggle('hidden', selectedFolderId === UNSORTED);
   uploadPhotosBtn.classList.toggle('hidden', !activeFolder);
   uploadFolderLabelEl.textContent = atRoot ? 'Upload folder' : 'Upload folder as subfolder';
+  uploadRootFolderBtn.classList.toggle('hidden', atRoot || selectedFolderId === UNSORTED);
   dropzoneEl.classList.toggle('hidden', !activeFolder);
   if (!uploadsRunning) document.getElementById('dz-title').textContent = 'Drag & drop photos or folders here';
-  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl].forEach(b => { b.disabled = uploadsRunning; });
+  [uploadPhotosBtn, uploadFolderBtn, uploadRootFolderBtn, driveBtnEl].forEach(b => { b.disabled = uploadsRunning; });
 }
 
 folderTreeEl.addEventListener('click', (e) => {
   const node = e.target.closest('.folder-node');
   if (!node) return;
-  selectedFolderId = node.dataset.folderId === ROOT ? null : node.dataset.folderId;
+  selectedFolderId = node.dataset.folderId;
   refreshPhotosUi();
 });
 
@@ -1439,7 +1443,7 @@ folderTreeEl.addEventListener('contextmenu', (e) => {
   const node = e.target.closest('.folder-node');
   if (!node) return;
   const id = node.dataset.folderId;
-  if (id === UNSORTED || id === ROOT) { e.preventDefault(); return; }
+  if (id === UNSORTED) { e.preventDefault(); return; }
   openContextMenu(e, node, [
     { label: 'Rename', run: () => renameFolder(id) },
     { label: 'Delete', danger: true, run: () => deleteFolder(id) }
@@ -1571,12 +1575,16 @@ newRootFolderBtn.addEventListener('click', () => createFolder(null));
 newSubfolderBtn.addEventListener('click', () => { if (allFolders.some(f => f.id === selectedFolderId)) createFolder(selectedFolderId); });
 
 let adminPhotoObserver = null;
-function renderPhotosGridAdmin() {
-  if (adminPhotoObserver) { adminPhotoObserver.disconnect(); adminPhotoObserver = null; }
+function adminVisibleImages() {
   ensureValidSelection();
-  const imgs = selectedFolderId === null ? []
+  return selectedFolderId === null ? []
     : selectedFolderId === UNSORTED ? allImages.filter(img => !img.folderId)
     : allImages.filter(img => img.folderId === selectedFolderId);
+}
+
+function renderPhotosGridAdmin() {
+  if (adminPhotoObserver) { adminPhotoObserver.disconnect(); adminPhotoObserver = null; }
+  const imgs = adminVisibleImages();
 
   if (imgs.length === 0) {
     photosGridAdminEl.innerHTML = selectedFolderId === null
@@ -1588,9 +1596,10 @@ function renderPhotosGridAdmin() {
   photosGridAdminEl.innerHTML = imgs.map(img => {
     const cachedUrl = adminPhotoObjectUrls.get(img.id);
     return `
-    <div class="photo-admin-card" data-img-id="${escapeHtml(img.id)}">
+    <div class="photo-admin-card" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-label="View ${escapeHtml(img.title || img.name || 'photo')}">
       ${img.publicId
-        ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy"${cachedUrl ? ` src="${cachedUrl}" data-loaded="true"` : ''}>`
+        ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy"${cachedUrl ? ` src="${cachedUrl}" data-loaded="true"` : ''}>
+           <div class="photo-admin-fail">Preview unavailable<br><span>Click to open</span></div>`
         : `<div style="padding:10px; font-size:0.75rem; color:#ffb3b3; overflow-wrap:anywhere;" title="Old record without a private file. Remove it and re-upload.">${escapeHtml(img.name || 'Old photo')} (no file)</div>`}
       <div class="photo-admin-cap">${escapeHtml(img.title || img.name || '')}</div>
     </div>`;
@@ -1598,6 +1607,99 @@ function renderPhotosGridAdmin() {
 
   observeAdminPhotoImages();
 }
+
+/* ---------- full-size viewer (click a photo; arrows or buttons move between photos) ---------- */
+const viewerEl = document.getElementById('photo-viewer');
+const viewerImgEl = document.getElementById('photo-viewer-img');
+const viewerTitleEl = document.getElementById('photo-viewer-title');
+const viewerMetaEl = document.getElementById('photo-viewer-meta');
+const viewerPrevBtn = document.getElementById('photo-viewer-prev');
+const viewerNextBtn = document.getElementById('photo-viewer-next');
+const viewerCloseBtn = document.getElementById('photo-viewer-close');
+let viewerImageId = null;
+let viewerSequence = 0;
+let viewerFullUrl = null;
+
+function releaseViewerUrl() {
+  if (viewerFullUrl) URL.revokeObjectURL(viewerFullUrl);
+  viewerFullUrl = null;
+}
+
+async function openPhotoViewer(imageId) {
+  const list = adminVisibleImages();
+  const index = list.findIndex(img => img.id === imageId);
+  if (index < 0) return;
+  const img = list[index];
+  const sequence = ++viewerSequence;
+  viewerImageId = imageId;
+  releaseViewerUrl();
+  viewerImgEl.removeAttribute('src');
+  viewerImgEl.alt = img.title || img.name || '';
+  viewerTitleEl.textContent = img.title || img.name || '';
+  const size = formatPhotoBytes(img.bytes);
+  viewerMetaEl.textContent = [`${index + 1} / ${list.length}`, img.folderPath || '', size !== '—' ? size : ''].filter(Boolean).join(' · ');
+  viewerPrevBtn.disabled = index === 0;
+  viewerNextBtn.disabled = index === list.length - 1;
+  viewerEl.classList.remove('hidden');
+  viewerEl.classList.remove('failed');
+  viewerEl.classList.add('loading');
+
+  const thumbUrl = adminPhotoObjectUrls.get(imageId);
+  if (thumbUrl) viewerImgEl.src = thumbUrl;
+  if (!img.publicId) { viewerEl.classList.remove('loading'); viewerEl.classList.add('failed'); return; }
+
+  try {
+    const blob = await fetchPhotoBlob(imageId, 'view', () => auth.currentUser.getIdToken(), {
+      priority: true,
+      isCancelled: () => sequence !== viewerSequence
+    });
+    if (sequence !== viewerSequence) return;
+    viewerFullUrl = URL.createObjectURL(blob);
+    viewerImgEl.src = viewerFullUrl;
+    viewerEl.classList.remove('loading');
+  } catch {
+    if (sequence !== viewerSequence) return;
+    viewerEl.classList.remove('loading');
+    if (!viewerImgEl.getAttribute('src')) viewerEl.classList.add('failed');
+  }
+}
+
+function stepPhotoViewer(offset) {
+  if (!viewerImageId) return;
+  const list = adminVisibleImages();
+  const index = list.findIndex(img => img.id === viewerImageId);
+  const next = list[index + offset];
+  if (index >= 0 && next) openPhotoViewer(next.id);
+}
+
+function closePhotoViewer() {
+  viewerSequence++;
+  viewerImageId = null;
+  viewerEl.classList.add('hidden');
+  viewerImgEl.removeAttribute('src');
+  releaseViewerUrl();
+}
+
+viewerPrevBtn.addEventListener('click', () => stepPhotoViewer(-1));
+viewerNextBtn.addEventListener('click', () => stepPhotoViewer(1));
+viewerCloseBtn.addEventListener('click', closePhotoViewer);
+viewerEl.addEventListener('click', (e) => { if (e.target === viewerEl) closePhotoViewer(); });
+document.addEventListener('keydown', (e) => {
+  if (viewerEl.classList.contains('hidden')) return;
+  if (e.key === 'Escape') closePhotoViewer();
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); stepPhotoViewer(-1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); stepPhotoViewer(1); }
+});
+
+photosGridAdminEl.addEventListener('click', (e) => {
+  const card = e.target.closest('.photo-admin-card');
+  if (card) openPhotoViewer(card.dataset.imgId);
+});
+photosGridAdminEl.addEventListener('keydown', (e) => {
+  const card = e.target.closest('.photo-admin-card');
+  if (!card || e.target !== card) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPhotoViewer(card.dataset.imgId); }
+});
 
 photosGridAdminEl.addEventListener('contextmenu', (e) => {
   const card = e.target.closest('.photo-admin-card');
@@ -1839,7 +1941,8 @@ async function recordUploadedPhoto(file, folder, result) {
     folderPath: folder.path,
     publicId: result.public_id,
     name: file.name,
-    title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
+    title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
+    bytes: Number(result.bytes) || Number(file.size) || 0
   };
   const docRef = doc(collection(db, "galleryImages"));
   const batch = writeBatch(db);
@@ -1861,7 +1964,7 @@ let uploadsRunning = false;
 function setUploadsBusy(on) {
   uploadsRunning = on;
   dropzoneEl.classList.toggle('busy', on);
-  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl].forEach(b => { b.disabled = on; });
+  [uploadPhotosBtn, uploadFolderBtn, uploadRootFolderBtn, driveBtnEl].forEach(b => { b.disabled = on; });
 }
 
 // entries: [{ file, folder }]. Callers have already checked uploadsRunning and set it.
@@ -1979,13 +2082,21 @@ uploadPhotosBtn.addEventListener('click', () => {
 });
 uploadFolderBtn.addEventListener('click', () => {
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  folderUploadToTop = false;
+  folderInputEl.click();
+});
+uploadRootFolderBtn.addEventListener('click', () => {
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  folderUploadToTop = true;
   folderInputEl.click();
 });
 fileInputEl.addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
 folderInputEl.addEventListener('change', (e) => {
   const items = Array.from(e.target.files).map(file => ({ file, path: file.webkitRelativePath || file.name }));
   e.target.value = '';
-  handleFolderUpload(items, currentParentId());
+  const parentId = folderUploadToTop ? null : currentParentId();
+  folderUploadToTop = false;
+  handleFolderUpload(items, parentId);
 });
 document.addEventListener('paste', (e) => {
   if (photosSection.classList.contains('hidden') || !photosLogsPane.classList.contains('hidden')) return;
