@@ -13,7 +13,7 @@ export const RATE_LIMITS = {
   pageviewWrite: { scope: 'pageview-write', limit: 40, windowMs: MINUTE_MS, memory: true },
   photoImage: { scope: 'photo-image', limit: 120, windowMs: MINUTE_MS, memory: true },
   photoList: { scope: 'photo-list', limit: 60, windowMs: MINUTE_MS, memory: true },
-  signUpload: { scope: 'sign-upload', limit: 60, windowMs: MINUTE_MS },
+  signUpload: { scope: 'sign-upload', limit: 120, windowMs: MINUTE_MS, memory: true },
   deletePhoto: { scope: 'delete-photo', limit: 10, windowMs: MINUTE_MS },
   listAdmins: { scope: 'list-admins', limit: 10, windowMs: MINUTE_MS },
   translateNews: { scope: 'translate-news', limit: 10, windowMs: MINUTE_MS },
