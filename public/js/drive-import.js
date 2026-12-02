@@ -282,11 +282,11 @@ function showModeChooser() {
   setView('mode', `
     <div class="di-head">
       <div class="di-badge">${ICON_DRIVE}</div>
-      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">What would you like to bring in?</div></div>
+      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">Choose images or a folder to import.</div></div>
     </div>
     <div class="di-choices">
-      <button type="button" class="di-choice" data-mode="folder"><b>A folder</b><span>Copy a Drive folder with its subfolders and every photo inside.</span></button>
-      <button type="button" class="di-choice" data-mode="photos"><b>Photos only</b><span>Pick individual photos and add them to a folder of your choice.</span></button>
+      <button type="button" class="di-choice" data-mode="folder"><b>Folder</b><span>Import a folder and preserve its subfolders.</span></button>
+      <button type="button" class="di-choice" data-mode="photos"><b>Images</b><span>Select one or more images and add them to a folder of your choice.</span></button>
     </div>
     <div class="di-actions"><button type="button" class="btn btn-ghost" id="di-cancel">Cancel</button></div>`);
   box.querySelectorAll('.di-choice').forEach(btn => btn.addEventListener('click', () => {
