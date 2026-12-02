@@ -157,20 +157,37 @@
   .notice-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; margin-bottom: 2px; }
   .notice-text { font-size: 0.82rem; line-height: 1.55; color: rgba(223, 246, 242, 0.78); }
 
-  /* Download toolbar */
+  /* Toolbar: view + sort */
   .toolbar {
     position: sticky; top: 76px; z-index: 40;
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
     background: rgba(10, 26, 32, 0.88); border: 1px solid var(--glass-border);
-    border-radius: 14px; padding: 12px 18px; margin-bottom: 14px;
+    border-radius: 14px; padding: 10px 14px; margin-bottom: 14px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
   .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .select-all {
-    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
-    font-size: 0.85rem; font-weight: 500; color: var(--ink); user-select: none;
+  .view-switch { display: inline-flex; border: 1px solid var(--glass-border); border-radius: 10px; overflow: hidden; }
+  .view-switch button {
+    display: inline-flex; align-items: center; gap: 7px; background: transparent; color: var(--ink);
+    border: none; padding: 8px 14px; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    transition: background 0.2s ease;
   }
-  .select-all input { width: 18px; height: 18px; accent-color: var(--aurora-teal); cursor: pointer; }
+  .view-switch button + button { border-left: 1px solid var(--glass-border); }
+  .view-switch button:hover { background: rgba(127, 233, 240, 0.1); }
+  .view-switch button.active { background: rgba(47, 230, 184, 0.22); color: #ffffff; }
+  .view-switch svg, .sort-dir svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .sort-group { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 500; color: rgba(223, 246, 242, 0.8); }
+  .sort-select {
+    background: rgba(5, 11, 18, 0.7); color: var(--ink); border: 1px solid var(--glass-border);
+    border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 0.82rem; cursor: pointer;
+  }
+  .sort-select option { background: #0a1a20; color: #dff6f2; }
+  .sort-dir {
+    display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; cursor: pointer;
+    background: transparent; color: var(--ink); border: 1px solid var(--glass-border); transition: all 0.2s ease;
+  }
+  .sort-dir:hover { border-color: var(--aurora-cyan); background: rgba(127, 233, 240, 0.1); }
+  .sort-dir.desc svg { transform: rotate(180deg); }
   .count-chip {
     font-size: 0.8rem; font-weight: 600; color: var(--aurora-cyan);
     background: rgba(127, 233, 240, 0.1); border: 1px solid rgba(127, 233, 240, 0.28);
@@ -180,8 +197,9 @@
   .ghost-btn {
     background: transparent; color: var(--ink); border: 1px solid var(--glass-border);
     padding: 8px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 500; cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 8px;
   }
+  .ghost-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .ghost-btn:hover:not(:disabled) { border-color: var(--aurora-cyan); background: rgba(127, 233, 240, 0.1); }
   .ghost-btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .download-btn {
@@ -192,8 +210,18 @@
   .download-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .download-btn:hover:not(:disabled) { box-shadow: 0 0 14px rgba(46, 230, 184, 0.55); transform: translateY(-1px); }
   .download-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-  .ghost-btn:focus-visible, .download-btn:focus-visible, .select-all input:focus-visible,
-  .photo-card:focus-visible, .card-download:focus-visible { outline: 2px solid var(--aurora-cyan); outline-offset: 2px; }
+  .ghost-btn:focus-visible, .download-btn:focus-visible, .view-switch button:focus-visible, .sort-select:focus-visible,
+  .sort-dir:focus-visible, .photo-card:focus-visible, .photo-row:focus-visible, .lightbox-nav:focus-visible { outline: 2px solid var(--aurora-cyan); outline-offset: 2px; }
+
+  /* Bottom action bar */
+  .action-bar {
+    position: sticky; bottom: 16px; z-index: 45;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    background: rgba(10, 26, 32, 0.92); border: 1px solid var(--glass-border);
+    border-radius: 14px; padding: 10px 14px; margin-top: 18px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .action-left, .action-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
   /* Progress + status */
   .progress-panel {
@@ -211,45 +239,68 @@
   .status-banner.error { background: rgba(255, 107, 107, 0.1); border: 1px solid rgba(255, 107, 107, 0.4); color: #ffb3b3; }
   .status-banner.success { background: rgba(47, 230, 184, 0.1); border: 1px solid rgba(47, 230, 184, 0.4); color: #b8f5e4; }
 
-  /* Photos Masonry Grid */
+  /* Photos grid + rows */
   .photos-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px;
   }
   .photo-card {
     position: relative; border-radius: 12px; overflow: hidden;
     background: var(--glass-bg); border: 1px solid var(--glass-border);
-    aspect-ratio: 4 / 3; cursor: pointer; transition: transform 0.3s ease, border-color 0.3s ease;
+    aspect-ratio: 4 / 3; cursor: pointer; transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    user-select: none; -webkit-user-select: none;
   }
   .photo-card:hover { transform: translateY(-4px); border-color: var(--aurora-cyan); }
-  .photo-card img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s ease; }
+  .photo-card img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s ease; pointer-events: none; color: transparent; }
   .photo-card:hover img { transform: scale(1.05); }
+  .photo-card.selected, .photo-row.selected { border-color: var(--aurora-teal); box-shadow: 0 0 0 2px rgba(47, 230, 184, 0.55); }
+  .photo-card.current:not(.selected), .photo-row.current:not(.selected) { border-color: rgba(127, 233, 240, 0.7); }
 
-  .photo-card.selected { border-color: var(--aurora-teal); box-shadow: 0 0 0 2px rgba(47, 230, 184, 0.55); }
-  .photo-select-checkbox {
-    position: absolute; top: 10px; left: 10px; z-index: 10;
-    width: 22px; height: 22px; accent-color: var(--aurora-teal); cursor: pointer;
-    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6));
+  .select-badge {
+    position: absolute; top: 8px; left: 8px; z-index: 10; width: 24px; height: 24px; border-radius: 50%;
+    display: none; place-items: center; background: var(--aurora-teal); color: #04121c; pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
   }
-  .card-download {
-    position: absolute; top: 8px; right: 8px; z-index: 10; width: 34px; height: 34px;
-    display: grid; place-items: center; border-radius: 10px; cursor: pointer;
-    background: rgba(5, 11, 18, 0.72); color: #ffffff; border: 1px solid rgba(127, 233, 240, 0.35);
-    opacity: 0; transition: opacity 0.2s ease, background 0.2s ease;
-  }
-  .card-download svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .photo-card:hover .card-download, .photo-card:focus-within .card-download, .photo-card.selected .card-download { opacity: 1; }
-  .card-download:hover { background: var(--aurora-teal); color: #04121c; }
-  @media (hover: none) { .card-download { opacity: 1; } }
+  .select-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .selected > .select-badge, .selected .select-badge { display: grid; }
 
   .photo-overlay {
     position: absolute; inset: 0;
     background: linear-gradient(to top, rgba(5, 11, 18, 0.85) 0%, transparent 60%);
     opacity: 0; transition: opacity 0.3s ease; display: flex; flex-direction: column;
-    justify-content: flex-end; padding: 14px;
+    justify-content: flex-end; padding: 14px; pointer-events: none;
   }
-  .photo-card:hover .photo-overlay { opacity: 1; }
-  .photo-title { font-size: 0.95rem; font-weight: 600; color: #ffffff; }
+  .photo-card:hover .photo-overlay, .photo-card.selected .photo-overlay { opacity: 1; }
+  @media (hover: none) { .photo-overlay { opacity: 1; } }
+  .photo-title { font-size: 0.95rem; font-weight: 600; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .photo-folder { font-size: 0.75rem; color: var(--aurora-cyan); }
+
+  .photos-grid.rows { display: flex; flex-direction: column; gap: 8px; }
+  .rows-head, .photo-row {
+    display: grid; grid-template-columns: 72px minmax(0, 1.8fr) 90px minmax(0, 1fr) 110px; align-items: center; gap: 14px;
+  }
+  .rows-head { padding: 0 14px 0 8px; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--aurora-cyan); }
+  .rows-head button {
+    background: transparent; border: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit;
+    text-align: left; padding: 4px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .rows-head button:hover, .rows-head button.sorted { color: #ffffff; }
+  .photo-row {
+    position: relative; padding: 8px 14px 8px 8px; border-radius: 12px; cursor: pointer;
+    background: var(--glass-bg); border: 1px solid var(--glass-border);
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease; user-select: none; -webkit-user-select: none;
+  }
+  .photo-row:hover { border-color: var(--aurora-cyan); background: rgba(18, 42, 50, 0.8); }
+  .row-thumb { position: relative; width: 72px; height: 54px; border-radius: 8px; overflow: hidden; background: rgba(223, 246, 242, 0.06); }
+  .row-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; color: transparent; }
+  .row-thumb .select-badge { top: 4px; left: 4px; width: 20px; height: 20px; }
+  .row-thumb .select-badge svg { width: 12px; height: 12px; }
+  .row-name { font-size: 0.92rem; font-weight: 600; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-cell { font-size: 0.82rem; color: rgba(223, 246, 242, 0.78); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 700px) {
+    .rows-head, .photo-row { grid-template-columns: 64px minmax(0, 1fr) 80px; gap: 10px; }
+    .rows-head .col-folder, .rows-head .col-date, .photo-row .row-folder, .photo-row .row-date { display: none; }
+    .row-thumb { width: 64px; height: 48px; }
+  }
 
   /* Lightbox Modal */
   .lightbox-modal {
@@ -260,11 +311,28 @@
   }
   .lightbox-modal.active { opacity: 1; visibility: visible; }
   .lightbox-content {
-    max-width: 90vw; max-height: 85vh; display: flex; flex-direction: column; align-items: center;
+    max-width: min(90vw, 1100px); max-height: 90vh; display: flex; flex-direction: column; align-items: center;
   }
-  .lightbox-img { max-width: 100%; max-height: 75vh; border-radius: 8px; object-fit: contain; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
-  .lightbox-title { margin-top: 14px; font-size: 1.1rem; color: #ffffff; text-align: center; }
+  .lightbox-img { max-width: 100%; max-height: 72vh; min-height: 120px; border-radius: 8px; object-fit: contain; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
+  .lightbox-title { margin-top: 14px; font-size: 1.1rem; color: #ffffff; text-align: center; overflow-wrap: anywhere; }
+  .lightbox-meta { margin-top: 4px; font-size: 0.82rem; color: var(--aurora-cyan); text-align: center; }
   .lightbox-actions { margin-top: 14px; display: flex; gap: 10px; justify-content: center; }
+  .lightbox-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer; z-index: 2;
+    background: rgba(10, 26, 32, 0.8); color: #ffffff; border: 1px solid rgba(127, 233, 240, 0.35);
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  .lightbox-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .lightbox-nav:hover:not(:disabled) { background: var(--aurora-teal); color: #04121c; }
+  .lightbox-nav:disabled { opacity: 0.25; cursor: not-allowed; }
+  .lightbox-nav.prev { left: 20px; }
+  .lightbox-nav.next { right: 20px; }
+  @media (max-width: 700px) {
+    .lightbox-nav { width: 42px; height: 42px; top: auto; bottom: 20px; transform: none; }
+    .lightbox-nav.prev { left: 16px; }
+    .lightbox-nav.next { right: 16px; }
+  }
 
   /* Consent dialog */
   .consent-modal {
@@ -338,7 +406,7 @@
   }
 
   .lang-toggle {
-    position: fixed; bottom: 24px; right: 24px; z-index: 1000;
+    position: fixed; bottom: 24px; left: 24px; z-index: 1000;
     display: flex; align-items: center; gap: 8px; padding: 10px 18px;
     border-radius: 999px; border: 1px solid rgba(127, 233, 240, 0.35);
     background: rgba(10, 26, 32, 0.75);
@@ -350,7 +418,7 @@
     box-shadow: 0 0 16px rgba(46, 230, 184, 0.3); transform: translateY(-2px);
   }
   @media (max-width: 768px) {
-    .lang-toggle { bottom: 16px; right: 16px; padding: 8px 14px; font-size: 0.8rem; }
+    .lang-toggle { bottom: 16px; left: 16px; padding: 8px 14px; font-size: 0.8rem; }
   }
 </style>
 </head>
@@ -390,35 +458,33 @@
     <!-- Gallery Content (Shown after successful authentication) -->
     <div id="gallery-content" style="display: none;">
       <!-- Category Filter Bar -->
-      <div class="filter-bar" id="folder-filters">
-        <button class="filter-btn active" data-folder-id="all">✨ All Photos</button>
-      </div>
+      <div class="filter-bar" id="folder-filters"></div>
 
-      <!-- Download notice -->
-      <div class="notice-card">
-        <div class="notice-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
-        </div>
-        <div>
-          <div class="notice-title i18n" data-en="Protected &amp; audited downloads" data-zh="受保護及稽核的下載">Protected &amp; audited downloads</div>
-          <div class="notice-text i18n" data-en="Every download carries an invisible digital watermark and is recorded against your verified school account, the photo, the time, and limited device/network details. Records are kept permanently." data-zh="每次下載的相片均載有不可見的數碼水印，並記錄於你已驗證的學校帳戶、相片、時間及有限的裝置／網絡資料之下。紀錄會永久保存。">Every download carries an invisible digital watermark and is recorded against your verified school account, the photo, the time, and limited device/network details. Records are kept permanently.</div>
-        </div>
-      </div>
-
-      <!-- Download toolbar -->
-      <div class="toolbar" id="download-toolbar">
+      <!-- View + sort toolbar -->
+      <div class="toolbar" id="view-toolbar">
         <div class="toolbar-left">
-          <label class="select-all">
-            <input type="checkbox" id="select-all-checkbox">
-            <span class="i18n" data-en="Select all" data-zh="全選">Select all</span>
-          </label>
-          <span class="count-chip" id="selected-count">0 selected</span>
+          <div class="view-switch" role="group" aria-label="View">
+            <button type="button" id="view-grid-btn" class="active" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span id="view-grid-label">Grid</span>
+            </button>
+            <button type="button" id="view-rows-btn" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>
+              <span id="view-rows-label">Rows</span>
+            </button>
+          </div>
         </div>
         <div class="toolbar-right">
-          <button type="button" class="ghost-btn i18n" id="clear-selection-btn" data-en="Clear" data-zh="清除" disabled>Clear</button>
-          <button type="button" class="download-btn" id="download-zip-btn" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
-            <span id="download-btn-label">Download selected</span>
+          <label class="sort-group">
+            <span id="sort-label">Sort by</span>
+            <select class="sort-select" id="sort-select">
+              <option value="name"></option>
+              <option value="size"></option>
+              <option value="date"></option>
+            </select>
+          </label>
+          <button type="button" class="sort-dir" id="sort-dir-btn" aria-label="Sort direction">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></svg>
           </button>
         </div>
       </div>
@@ -435,15 +501,48 @@
           Loading photos gallery...
         </p>
       </div>
+
+      <!-- Download notice -->
+      <div class="notice-card" style="margin-top: 26px;">
+        <div class="notice-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <div>
+          <div class="notice-title i18n" data-en="Protected &amp; audited downloads" data-zh="受保護及稽核的下載">Protected &amp; audited downloads</div>
+          <div class="notice-text i18n" data-en="Every download carries an invisible digital watermark and is recorded against your verified school account, the photo, the time, and limited device/network details. Records are kept permanently." data-zh="每次下載的相片均載有不可見的數碼水印，並記錄於你已驗證的學校帳戶、相片、時間及有限的裝置／網絡資料之下。紀錄會永久保存。">Every download carries an invisible digital watermark and is recorded against your verified school account, the photo, the time, and limited device/network details. Records are kept permanently.</div>
+        </div>
+      </div>
+
+      <!-- Bottom action bar -->
+      <div class="action-bar" id="action-bar">
+        <div class="action-left">
+          <span class="count-chip" id="selected-count">0 selected</span>
+          <button type="button" class="ghost-btn i18n" id="clear-selection-btn" data-en="Clear" data-zh="清除" disabled>Clear</button>
+        </div>
+        <div class="action-right">
+          <button type="button" class="ghost-btn" id="preview-btn" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="preview-btn-label">Preview</span>
+          </button>
+          <button type="button" class="download-btn" id="download-zip-btn" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span id="download-btn-label">Download selected</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- Lightbox Popup -->
-  <div class="lightbox-modal" id="lightbox">
-    <button class="lightbox-close" id="lightbox-close">&times;</button>
+  <div class="lightbox-modal" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo preview">
+    <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close">&times;</button>
+    <button class="lightbox-nav prev" id="lightbox-prev" type="button" aria-label="Previous photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
     <div class="lightbox-content">
       <img id="lightbox-img" src="" alt="" class="lightbox-img">
       <div id="lightbox-title" class="lightbox-title"></div>
+      <div id="lightbox-meta" class="lightbox-meta"></div>
       <div class="lightbox-actions">
         <button type="button" class="download-btn" id="lightbox-download-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -451,6 +550,9 @@
         </button>
       </div>
     </div>
+    <button class="lightbox-nav next" id="lightbox-next" type="button" aria-label="Next photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
   </div>
 
   <!-- Download consent -->
