@@ -49,6 +49,7 @@ let tokenExp = 0;
 let scanAbort = null;
 let session = null;
 let ui = null;
+let lastMode = 'folder';
 
 const scriptCache = new Map();
 function loadScript(src) {
@@ -127,6 +128,31 @@ function pickFolder() {
         if (data.action === g.Action.PICKED) {
           const d = data.docs[0];
           resolve({ id: d.id, name: d.name });
+        } else if (data.action === g.Action.CANCEL) resolve(null);
+      });
+    if (String(DRIVE_APP_ID).trim()) builder.setAppId(String(DRIVE_APP_ID).trim());
+    builder.build().setVisible(true);
+  });
+}
+
+function pickPhotos() {
+  return new Promise(resolve => {
+    const g = window.google.picker;
+    const mimes = `${FOLDER_MIME},${[...IMAGE_TYPES].join(',')}`;
+    const makeView = () => new g.DocsView().setIncludeFolders(true).setSelectFolderEnabled(false).setMimeTypes(mimes);
+    const mine = makeView().setEnableDrives(true);
+    const shared = makeView().setOwnedByMe(false);
+    const builder = new g.PickerBuilder()
+      .setOAuthToken(token)
+      .setDeveloperKey(DRIVE_API_KEY)
+      .setTitle('Choose photos to import')
+      .addView(mine)
+      .addView(shared)
+      .enableFeature(g.Feature.SUPPORT_DRIVES)
+      .enableFeature(g.Feature.MULTISELECT_ENABLED)
+      .setCallback(data => {
+        if (data.action === g.Action.PICKED) {
+          resolve(data.docs.map(d => ({ id: d.id, name: d.name, mimeType: d.mimeType, size: Number(d.sizeBytes) || 0 })));
         } else if (data.action === g.Action.CANCEL) resolve(null);
       });
     if (String(DRIVE_APP_ID).trim()) builder.setAppId(String(DRIVE_APP_ID).trim());
@@ -238,28 +264,50 @@ function closeOverlay() {
 
 function dismiss() {
   if (view === 'scan') { scanAbort?.abort(); return; }
-  if (view === 'review' || view === 'error' || view === 'empty') closeOverlay();
+  if (['mode', 'review', 'photos-review', 'error', 'empty'].includes(view)) closeOverlay();
   else if (view === 'result') finishAndClose();
 }
 
-async function onLaunch(e) {
+async function onLaunch() {
   if (hooks.isBusy()) { hooks.toast('Please wait for the current upload to finish', true); return; }
   if (!isConfigured()) {
     hooks.alert('Add your Google OAuth client ID and API key to public/js/drive-config.js and redeploy. The one-time setup steps are in the commit notes.', 'Google Drive isn\u2019t set up yet');
     return;
   }
-  const btn = e.currentTarget;
-  btn.disabled = true;
-  try { await chooseAndRun(); } finally { btn.disabled = false; }
+  showModeChooser();
 }
 
-async function chooseAndRun() {
+function showModeChooser() {
+  openOverlay();
+  setView('mode', `
+    <div class="di-head">
+      <div class="di-badge">${ICON_DRIVE}</div>
+      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">What would you like to bring in?</div></div>
+    </div>
+    <div class="di-choices">
+      <button type="button" class="di-choice" data-mode="folder"><b>A folder</b><span>Copy a Drive folder with its subfolders and every photo inside.</span></button>
+      <button type="button" class="di-choice" data-mode="photos"><b>Photos only</b><span>Pick individual photos and add them to a folder of your choice.</span></button>
+    </div>
+    <div class="di-actions"><button type="button" class="btn btn-ghost" id="di-cancel">Cancel</button></div>`);
+  box.querySelectorAll('.di-choice').forEach(btn => btn.addEventListener('click', () => {
+    closeOverlay();
+    chooseAndRun(btn.dataset.mode);
+  }));
+  box.querySelector('#di-cancel').addEventListener('click', closeOverlay);
+}
+
+async function chooseAndRun(mode = lastMode) {
+  lastMode = mode;
   try {
     await ensureGoogle();
     await ensureToken();
-    const picked = await pickFolder();
-    if (!picked) return;
-    await runFlow(picked);
+    if (mode === 'photos') {
+      const docs = await pickPhotos();
+      if (docs) showPhotosReview(docs);
+    } else {
+      const picked = await pickFolder();
+      if (picked) await runFlow(picked);
+    }
   } catch (err) {
     if (err instanceof CancelError) return;
     hooks.alert(err.message || String(err), 'Couldn\u2019t open Google Drive');
@@ -293,7 +341,7 @@ async function runFlow(picked) {
           </div>
         </div>`);
       box.querySelector('#di-close').addEventListener('click', closeOverlay);
-      box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun(); });
+      box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun('folder'); });
       return;
     }
     showReview(picked, tree, stats);
@@ -350,6 +398,7 @@ function showReview(picked, tree, stats) {
 
   const nameEl = box.querySelector('#di-name');
   const parentEl = box.querySelector('#di-parent');
+  parentEl.value = hooks.getCurrentFolderId() || '';
   const pathEl = box.querySelector('#di-path');
   const errEl = box.querySelector('#di-error');
   const startBtn = box.querySelector('#di-start');
@@ -373,7 +422,7 @@ function showReview(picked, tree, stats) {
   parentEl.addEventListener('change', validate);
   nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startBtn.click(); } });
   box.querySelector('#di-cancel').addEventListener('click', closeOverlay);
-  box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun(); });
+  box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun('folder'); });
   startBtn.addEventListener('click', () => {
     const v = validate();
     if (!v) return;
@@ -383,6 +432,145 @@ function showReview(picked, tree, stats) {
   validate();
   nameEl.focus();
   nameEl.select();
+}
+
+function showPhotosReview(docs) {
+  const folders = hooks.getFolders();
+  const photos = docs.filter(d => IMAGE_TYPES.has(d.mimeType));
+  const usable = photos.filter(d => !d.size || d.size <= hooks.maxBytes);
+  const tooLarge = photos.length - usable.length;
+  const unsupported = docs.length - photos.length;
+  if (!usable.length) {
+    setView('empty', `
+      <div class="di-center">
+        <div class="di-title">No photos to import</div>
+        <div class="di-sub">Nothing you picked is a JPG, PNG or WebP under ${fmtBytes(hooks.maxBytes)}.</div>
+        <div class="di-actions">
+          <button type="button" class="btn btn-ghost" id="di-close">Close</button>
+          <button type="button" class="btn btn-publish" id="di-again">Choose again</button>
+        </div>
+      </div>`);
+    openOverlay();
+    box.querySelector('#di-close').addEventListener('click', closeOverlay);
+    box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun('photos'); });
+    return;
+  }
+  const bytes = usable.reduce((n, d) => n + d.size, 0);
+  const sorted = [...folders].sort((a, b) => String(a.path).localeCompare(String(b.path), undefined, { numeric: true, sensitivity: 'base' }));
+  const folderOptions = sorted.map(f => `<option value="${esc(f.id)}">${esc(f.path)}</option>`).join('');
+  const parentOptions = ['<option value="">Top level</option>'].concat(sorted.map(f => `<option value="${esc(f.id)}">${esc(f.path)}</option>`)).join('');
+  const notes = [];
+  if (unsupported) notes.push(`${plural(unsupported, 'item')} skipped (not JPG, PNG or WebP)`);
+  if (tooLarge) notes.push(`${plural(tooLarge, 'photo')} skipped (over ${fmtBytes(hooks.maxBytes)})`);
+
+  setView('photos-review', `
+    <div class="di-head">
+      <div class="di-badge">${ICON_DRIVE}</div>
+      <div><div class="di-title">Import photos from Google Drive</div><div class="di-sub">Choose where they should go</div></div>
+    </div>
+    <div class="di-chips">
+      <span class="di-chip"><b>${usable.length}</b> ${usable.length === 1 ? 'photo' : 'photos'}</span>
+      ${bytes ? `<span class="di-chip"><b>${fmtBytes(bytes)}</b> total</span>` : ''}
+    </div>
+    <label class="di-label" for="di-dest">Add them to</label>
+    <select id="di-dest" class="select-input">${folderOptions}<option value="__new__">+ A new folder\u2026</option></select>
+    <div id="di-newwrap">
+      <label class="di-label" for="di-name">New folder name</label>
+      <input id="di-name" class="input-text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="e.g. Sports Day">
+      <label class="di-label" for="di-parent">Create it inside</label>
+      <select id="di-parent" class="select-input">${parentOptions}</select>
+    </div>
+    <div class="di-path" id="di-path"></div>
+    <div class="di-error" id="di-error" role="alert"></div>
+    ${notes.length ? `<div class="di-note">${notes.map(esc).join('<br>')}</div>` : ''}
+    <div class="di-actions">
+      <button type="button" class="btn btn-ghost" id="di-cancel">Cancel</button>
+      <button type="button" class="btn btn-ghost" id="di-again">Choose again</button>
+      <button type="button" class="btn btn-publish" id="di-start">Import ${plural(usable.length, 'photo')}</button>
+    </div>`);
+  openOverlay();
+
+  const destEl = box.querySelector('#di-dest');
+  const newWrap = box.querySelector('#di-newwrap');
+  const nameEl = box.querySelector('#di-name');
+  const parentEl = box.querySelector('#di-parent');
+  const pathEl = box.querySelector('#di-path');
+  const errEl = box.querySelector('#di-error');
+  const startBtn = box.querySelector('#di-start');
+  const current = hooks.getCurrentFolderId();
+  destEl.value = current || (folders.length ? sorted[0].id : '__new__');
+  if (!destEl.value) destEl.value = '__new__';
+  parentEl.value = current || '';
+
+  function validate() {
+    const isNew = destEl.value === '__new__';
+    newWrap.classList.toggle('hidden', !isNew);
+    let error = '';
+    let result = null;
+    if (!isNew) {
+      const f = folders.find(x => x.id === destEl.value);
+      pathEl.innerHTML = f ? `Photos will be added to <b>${esc(f.path)}</b>` : '';
+      result = { folderId: destEl.value };
+    } else {
+      const raw = nameEl.value.trim();
+      const parentId = parentEl.value || null;
+      const parent = folders.find(f => f.id === parentId);
+      if (!raw) error = 'Enter a folder name.';
+      else if (raw.includes('/')) error = 'Folder names cannot contain \u201C/\u201D.';
+      else if (raw.length > 80) error = 'Folder names can be at most 80 characters.';
+      else if (folders.some(f => (f.parentId || null) === parentId && f.name.toLowerCase() === raw.toLowerCase())) error = 'A folder with that name already exists there.';
+      pathEl.innerHTML = raw ? `Will be created as <b>${esc(parent ? `${parent.path}/${raw}` : raw)}</b>` : '';
+      nameEl.classList.toggle('di-invalid', !!error && !!raw);
+      result = { newName: raw, parentId };
+    }
+    errEl.textContent = error;
+    startBtn.disabled = !!error;
+    return error ? null : result;
+  }
+  destEl.addEventListener('change', () => { validate(); if (destEl.value === '__new__') nameEl.focus(); });
+  nameEl.addEventListener('input', validate);
+  parentEl.addEventListener('change', validate);
+  nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startBtn.click(); } });
+  box.querySelector('#di-cancel').addEventListener('click', closeOverlay);
+  box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun('photos'); });
+  startBtn.addEventListener('click', () => {
+    const v = validate();
+    if (v) startPhotosImport(usable, v);
+  });
+  validate();
+}
+
+async function startPhotosImport(photos, dest) {
+  hooks.setBusy(true);
+  window.addEventListener('beforeunload', beforeUnload);
+  const label = dest.newName || hooks.getFolders().find(f => f.id === dest.folderId)?.name || 'folder';
+  buildProgressView(label, photos.length);
+  session = { rootName: label, tree: null, jobs: [], rootFolder: null, cancelled: false, authFailed: false, abort: new AbortController() };
+  try {
+    let folder;
+    if (dest.newName) {
+      const made = await hooks.createFolderTree([{ key: 0, name: dest.newName, parentKey: null }], dest.parentId);
+      folder = made.get(0);
+    } else {
+      folder = hooks.getFolders().find(f => f.id === dest.folderId);
+      if (!folder) throw new Error('That folder no longer exists.');
+    }
+    session.rootFolder = folder;
+    photos.forEach(meta => session.jobs.push({ meta, size: meta.size || 1, folder, status: 'pending', phase: '', dl: 0, ul: 0, error: '' }));
+  } catch (err) {
+    hooks.setBusy(false);
+    window.removeEventListener('beforeunload', beforeUnload);
+    setView('error', `
+      <div class="di-center">
+        <div class="di-title">Couldn\u2019t prepare the folder</div>
+        <div class="di-sub">${esc(err.message || String(err))}</div>
+        <div class="di-actions"><button type="button" class="btn btn-publish" id="di-close">Close</button></div>
+      </div>`);
+    box.querySelector('#di-close').addEventListener('click', closeOverlay);
+    return;
+  }
+  hooks.showFolder(session.rootFolder.id);
+  await runJobs();
 }
 
 function buildProgressView(rootName, total) {
@@ -683,11 +871,7 @@ async function resumeImport() {
 
 export function initDriveImport(h) {
   hooks = h;
-  const wrap = document.createElement('div');
-  wrap.className = 'di-launch';
-  wrap.innerHTML = `<button type="button" class="di-launch-btn" id="drive-import-btn">${ICON_DRIVE}<span>Import a Google Drive folder</span></button><span class="di-launch-hint">Pick a folder, rename it, and bring in every photo inside.</span>`;
-  h.anchor.insertAdjacentElement('afterend', wrap);
-  const btn = wrap.querySelector('button');
+  const btn = h.button;
   const warm = () => { if (isConfigured()) ensureGoogle().catch(() => {}); };
   btn.addEventListener('pointerenter', warm, { once: true });
   btn.addEventListener('focus', warm, { once: true });
@@ -701,7 +885,7 @@ export function initDriveImport(h) {
   overlay.innerHTML = '<div class="di-box"></div>';
   box = overlay.firstElementChild;
   document.body.appendChild(overlay);
-  overlay.addEventListener('mousedown', e => { if (e.target === overlay && ['review', 'error', 'empty'].includes(view)) dismiss(); });
+  overlay.addEventListener('mousedown', e => { if (e.target === overlay && ['mode', 'review', 'photos-review', 'error', 'empty'].includes(view)) dismiss(); });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || overlay.classList.contains('hidden')) return;
     if (document.getElementById('ui-dialog') && !document.getElementById('ui-dialog').classList.contains('hidden')) return;
