@@ -750,3 +750,11 @@ section.view { animation: rise .35s var(--ease); }
   .di-bar-fill, .di-bar-fill::after, .di-live, .di-spinner { animation: none; }
   .di-check-ring, .di-check-tick { stroke-dashoffset: 0; animation: none; }
 }
+
+.photo-admin-star { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(5, 15, 22, 0.78); color: #fff; cursor: pointer; opacity: 0; transition: opacity .18s ease, color .18s ease, background .18s ease, border-color .18s ease; }
+.photo-admin-star svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.photo-admin-card:hover .photo-admin-star, .photo-admin-card:focus-within .photo-admin-star, .photo-admin-star:focus-visible, .photo-admin-star.active { opacity: 1; }
+.photo-admin-star:hover { border-color: #ffd54a; color: #ffd54a; }
+.photo-admin-star.active { color: #ffd54a; border-color: #ffd54a; background: rgba(48, 36, 0, 0.85); }
+.photo-admin-star.active svg { fill: currentColor; }
+@media (hover: none) { .photo-admin-star { opacity: 1; } }
