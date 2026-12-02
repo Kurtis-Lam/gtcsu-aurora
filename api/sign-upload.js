@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { guard, bearerToken } from './_lib/http.js';
 import { verifiedAdmin } from './_lib/auth.js';
-import { getServices } from './_lib/firebase.js';
+import { getServices, withTimeout } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 
 cloudinary.config({
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   if (!(await verifyRequestAppCheck(req, res))) return;
 
   try {
-    const admin = await verifiedAdmin(bearerToken(req));
+    const admin = await withTimeout(verifiedAdmin(bearerToken(req)), 15000, 'admin verification');
     if (!admin) return res.status(403).json({ error: 'Admins only.' });
     const { db } = getServices();
     const quota = await takeRateLimit(db, RATE_LIMITS.signUpload, String(admin.uid));
@@ -48,6 +48,10 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error('sign-upload error:', err.message);
+    if (err?.code === 'FIRESTORE_TIMEOUT') {
+      res.setHeader('Retry-After', '3');
+      return res.status(503).json({ error: 'Upload signing is busy. Please retry.' });
+    }
     return res.status(500).json({ error: 'Could not sign upload.' });
   }
 }
