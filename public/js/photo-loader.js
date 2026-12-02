@@ -1,7 +1,7 @@
 import { API_BASE, apiFetch } from './api-config.js';
 
-const MAX_CONCURRENT = 6;
-const MAX_ATTEMPTS = 4;
+const MAX_CONCURRENT = 3;
+const MAX_ATTEMPTS = 6;
 const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 let active = 0;
@@ -29,7 +29,7 @@ function release() {
 function backoffMs(attempt, retryAfterHeader) {
   const retryAfter = Number(retryAfterHeader);
   if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter, 15) * 1000;
-  return Math.min(800 * 2 ** attempt, 12000) + Math.random() * 400;
+  return Math.min(1000 * 2 ** attempt, 20000) + Math.random() * 600;
 }
 
 export function photoImageUrl(imageId, variant) {
@@ -63,6 +63,9 @@ export async function fetchPhotoBlob(imageId, variant, getToken, options = {}) {
           });
         } catch (error) {
           lastError = error;
+          // A throttled or crashed platform response carries no CORS headers, so
+          // the browser reports it as a network failure. Back every request off.
+          cooldownUntil = Math.max(cooldownUntil, Date.now() + backoffMs(attempt + 1, null));
         }
 
         if (response) {
