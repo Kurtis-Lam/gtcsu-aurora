@@ -1370,7 +1370,17 @@ async function loadAdminPhotoImage(imageEl) {
     imageEl.dataset.loaded = 'true';
     card?.classList.remove('failed');
   } catch {
-    if (imageEl.isConnected && isPhotoCacheSessionCurrent(user, generation)) card?.classList.add('failed');
+    if (imageEl.isConnected && isPhotoCacheSessionCurrent(user, generation)) {
+      const tries = Number(imageEl.dataset.retries || 0);
+      if (tries < 4) {
+        imageEl.dataset.retries = String(tries + 1);
+        setTimeout(() => {
+          if (imageEl.isConnected && imageEl.dataset.loaded !== 'true') loadAdminPhotoImage(imageEl);
+        }, 6000 * (tries + 1) + Math.random() * 2000);
+      } else {
+        card?.classList.add('failed');
+      }
+    }
   } finally {
     imageEl.dataset.loading = 'false';
   }
