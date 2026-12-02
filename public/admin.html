@@ -26,8 +26,9 @@
 
 <link rel="stylesheet" href="css/admin.css">
 
-<!-- Chart.js loads without blocking the first paint of the loading screen -->
+<!-- Third-party libraries load without blocking the first paint of the loading screen -->
 <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <!-- Page tracking -->
 <script type="module" src="js/analytics.js"></script>
 </head>
@@ -546,24 +547,28 @@
                 <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.</span></div>
 
                 <div id="upload-actions" class="upload-actions">
-                  <button type="button" class="di-launch-btn hidden" id="act-upload-photos">
+                  <button type="button" class="di-launch-btn" id="act-upload-photos">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>
-                    <span>Upload photos</span>
+                    <span>Upload image(s)</span>
                   </button>
-                  <button type="button" class="di-launch-btn" id="act-upload-folder">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                    <span id="act-upload-folder-label">Upload folder</span>
-                  </button>
-                  <button type="button" class="di-launch-btn hidden" id="act-upload-root-folder">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>
-                    <span>Upload folder to top level</span>
-                  </button>
+                  <div class="upload-folder-wrap">
+                    <button type="button" class="di-launch-btn" id="act-upload-folder" aria-haspopup="true" aria-expanded="false" aria-controls="folder-upload-menu">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                      <span>Upload folder / ZIP</span>
+                      <svg class="upload-menu-caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <div id="folder-upload-menu" class="upload-menu hidden" role="group" aria-label="Choose folder or ZIP">
+                      <button type="button" id="choose-upload-folder">Choose a folder</button>
+                      <button type="button" id="choose-upload-zip">Choose a ZIP file</button>
+                    </div>
+                  </div>
                   <button type="button" class="di-launch-btn" id="drive-import-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 3h8l6 10.5-4 7H6l-4-7L8 3z"/><path d="M8 3l8 13.5M16 3l-8 13.5M2 13.5h20" opacity=".55"/></svg>
                     <span>Import from Google Drive</span>
                   </button>
-                  <input type="file" id="upload-file-input" accept="image/*" multiple style="display:none;">
-                  <input type="file" id="upload-folder-input" webkitdirectory multiple style="display:none;">
+                  <input type="file" id="upload-file-input" accept="image/*" multiple hidden>
+                  <input type="file" id="upload-folder-input" webkitdirectory multiple hidden>
+                  <input type="file" id="upload-zip-input" accept=".zip,application/zip" hidden>
                 </div>
 
                 <div id="upload-dropzone" class="upload-dropzone hidden" aria-label="Drop photos or folders here">
