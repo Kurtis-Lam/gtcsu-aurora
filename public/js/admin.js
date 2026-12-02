@@ -551,7 +551,7 @@ function showAnalyticsLoadError(error) {
   preview.append(text, retry);
 }
 
-const ANALYTICS_MAX_DOCS = 20000;
+const ANALYTICS_MAX_DOCS = 10000;
 const ANALYTICS_RENDER_INTERVAL_MS = 1500;
 
 function analyticsQuery() {
