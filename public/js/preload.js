@@ -6,7 +6,7 @@ import { fetchPhotoBlob } from './photo-loader.js';
 const NEWS_KEY = 'aurora_news_cache_v1';
 const PHOTOS_KEY = 'aurora_photos_cache_v1:';
 const THUMB_CACHE = 'aurora-photo-thumbs-v1';
-const THUMB_PRELOAD_COUNT = 8;
+const THUMB_PRELOAD_COUNT = 20;
 let photoCacheGeneration = 0;
 
 const ts = value => (value?.toMillis ? value.toMillis() : (Number(value) || 0));
@@ -91,15 +91,16 @@ export function writePhotoCache(uid, images, folders) {
   } catch {}
 }
 
-export function thumbCacheKey(imageId) {
-  return `${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageId)}&variant=thumb`;
+export function thumbCacheKey(imageId, uid = auth.currentUser?.uid) {
+  if (!uid) return null;
+  return `${API_BASE}/api/photo-image?imageId=${encodeURIComponent(imageId)}&variant=thumb&cacheUid=${encodeURIComponent(uid)}`;
 }
 
-export async function readCachedThumb(imageId) {
-  if (!('caches' in window)) return null;
+export async function readCachedThumb(imageId, uid = auth.currentUser?.uid) {
+  if (!('caches' in window) || !uid) return null;
   try {
     const cache = await caches.open(THUMB_CACHE);
-    const hit = await cache.match(thumbCacheKey(imageId));
+    const hit = await cache.match(thumbCacheKey(imageId, uid));
     return hit ? await hit.blob() : null;
   } catch {
     return null;
@@ -119,7 +120,8 @@ export async function storeCachedThumb(imageId, blob, generation = photoCacheGen
   try {
     const cache = await caches.open(THUMB_CACHE);
     if (generation !== photoCacheGeneration || auth.currentUser?.uid !== uid) return;
-    const key = thumbCacheKey(imageId);
+    const key = thumbCacheKey(imageId, uid);
+    if (!key) return;
     await cache.put(key, new Response(blob, { headers: { 'Content-Type': blob.type || 'image/jpeg' } }));
     // A logout can race with an in-flight Cache API write. Recheck after the
     // write and remove the entry if the session changed while it was pending.
@@ -211,9 +213,10 @@ async function warmThumbnails(user, images, generation) {
     while (queue.length && isPhotoCacheSessionCurrent(user, generation)) {
       const image = queue.shift();
       try {
-        if (await readCachedThumb(image.id)) continue;
+        if (await readCachedThumb(image.id, user.uid)) continue;
         if (!isPhotoCacheSessionCurrent(user, generation)) return;
         const blob = await fetchPhotoBlob(image.id, 'thumb', () => user.getIdToken(), {
+          userKey: user.uid,
           isCancelled: () => !isPhotoCacheSessionCurrent(user, generation)
         });
         if (isPhotoCacheSessionCurrent(user, generation)) {
@@ -222,5 +225,5 @@ async function warmThumbnails(user, images, generation) {
       } catch {}
     }
   };
-  await Promise.all([worker(), worker()]);
+  await Promise.all([worker(), worker(), worker(), worker()]);
 }
