@@ -1,11 +1,12 @@
 import { collection, getDocs, query, where, Timestamp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 import { db, auth } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
+import { fetchPhotoBlob } from './photo-loader.js';
 
 const NEWS_KEY = 'aurora_news_cache_v1';
 const PHOTOS_KEY = 'aurora_photos_cache_v1:';
 const THUMB_CACHE = 'aurora-photo-thumbs-v1';
-const THUMB_PRELOAD_COUNT = 12;
+const THUMB_PRELOAD_COUNT = 8;
 let photoCacheGeneration = 0;
 
 const ts = value => (value?.toMillis ? value.toMillis() : (Number(value) || 0));
@@ -147,6 +148,25 @@ export async function clearPhotoCaches() {
 let photoPromiseFor = null;
 let photoPromise = null;
 
+async function fetchPhotoList(token) {
+  let response = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      response = await apiFetch(`${API_BASE}/api/list-photos`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer'
+      });
+      if (response.ok || ![429, 502, 503, 504].includes(response.status)) return response;
+    } catch (error) {
+      if (attempt === 3) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 900 * 2 ** attempt));
+  }
+  return response;
+}
+
 export function preloadPhotos(user) {
   if (!user) return Promise.resolve(null);
   if (photoPromiseFor === user.uid && photoPromise) return photoPromise;
@@ -157,12 +177,7 @@ export function preloadPhotos(user) {
       if (!isPhotoCacheSessionCurrent(user, generation)) return null;
       const token = await user.getIdToken();
       const [response, foldersSnap] = await Promise.all([
-        apiFetch(`${API_BASE}/api/list-photos`, {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer'
-        }),
+        fetchPhotoList(token),
         getDocs(collection(db, 'galleryFolders'))
       ]);
       if (!response.ok || !isPhotoCacheSessionCurrent(user, generation)) return null;
@@ -198,21 +213,14 @@ async function warmThumbnails(user, images, generation) {
       try {
         if (await readCachedThumb(image.id)) continue;
         if (!isPhotoCacheSessionCurrent(user, generation)) return;
-        const token = await user.getIdToken();
-        const response = await apiFetch(thumbCacheKey(image.id), {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer'
+        const blob = await fetchPhotoBlob(image.id, 'thumb', () => user.getIdToken(), {
+          isCancelled: () => !isPhotoCacheSessionCurrent(user, generation)
         });
-        if (response.ok && isPhotoCacheSessionCurrent(user, generation)) {
-          const blob = await response.blob();
-          if (isPhotoCacheSessionCurrent(user, generation)) {
-            await storeCachedThumb(image.id, blob, generation, user.uid);
-          }
+        if (isPhotoCacheSessionCurrent(user, generation)) {
+          await storeCachedThumb(image.id, blob, generation, user.uid);
         }
       } catch {}
     }
   };
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker()]);
 }
