@@ -11,7 +11,7 @@ export const RATE_LIMITS = {
   feedback: { scope: 'feedback', limit: 3, windowMs: DAY_MS },
   pageviewOpen: { scope: 'pageview-open', limit: 1200, windowMs: 10 * MINUTE_MS, memory: true },
   pageviewWrite: { scope: 'pageview-write', limit: 40, windowMs: MINUTE_MS, memory: true },
-  photoImage: { scope: 'photo-image', limit: 120, windowMs: MINUTE_MS, memory: true },
+  photoImage: { scope: 'photo-image', limit: 300, windowMs: MINUTE_MS, memory: true },
   photoList: { scope: 'photo-list', limit: 60, windowMs: MINUTE_MS, memory: true },
   signUpload: { scope: 'sign-upload', limit: 120, windowMs: MINUTE_MS, memory: true },
   deletePhoto: { scope: 'delete-photo', limit: 10, windowMs: MINUTE_MS },
