@@ -1294,6 +1294,14 @@ const newRootFolderBtn = document.getElementById('new-root-folder-btn');
 const dropzoneEl = document.getElementById('upload-dropzone');
 const fileInputEl = document.getElementById('upload-file-input');
 const uploadProgressListEl = document.getElementById('upload-progress-list');
+const folderInputEl = document.getElementById('upload-folder-input');
+const mainCardEl = document.getElementById('photos-main-card');
+const uploadActionsEl = document.getElementById('upload-actions');
+const uploadPhotosBtn = document.getElementById('act-upload-photos');
+const uploadFolderBtn = document.getElementById('act-upload-folder');
+const uploadFolderLabelEl = document.getElementById('act-upload-folder-label');
+const driveBtnEl = document.getElementById('drive-import-btn');
+const ROOT = '__root__';           // data-folder-id of the "All folders" node
 
 async function apiPost(path, payload) {
   const token = await auth.currentUser.getIdToken();
@@ -1380,15 +1388,11 @@ function descendantIds(folderId) {
   return ids;
 }
 const hasUnsortedImages = () => allImages.some(img => !img.folderId);
-function defaultSelection() {
-  const first = childrenOf(null)[0];
-  return first ? first.id : (hasUnsortedImages() ? UNSORTED : null);
-}
+// null means "no folder open": the top level, where only folders can be added.
 function ensureValidSelection() {
-  const valid = selectedFolderId === UNSORTED
-    ? hasUnsortedImages()
-    : selectedFolderId !== null && allFolders.some(f => f.id === selectedFolderId);
-  if (!valid) selectedFolderId = defaultSelection();
+  const valid = selectedFolderId === null
+    || (selectedFolderId === UNSORTED ? hasUnsortedImages() : allFolders.some(f => f.id === selectedFolderId));
+  if (!valid) selectedFolderId = null;
 }
 
 function renderFolderTree() {
@@ -1406,24 +1410,28 @@ function renderFolderTree() {
   const unsorted = hasUnsortedImages()
     ? `<div class="folder-node ${selectedFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}"><span class="folder-name">Unsorted</span><span class="folder-count">${allImages.filter(i => !i.folderId).length}</span></div>`
     : '';
+  const rootNode = `<div class="folder-node root-node ${selectedFolderId === null ? 'active' : ''}" data-folder-id="${ROOT}"><span class="folder-name">All folders</span><span class="folder-count">${allFolders.length}</span></div>`;
   const tree = renderLevel(null, 0) + unsorted;
-  folderTreeEl.innerHTML = tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>';
+  folderTreeEl.innerHTML = rootNode + (tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>');
 
   const activeFolder = allFolders.find(f => f.id === selectedFolderId);
-  newSubfolderBtn.disabled = !activeFolder;
-  currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'No folder selected');
-  document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'None';
-
-  const canUpload = !!activeFolder;
-  dropzoneEl.classList.toggle('disabled', !canUpload);
-  dropzoneEl.setAttribute('aria-disabled', String(!canUpload));
-  if (!uploadsRunning) document.getElementById('dz-title').textContent = canUpload ? 'Drag & drop photos here' : 'Select or create a folder to upload photos';
+  const atRoot = selectedFolderId === null;
+  currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'All folders');
+  newSubfolderBtn.classList.toggle('hidden', !activeFolder);
+  document.getElementById('upload-target').classList.toggle('hidden', selectedFolderId === UNSORTED);
+  document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'Top level';
+  uploadActionsEl.classList.toggle('hidden', selectedFolderId === UNSORTED);
+  uploadPhotosBtn.classList.toggle('hidden', !activeFolder);
+  uploadFolderLabelEl.textContent = atRoot ? 'Upload folder' : 'Upload folder as subfolder';
+  dropzoneEl.classList.toggle('hidden', !activeFolder);
+  if (!uploadsRunning) document.getElementById('dz-title').textContent = 'Drag & drop photos or folders here';
+  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl].forEach(b => { b.disabled = uploadsRunning; });
 }
 
 folderTreeEl.addEventListener('click', (e) => {
   const node = e.target.closest('.folder-node');
   if (!node) return;
-  selectedFolderId = node.dataset.folderId;
+  selectedFolderId = node.dataset.folderId === ROOT ? null : node.dataset.folderId;
   refreshPhotosUi();
 });
 
@@ -1431,7 +1439,7 @@ folderTreeEl.addEventListener('contextmenu', (e) => {
   const node = e.target.closest('.folder-node');
   if (!node) return;
   const id = node.dataset.folderId;
-  if (id === UNSORTED) { e.preventDefault(); return; }
+  if (id === UNSORTED || id === ROOT) { e.preventDefault(); return; }
   openContextMenu(e, node, [
     { label: 'Rename', run: () => renameFolder(id) },
     { label: 'Delete', danger: true, run: () => deleteFolder(id) }
@@ -1571,9 +1579,9 @@ function renderPhotosGridAdmin() {
     : allImages.filter(img => img.folderId === selectedFolderId);
 
   if (imgs.length === 0) {
-    photosGridAdminEl.innerHTML = `<div class="empty-state">${selectedFolderId === null
-      ? 'Create a folder to start adding photos.'
-      : 'No photos here yet.<br>Drop some into the box above to get started.'}</div>`;
+    photosGridAdminEl.innerHTML = selectedFolderId === null
+      ? (allFolders.length ? '' : '<div class="empty-state">No folders yet.<br>Create one, upload a folder, or import one from Google Drive.</div>')
+      : '<div class="empty-state">No photos here yet.<br>Upload photos or a folder, or import from Google Drive.</div>';
     return;
   }
 
@@ -1849,33 +1857,30 @@ async function recordUploadedPhoto(file, folder, result) {
 }
 
 let uploadsRunning = false;
-async function handleFiles(fileList) {
-  const all = Array.from(fileList);
-  const files = all.filter(f => f.type.startsWith('image/'));
-  const skipped = all.length - files.length;
-  if (skipped) toast(`${skipped} file${skipped > 1 ? 's' : ''} skipped (not an image)`, true);
-  if (files.length === 0) return;
-  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
-  const folderId = selectedFolderId;
-  const folder = allFolders.find(f => f.id === folderId);
-  if (!folder) { toast('Select or create a folder first', true); return; }
-  uploadsRunning = true;
-  dropzoneEl.classList.add('busy');
-  document.getElementById('dz-title').textContent = `Uploading ${files.length} photo${files.length > 1 ? 's' : ''}…`;
+
+function setUploadsBusy(on) {
+  uploadsRunning = on;
+  dropzoneEl.classList.toggle('busy', on);
+  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl].forEach(b => { b.disabled = on; });
+}
+
+// entries: [{ file, folder }]. Callers have already checked uploadsRunning and set it.
+async function runUploads(entries) {
+  document.getElementById('dz-title').textContent = `Uploading ${entries.length} photo${entries.length > 1 ? 's' : ''}…`;
   uploadProgressListEl.innerHTML = '';
 
-  const rows = files.map(makeProgressRow);
+  const rows = entries.map(e => makeProgressRow(e.file));
   let okCount = 0, next = 0;
 
   async function worker() {
-    while (next < files.length) {
+    while (next < entries.length) {
       const i = next++;
-      const file = files[i], row = rows[i];
+      const { file, folder } = entries[i], row = rows[i];
       try {
         if (file.size > MAX_UPLOAD_BYTES) throw new Error('Larger than 10 MB');
         const result = await uploadToCloudinary(file, row);
         await recordUploadedPhoto(file, folder, result);
-        refreshPhotosUi();
+        refreshPhotosUiSoon();
         okCount++;
         markRow(row, true);
       } catch (err) {
@@ -1886,18 +1891,101 @@ async function handleFiles(fileList) {
   }
   await Promise.all([worker(), worker(), worker()]);
 
-  const failed = files.length - okCount;
+  const failed = entries.length - okCount;
   toast(failed ? `${okCount} uploaded, ${failed} failed` : `${okCount} photo${okCount > 1 ? 's' : ''} uploaded`, failed > 0);
-  uploadsRunning = false;
-  dropzoneEl.classList.remove('busy');
+  setUploadsBusy(false);
   setTimeout(() => { if (!uploadsRunning) uploadProgressListEl.innerHTML = ''; }, failed ? 12000 : 4000);
   refreshPhotosUi();
 }
 
-const uploadBlocked = () => { if (!allFolders.some(f => f.id === selectedFolderId)) { toast('Select or create a folder first', true); return true; } return uploadsRunning; };
-dropzoneEl.addEventListener('click', () => { if (!uploadBlocked()) fileInputEl.click(); });
-dropzoneEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!uploadBlocked()) fileInputEl.click(); }
+// Loose photos go into the folder that is currently open.
+async function handleFiles(fileList) {
+  const all = Array.from(fileList);
+  const files = all.filter(f => f.type.startsWith('image/'));
+  const skipped = all.length - files.length;
+  if (skipped) toast(`${skipped} file${skipped > 1 ? 's' : ''} skipped (not an image)`, true);
+  if (files.length === 0) return;
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  const folder = allFolders.find(f => f.id === selectedFolderId);
+  if (!folder) { toast('Open a folder first, or upload a whole folder', true); return; }
+  setUploadsBusy(true);
+  await runUploads(files.map(file => ({ file, folder })));
+}
+
+const folderLabel = raw => String(raw ?? '').replace(/\//g, '-').replace(/\s+/g, ' ').trim().slice(0, 80).trim() || 'Untitled';
+
+// items: [{ file, path }] where path is "Folder/Sub/photo.jpg". Every directory that
+// holds a photo becomes a folder under parentId (null = top level).
+async function handleFolderUpload(items, parentId) {
+  const imgs = items.filter(it => it.file.type.startsWith('image/'));
+  if (imgs.length === 0) { toast('No photos found in that folder', true); return; }
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  const parentFolder = allFolders.find(f => f.id === parentId) || null;
+  const nested = imgs.filter(it => it.path.split('/').filter(Boolean).length > 1);
+  const loose = imgs.filter(it => it.path.split('/').filter(Boolean).length <= 1);
+  if (loose.length && !parentFolder) toast(`${loose.length} loose photo${loose.length > 1 ? 's' : ''} skipped. Open a folder to upload photos without a folder`, true);
+
+  setUploadsBusy(true);
+  document.getElementById('dz-title').textContent = 'Creating folders…';
+  const entries = [];
+  try {
+    const dirs = new Set();
+    nested.forEach(it => {
+      const parts = it.path.split('/').filter(Boolean).slice(0, -1);
+      for (let i = 1; i <= parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+    });
+    const used = new Map(); // parent key -> lowercase names already taken
+    const takenAt = key => {
+      if (!used.has(key)) used.set(key, new Set(key === '' ? childrenOf(parentId).map(f => f.name.toLowerCase()) : []));
+      return used.get(key);
+    };
+    const nameFor = new Map();
+    const orderedDirs = [...dirs].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    const folderItems = orderedDirs.map(dir => {
+      const parts = dir.split('/');
+      const parentKey = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const base = folderLabel(parts[parts.length - 1]);
+      let name = base, n = 2;
+      const taken = takenAt(parentKey);
+      while (taken.has(name.toLowerCase())) name = `${base.slice(0, 74)} (${n++})`;
+      taken.add(name.toLowerCase());
+      nameFor.set(dir, name);
+      return { key: dir, name, parentKey: parentKey || null };
+    });
+    const made = folderItems.length ? await createFolderTree(folderItems, parentId) : new Map();
+    nested.forEach(it => {
+      const parts = it.path.split('/').filter(Boolean);
+      entries.push({ file: it.file, folder: made.get(parts.slice(0, -1).join('/')) });
+    });
+    if (parentFolder) loose.forEach(it => entries.push({ file: it.file, folder: parentFolder }));
+    const tops = folderItems.filter(it => it.parentKey === null).map(it => made.get(it.key));
+    if (!parentId && tops.length === 1) { selectedFolderId = tops[0].id; refreshPhotosUi(); }
+  } catch (err) {
+    console.error(err);
+    setUploadsBusy(false);
+    refreshPhotosUi();
+    uiError(err.message || 'Could not create the folders.', 'Folder upload failed');
+    return;
+  }
+  if (!entries.length) { setUploadsBusy(false); refreshPhotosUi(); return; }
+  await runUploads(entries);
+}
+
+const currentParentId = () => (allFolders.some(f => f.id === selectedFolderId) ? selectedFolderId : null);
+
+uploadPhotosBtn.addEventListener('click', () => {
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  fileInputEl.click();
+});
+uploadFolderBtn.addEventListener('click', () => {
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  folderInputEl.click();
+});
+fileInputEl.addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
+folderInputEl.addEventListener('change', (e) => {
+  const items = Array.from(e.target.files).map(file => ({ file, path: file.webkitRelativePath || file.name }));
+  e.target.value = '';
+  handleFolderUpload(items, currentParentId());
 });
 document.addEventListener('paste', (e) => {
   if (photosSection.classList.contains('hidden') || !photosLogsPane.classList.contains('hidden')) return;
@@ -1905,13 +1993,50 @@ document.addEventListener('paste', (e) => {
   if (imgs.length) handleFiles(imgs);
 });
 
-fileInputEl.addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
-dropzoneEl.addEventListener('dragover', (e) => { e.preventDefault(); if (!dropzoneEl.classList.contains('disabled')) dropzoneEl.classList.add('dragging'); });
-dropzoneEl.addEventListener('dragleave', () => dropzoneEl.classList.remove('dragging'));
-dropzoneEl.addEventListener('drop', (e) => {
+async function readEntryFiles(entry, base, out) {
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+    out.push({ file, path: base + file.name });
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+      for (const child of batch) await readEntryFiles(child, `${base}${entry.name}/`, out);
+    } while (batch.length);
+  }
+}
+// Must be called synchronously from the drop event: the DataTransfer is emptied afterwards.
+function collectDropped(dt) {
+  const entries = Array.from(dt.items || []).map(i => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+  const plain = Array.from(dt.files || []).map(file => ({ file, path: file.name }));
+  return (async () => {
+    if (!entries.length) return plain;
+    const out = [];
+    for (const entry of entries) await readEntryFiles(entry, '', out);
+    return out;
+  })();
+}
+
+let dragDepth = 0;
+const setDragging = on => { mainCardEl.classList.toggle('dragging', on); dropzoneEl.classList.toggle('dragging', on); };
+mainCardEl.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; setDragging(true); });
+mainCardEl.addEventListener('dragover', (e) => { e.preventDefault(); });
+mainCardEl.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) setDragging(false); });
+mainCardEl.addEventListener('drop', async (e) => {
   e.preventDefault();
-  dropzoneEl.classList.remove('dragging');
-  handleFiles(e.dataTransfer.files);
+  dragDepth = 0;
+  setDragging(false);
+  if (selectedFolderId === UNSORTED) return;
+  const list = await collectDropped(e.dataTransfer);
+  const inFolder = allFolders.some(f => f.id === selectedFolderId);
+  const loose = list.filter(it => !it.path.includes('/'));
+  const nested = list.filter(it => it.path.includes('/'));
+  if (loose.length) {
+    if (inFolder) await handleFiles(loose.map(it => it.file));
+    else toast('Open a folder to upload loose photos. At the top level you can only upload folders.', true);
+  }
+  if (nested.length) await handleFolderUpload(nested, currentParentId());
 });
 
 const refreshPhotosUiSoon = (() => {
@@ -1951,14 +2076,14 @@ async function createFolderTree(items, rootParentId) {
 }
 
 initDriveImport({
-  anchor: dropzoneEl,
+  button: driveBtnEl,
   maxBytes: MAX_UPLOAD_BYTES,
   getFolders: () => allFolders,
+  getCurrentFolderId: currentParentId,
   getUserEmail: () => auth.currentUser?.email || '',
   isBusy: () => uploadsRunning,
   setBusy(on) {
-    uploadsRunning = on;
-    dropzoneEl.classList.toggle('busy', on);
+    setUploadsBusy(on);
     if (!on) refreshPhotosUi();
   },
   createFolderTree,
