@@ -57,7 +57,12 @@ function resetFirstLoads() {
 
 const SUPPORT_COOLDOWN_MS = 10 * 60 * 1000;
 let currentUser = null;
-let analyticsUnsub = null;
+let analyticsPollTimer = null;
+let analyticsRows = new Map();
+let analyticsSyncedAt = 0;
+let analyticsFullAt = 0;
+let analyticsSyncing = false;
+let supportersLoadedAt = 0;
 let analyticsRetryTimer = null;
 let analyticsRetryAttempts = 0;
 let analyticsRenderTimer = null;
@@ -194,7 +199,7 @@ const ALL_TABS = [
     title: 'Site Analytics', sub: 'Live traffic, engagement and page activity' },
   { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
     title: 'Feedback Inbox', sub: 'Messages from students, plus a log of every deletion' },
-  { btn: tabSupportersBtn, section: supportersSection, onShow: null,
+  { btn: tabSupportersBtn, section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 5 * 60 * 1000) void loadSupporterList(); },
     title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again' },
   { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
     title: 'Upload Photos', sub: 'Manage the gallery and see who changed what' },
@@ -349,9 +354,13 @@ function showLogin() {
 }
 
 function stopListeners() {
-  if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
+  stopAnalyticsPolling();
   if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
   analyticsRetryAttempts = 0;
+  analyticsRows = new Map();
+  analyticsSyncedAt = 0;
+  analyticsFullAt = 0;
+  supportersLoadedAt = 0;
   if (analyticsRenderTimer) { clearTimeout(analyticsRenderTimer); analyticsRenderTimer = null; }
   analyticsPendingSnapshot = null;
   analyticsRenderedOnce = false;
@@ -397,6 +406,7 @@ onAuthStateChanged(auth, async (user) => {
   closeNav();
 
   if (!user) {
+    clearAnalyticsCache();
     $id('admin-view').classList.add('hidden');
     Boot.finish(null, () => { if (seq === authSeq) showLogin(); }, { quick: true, text: 'Ready to sign in.' });
     return;
@@ -700,20 +710,130 @@ function scheduleAnalyticsRender(snapshot) {
   if (!analyticsRenderTimer) analyticsRenderTimer = setTimeout(flushAnalyticsRender, ANALYTICS_RENDER_INTERVAL_MS);
 }
 
-function loadAnalyticsData() {
-  if (analyticsUnsub) { analyticsUnsub(); analyticsUnsub = null; }
-  if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
-  const preview = document.getElementById('log-preview-list');
-  if (preview && !allActivityLogs.length) {
-    preview.textContent = 'Connecting to live page activity…';
+const ANALYTICS_CACHE_KEY = 'aurora_admin_pageviews_v1';
+const ANALYTICS_FULL_RELOAD_MS = 24 * 60 * 60 * 1000;
+const ANALYTICS_POLL_MS = 5 * 60 * 1000;
+const ANALYTICS_OVERLAP_MS = 10 * 60 * 1000;
+const ANALYTICS_QUOTA_RETRY_MS = 5 * 60 * 1000;
+
+function clearAnalyticsCache() {
+  try { window.localStorage.removeItem(ANALYTICS_CACHE_KEY); } catch {}
+}
+
+function readAnalyticsCache(uid) {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(ANALYTICS_CACHE_KEY) || 'null');
+    if (!parsed || parsed.uid !== uid || !Array.isArray(parsed.rows)) return null;
+    if (!Number.isFinite(parsed.syncedAt) || !Number.isFinite(parsed.fullAt)) return null;
+    return { rows: new Map(parsed.rows.map(row => [row.id, row])), syncedAt: parsed.syncedAt, fullAt: parsed.fullAt };
+  } catch {
+    return null;
   }
-  analyticsUnsub = onSnapshot(analyticsQuery(), (querySnapshot) => {
+}
+
+function writeAnalyticsCache(uid) {
+  try {
+    window.localStorage.setItem(ANALYTICS_CACHE_KEY, JSON.stringify({
+      uid, syncedAt: analyticsSyncedAt, fullAt: analyticsFullAt, rows: [...analyticsRows.values()]
+    }));
+  } catch {
+    clearAnalyticsCache();
+  }
+}
+
+const rowMillis = value => (value?.toMillis ? value.toMillis() : (Number(value) || 0));
+
+function pageviewRow(docSnap) {
+  const data = docSnap.data();
+  return {
+    id: docSnap.id,
+    path: data.path || '/',
+    dur: Number(data.durationSeconds) || 0,
+    day: data.dateStr || '',
+    ts: rowMillis(data.timestamp),
+    op: rowMillis(data.openedAt),
+    cl: rowMillis(data.closedAt),
+    em: data.userEmail || '',
+    nm: data.userName || ''
+  };
+}
+
+function trimAnalyticsRows() {
+  const cutoff = Date.now() - (MAX_RANGE_DAYS + 1) * 24 * 60 * 60 * 1000;
+  for (const [id, row] of analyticsRows) {
+    if (row.ts && row.ts < cutoff) analyticsRows.delete(id);
+  }
+  if (analyticsRows.size > ANALYTICS_MAX_DOCS) {
+    const newest = [...analyticsRows.values()].sort((a, b) => b.ts - a.ts).slice(0, ANALYTICS_MAX_DOCS);
+    analyticsRows = new Map(newest.map(row => [row.id, row]));
+  }
+}
+
+function pageviewSnapshot() {
+  const rows = [...analyticsRows.values()].sort((a, b) => b.ts - a.ts);
+  const stamp = millis => (millis ? { toDate: () => new Date(millis) } : null);
+  return {
+    forEach(callback) {
+      rows.forEach(row => callback({
+        id: row.id,
+        data: () => ({
+          path: row.path,
+          durationSeconds: row.dur,
+          dateStr: row.day,
+          timestamp: stamp(row.ts),
+          openedAt: stamp(row.op),
+          closedAt: stamp(row.cl),
+          userEmail: row.em,
+          userName: row.nm
+        })
+      }));
+    }
+  };
+}
+
+function stopAnalyticsPolling() {
+  if (analyticsPollTimer) { clearInterval(analyticsPollTimer); analyticsPollTimer = null; }
+}
+
+function startAnalyticsPolling() {
+  stopAnalyticsPolling();
+  analyticsPollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && currentUser) void syncAnalytics(false);
+  }, ANALYTICS_POLL_MS);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentUser && analyticsSyncedAt
+    && Date.now() - analyticsSyncedAt > ANALYTICS_POLL_MS) void syncAnalytics(false);
+});
+
+async function syncAnalytics(forceFull) {
+  if (analyticsSyncing || !currentUser) return;
+  analyticsSyncing = true;
+  const uid = currentUser.uid;
+  try {
+    const startedAt = Date.now();
+    const full = forceFull || !analyticsSyncedAt || startedAt - analyticsFullAt >= ANALYTICS_FULL_RELOAD_MS;
+    const snapshot = await getDocs(full ? analyticsQuery() : query(
+      collection(db, "pageviews"),
+      where('lastActiveAt', '>=', Timestamp.fromMillis(analyticsSyncedAt - ANALYTICS_OVERLAP_MS)),
+      orderBy('lastActiveAt', 'desc'),
+      limit(ANALYTICS_MAX_DOCS)
+    ));
+    if (!currentUser || currentUser.uid !== uid) return;
+    const next = full ? new Map() : analyticsRows;
+    snapshot.forEach(docSnap => next.set(docSnap.id, pageviewRow(docSnap)));
+    analyticsRows = next;
+    if (full) analyticsFullAt = startedAt;
+    analyticsSyncedAt = startedAt;
+    trimAnalyticsRows();
+    writeAnalyticsCache(uid);
     analyticsRetryAttempts = 0;
-    scheduleAnalyticsRender(querySnapshot);
-  }, (err) => {
-    console.error('Error subscribing to pageviews:', err);
+    scheduleAnalyticsRender(pageviewSnapshot());
+  } catch (err) {
+    console.error('Error loading pageviews:', err);
     firstLoads?.analytics.resolve();
-    showAnalyticsLoadError(err);
+    if (!analyticsRenderedOnce) showAnalyticsLoadError(err);
 
     const retryableErrors = new Set([
       'cancelled', 'deadline-exceeded', 'internal', 'resource-exhausted',
@@ -721,13 +841,38 @@ function loadAnalyticsData() {
     ]);
     if (!retryableErrors.has(err?.code) || !currentUser || analyticsRetryTimer) return;
 
-    const delay = Math.min(30000, 2000 * (2 ** Math.min(analyticsRetryAttempts, 4)));
+    const delay = err.code === 'resource-exhausted'
+      ? ANALYTICS_QUOTA_RETRY_MS
+      : Math.min(30000, 2000 * (2 ** Math.min(analyticsRetryAttempts, 4)));
     analyticsRetryAttempts += 1;
     analyticsRetryTimer = setTimeout(() => {
       analyticsRetryTimer = null;
-      if (currentUser && auth.currentUser?.uid === currentUser.uid) loadAnalyticsData();
+      if (currentUser && auth.currentUser?.uid === currentUser.uid) void syncAnalytics(false);
     }, delay);
-  });
+  } finally {
+    analyticsSyncing = false;
+  }
+}
+
+function loadAnalyticsData() {
+  stopAnalyticsPolling();
+  if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
+  if (!currentUser) return;
+  if (!analyticsRows.size) {
+    const cached = readAnalyticsCache(currentUser.uid);
+    if (cached) {
+      analyticsRows = cached.rows;
+      analyticsSyncedAt = cached.syncedAt;
+      analyticsFullAt = cached.fullAt;
+      scheduleAnalyticsRender(pageviewSnapshot());
+    }
+  }
+  const preview = document.getElementById('log-preview-list');
+  if (preview && !allActivityLogs.length) {
+    preview.textContent = 'Loading page activity…';
+  }
+  void syncAnalytics(false);
+  startAnalyticsPolling();
 }
 document.querySelectorAll('#range-filter-container .dest-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
@@ -1082,17 +1227,23 @@ function loadSupportersData() {
     document.getElementById('kpi-total-supports').textContent = total.toLocaleString();
   });
 
+  void loadSupporterList();
+}
+
+async function loadSupporterList() {
   const loads = firstLoads;
-  supportersUnsubList = onSnapshot(collection(db, "supporters"), (querySnapshot) => {
+  try {
+    const querySnapshot = await getDocs(collection(db, "supporters"));
     latestSupporterDocs = [];
     querySnapshot.forEach((docSnap) => latestSupporterDocs.push({ id: docSnap.id, ...docSnap.data() }));
+    supportersLoadedAt = Date.now();
     renderSupportersTable();
-    loads?.supporters.resolve();
-  }, (err) => {
+  } catch (err) {
     console.error('Could not load supporters:', err);
-    loads?.supporters.resolve();
     $id('supporters-table-body').innerHTML = `<tr><td colspan="5" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
-  });
+  } finally {
+    loads?.supporters.resolve();
+  }
 }
 
 function tsToMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : 0; }
