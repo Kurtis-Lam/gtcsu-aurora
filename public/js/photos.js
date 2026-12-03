@@ -235,12 +235,16 @@ function hideProgress() {
 }
 
 const imageObjectUrls = new Set();
+const thumbUrls = new Map();
 let lightboxObjectUrl = null;
 let lightboxFetchSequence = 0;
 
-function revokeImageObjectUrls() {
-  for (const url of imageObjectUrls) URL.revokeObjectURL(url);
-  imageObjectUrls.clear();
+function revokeImageObjectUrls(keepThumbs = false) {
+  if (!keepThumbs) {
+    for (const url of imageObjectUrls) URL.revokeObjectURL(url);
+    imageObjectUrls.clear();
+    thumbUrls.clear();
+  }
   if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
   lightboxObjectUrl = null;
   lightboxImg.removeAttribute('src');
@@ -251,8 +255,17 @@ async function fetchProtectedImage(imageId, variant, user, options = {}) {
   return fetchPhotoBlob(imageId, variant, () => user.getIdToken(), { ...options, userKey: user.uid });
 }
 
+function applyKnownThumbnail(imageEl) {
+  const known = thumbUrls.get(imageEl.dataset.photoImage);
+  if (!known) return false;
+  imageEl.src = known;
+  imageEl.dataset.loaded = 'true';
+  return true;
+}
+
 async function loadThumbnail(imageEl) {
   if (imageEl.dataset.loading === 'true' || imageEl.dataset.loaded === 'true') return;
+  if (applyKnownThumbnail(imageEl)) return;
   imageEl.dataset.loading = 'true';
   const user = AuroraAuth.getUser();
   const generation = getPhotoCacheGeneration();
@@ -263,6 +276,7 @@ async function loadThumbnail(imageEl) {
     if (!isPhotoCacheSessionCurrent(user, generation)) return;
     if (!blob) {
       blob = await fetchProtectedImage(imageId, 'thumb', user, {
+        priority: true,
         isCancelled: () => !imageEl.isConnected || !isPhotoCacheSessionCurrent(user, generation)
       });
       if (!isPhotoCacheSessionCurrent(user, generation)) return;
@@ -271,7 +285,10 @@ async function loadThumbnail(imageEl) {
     if (!isPhotoCacheSessionCurrent(user, generation)) return;
     const objectUrl = URL.createObjectURL(blob);
     if (!imageEl.isConnected || !isPhotoCacheSessionCurrent(user, generation)) { URL.revokeObjectURL(objectUrl); return; }
+    const raced = thumbUrls.get(imageId);
+    if (raced) { URL.revokeObjectURL(objectUrl); imageEl.src = raced; imageEl.dataset.loaded = 'true'; return; }
     imageObjectUrls.add(objectUrl);
+    thumbUrls.set(imageId, objectUrl);
     imageEl.src = objectUrl;
     imageEl.dataset.loaded = 'true';
   } catch {
@@ -287,11 +304,12 @@ const thumbnailObserver = 'IntersectionObserver' in window
         thumbnailObserver.unobserve(entry.target);
         loadThumbnail(entry.target);
       }
-    }), { rootMargin: '400px' })
+    }), { rootMargin: '1500px' })
   : null;
 
 function observeThumbnails(root = gridEl) {
   root.querySelectorAll('img[data-photo-image]').forEach(imageEl => {
+    if (applyKnownThumbnail(imageEl)) return;
     if (thumbnailObserver) thumbnailObserver.observe(imageEl);
     else loadThumbnail(imageEl);
   });
@@ -460,7 +478,7 @@ function rowsHead() {
 }
 
 function renderGallery() {
-  revokeImageObjectUrls();
+  revokeImageObjectUrls(true);
   ensureActiveFolder();
   if (activeFolderId === null) {
     renderFolderList();
