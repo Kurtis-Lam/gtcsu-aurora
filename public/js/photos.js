@@ -279,6 +279,18 @@ function applyKnownThumbnail(imageEl) {
 async function loadThumbnail(imageEl) {
   if (imageEl.dataset.loading === 'true' || imageEl.dataset.loaded === 'true') return;
   if (applyKnownThumbnail(imageEl)) return;
+  const directUrl = allImages.find(image => image.id === imageEl.dataset.photoImage)?.thumbUrl;
+  if (directUrl && imageEl.dataset.direct !== 'failed') {
+    imageEl.referrerPolicy = 'no-referrer';
+    imageEl.addEventListener('error', () => {
+      imageEl.dataset.direct = 'failed';
+      imageEl.dataset.loaded = 'false';
+      loadThumbnail(imageEl);
+    }, { once: true });
+    imageEl.src = directUrl;
+    imageEl.dataset.loaded = 'true';
+    return;
+  }
   imageEl.dataset.loading = 'true';
   const user = AuroraAuth.getUser();
   const generation = getPhotoCacheGeneration();
