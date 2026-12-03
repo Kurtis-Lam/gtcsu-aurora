@@ -48,9 +48,14 @@ export async function getGalleryImage(imageId) {
 }
 
 function fixedTransformation(variant) {
-  const width = variant === 'thumb' ? 600 : 1800;
+  if (variant === 'thumb') {
+    return [
+      { width: 480, crop: 'limit' },
+      { quality: 'auto:eco', format: 'jpg' }
+    ];
+  }
   return [
-    { width, crop: 'limit' },
+    { width: 1800, crop: 'limit' },
     { quality: 'auto:good', format: 'jpg' }
   ];
 }
@@ -60,37 +65,15 @@ export async function getOrCreatePhotoVariantUrl(image, variant) {
   const memoryKey = `${image.id}_${variant}_${image.publicId}`;
   const memoryUrl = readCache(variantUrlCache, memoryKey);
   if (memoryUrl) return memoryUrl;
-  const db = getServices().db;
-  const cacheRef = db.collection('photoDerivativeCache').doc(`${image.id}_${variant}`);
-  const cached = await cacheRef.get();
-  if (cached.exists) {
-    const value = cached.data() || {};
-    if (value.publicId === image.publicId && typeof value.secureUrl === 'string' && value.secureUrl.startsWith('https://')) {
-      writeCache(variantUrlCache, memoryKey, value.secureUrl, VARIANT_CACHE_MS);
-      return value.secureUrl;
-    }
-  }
-
-  const result = await cloudinary.uploader.explicit(image.publicId, {
+  const signedUrl = cloudinary.url(image.publicId, {
     type: 'authenticated',
+    sign_url: true,
+    secure: true,
     resource_type: 'image',
-    eager_async: false,
-    eager: [Object.assign({}, ...fixedTransformation(variant))]
+    transformation: fixedTransformation(variant)
   });
-  const eager = Array.isArray(result.eager) ? result.eager.find((item) => typeof item.secure_url === 'string') : null;
-  if (!eager) throw new Error('Cloudinary did not generate an authenticated photo variant');
-
-  await cacheRef.set({
-    publicId: image.publicId,
-    imageDocId: image.id,
-    variant,
-    secureUrl: eager.secure_url,
-    generatedAt: new Date(),
-    format: eager.format || 'jpg',
-    bytes: Number(eager.bytes || 0)
-  });
-  writeCache(variantUrlCache, memoryKey, eager.secure_url, VARIANT_CACHE_MS);
-  return eager.secure_url;
+  writeCache(variantUrlCache, memoryKey, signedUrl, VARIANT_CACHE_MS);
+  return signedUrl;
 }
 
 function isCloudinaryUrl(value) {
