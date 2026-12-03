@@ -221,27 +221,27 @@
   .expand-indicator svg { width: 16px; height: 16px; transition: transform 0.3s ease; stroke: var(--aurora-cyan); }
   .offer-card.expanded .expand-indicator svg { transform: rotate(180deg); }
 
-  .code-card {
+  .perk-card {
     background: var(--glass-bg); border: 1px solid var(--glass-border);
     border-radius: 16px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px;
-    transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, box-shadow 0.3s ease;
   }
-  .code-card:hover { transform: translateY(-3px); border-color: var(--aurora-cyan); box-shadow: 0 6px 20px rgba(46, 230, 184, 0.12); }
-  .code-name { font-size: 1.05rem; font-weight: 600; color: #ffffff; }
-  .code-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .code-chip {
+  .perk-card:hover { transform: translateY(-3px); border-color: var(--aurora-cyan); box-shadow: 0 6px 20px rgba(46, 230, 184, 0.12); }
+  .perk-name { font-size: 1.05rem; font-weight: 600; color: #ffffff; }
+  .perk-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .perk-chip {
     font-family: 'SFMono-Regular', Consolas, 'Courier New', monospace; font-size: 0.92rem; letter-spacing: 0.04em;
     padding: 6px 12px; border-radius: 8px; color: #eafffb; word-break: break-all;
     background: rgba(127, 233, 240, 0.1); border: 1px dashed rgba(127, 233, 240, 0.45);
   }
-  .copy-btn {
+  .perk-copy {
     font-family: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
     padding: 6px 14px; border-radius: 999px; color: var(--aurora-cyan);
     background: transparent; border: 1px solid rgba(127, 233, 240, 0.4); transition: all 0.25s ease;
   }
-  .copy-btn:hover { background: rgba(127, 233, 240, 0.12); border-color: var(--aurora-cyan); color: #ffffff; }
-  .copy-btn.copied { color: var(--aurora-teal); border-color: var(--aurora-teal); background: rgba(46, 230, 184, 0.12); }
-  .code-offer { font-size: 0.9rem; color: rgba(223, 246, 242, 0.85); line-height: 1.5; }
+  .perk-copy:hover { background: rgba(127, 233, 240, 0.12); border-color: var(--aurora-cyan); color: #ffffff; }
+  .perk-copy.copied { color: var(--aurora-teal); border-color: var(--aurora-teal); background: rgba(46, 230, 184, 0.12); }
+  .perk-offer { font-size: 0.9rem; color: rgba(223, 246, 242, 0.85); line-height: 1.5; }
 
   footer { position: relative; z-index: 1; text-align: center; padding: 0 6vw 40px; font-size: 0.78rem; color: rgba(223, 246, 242, 0.4); }
 
@@ -334,49 +334,49 @@
       <p class="page-description i18n" style="margin: -8px 0 24px; max-width: none; font-size: 0.95rem;" data-en="A quick-reference list of promo codes. Tap Copy and enter the code when you check out or enrol." data-zh="方便查閱的優惠碼一覽。按「複製」後，於結帳或報名時輸入即可。">A quick-reference list of promo codes. Tap Copy and enter the code when you check out or enrol.</p>
       <div class="offers-grid">
 
-        <div class="code-card fade-in">
-          <div class="code-name">Untouched United</div>
-          <div class="code-row">
-            <span class="code-chip">GTEYC_AURORA2627</span>
-            <button type="button" class="copy-btn" data-code="GTEYC_AURORA2627" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+        <div class="perk-card fade-in">
+          <div class="perk-name">Untouched United</div>
+          <div class="perk-row">
+            <span class="perk-chip">GTEYC_AURORA2627</span>
+            <button type="button" class="perk-copy" data-code="GTEYC_AURORA2627" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
           </div>
-          <div class="code-offer i18n" data-en="20% off selected collections (house brand)." data-zh="20% off selected collections：自家品牌。">20% off selected collections (house brand).</div>
+          <div class="perk-offer i18n" data-en="20% off selected collections (house brand)." data-zh="20% off selected collections：自家品牌。">20% off selected collections (house brand).</div>
         </div>
 
-        <div class="code-card fade-in">
-          <div class="code-name">topickstore.hk</div>
-          <div class="code-row">
-            <span class="code-chip">Aurora50</span>
-            <button type="button" class="copy-btn" data-code="Aurora50" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+        <div class="perk-card fade-in">
+          <div class="perk-name">topickstore.hk</div>
+          <div class="perk-row">
+            <span class="perk-chip">Aurora50</span>
+            <button type="button" class="perk-copy" data-code="Aurora50" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
           </div>
-          <div class="code-offer i18n" data-en="$50 off online orders over $500." data-zh="網店買滿 $500 減 $50。">$50 off online orders over $500.</div>
+          <div class="perk-offer i18n" data-en="$50 off online orders over $500." data-zh="網店買滿 $500 減 $50。">$50 off online orders over $500.</div>
         </div>
 
-        <div class="code-card fade-in">
-          <div class="code-name">Tutorcircle</div>
-          <div class="code-row">
-            <span class="code-chip">2526SU</span>
-            <button type="button" class="copy-btn" data-code="2526SU" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+        <div class="perk-card fade-in">
+          <div class="perk-name">Tutorcircle</div>
+          <div class="perk-row">
+            <span class="perk-chip">2526SU</span>
+            <button type="button" class="perk-copy" data-code="2526SU" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
           </div>
-          <div class="code-offer i18n" data-en="$50 off when you pay two weeks of tutoring fees totalling $550 or more." data-zh="繳交的兩星期補習學費滿 $550，即可減 $50。">$50 off when you pay two weeks of tutoring fees totalling $550 or more.</div>
+          <div class="perk-offer i18n" data-en="$50 off when you pay two weeks of tutoring fees totalling $550 or more." data-zh="繳交的兩星期補習學費滿 $550，即可減 $50。">$50 off when you pay two weeks of tutoring fees totalling $550 or more.</div>
         </div>
 
-        <div class="code-card fade-in">
-          <div class="code-name">Notesityhk</div>
-          <div class="code-row">
-            <span class="code-chip">NOTESITY2627</span>
-            <button type="button" class="copy-btn" data-code="NOTESITY2627" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+        <div class="perk-card fade-in">
+          <div class="perk-name">Notesityhk</div>
+          <div class="perk-row">
+            <span class="perk-chip">NOTESITY2627</span>
+            <button type="button" class="perk-copy" data-code="NOTESITY2627" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
           </div>
-          <div class="code-offer i18n" data-en="5% off your entire order." data-zh="全單 95 折優惠。">5% off your entire order.</div>
+          <div class="perk-offer i18n" data-en="5% off your entire order." data-zh="全單 95 折優惠。">5% off your entire order.</div>
         </div>
 
-        <div class="code-card fade-in">
-          <div class="code-name">Fungwork_shop</div>
-          <div class="code-row">
-            <span class="code-chip">0726_SCDIS</span>
-            <button type="button" class="copy-btn" data-code="0726_SCDIS" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
+        <div class="perk-card fade-in">
+          <div class="perk-name">Fungwork_shop</div>
+          <div class="perk-row">
+            <span class="perk-chip">0726_SCDIS</span>
+            <button type="button" class="perk-copy" data-code="0726_SCDIS" onclick="copyCode(this)"><span class="i18n" data-en="Copy" data-zh="複製">Copy</span></button>
           </div>
-          <div class="code-offer i18n" data-en="10% off designated pottery experience classes." data-zh="參加陶瓷體驗班指定課程，可獲 9 折優惠。">10% off designated pottery experience classes.</div>
+          <div class="perk-offer i18n" data-en="10% off designated pottery experience classes." data-zh="參加陶瓷體驗班指定課程，可獲 9 折優惠。">10% off designated pottery experience classes.</div>
         </div>
 
       </div>
