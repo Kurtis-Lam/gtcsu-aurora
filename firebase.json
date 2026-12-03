@@ -103,6 +103,24 @@
         ]
       },
       {
+        "source": "/{,index,aboutus,activities,admin,background,disclaimer,feedbacks,financial,info,news,panel,photos,schedule,security_report,welfare}",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/{js,css}/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
+      {
         "source": "/assets/**",
         "headers": [
           {
