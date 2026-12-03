@@ -1289,6 +1289,47 @@ document.getElementById('photo-audit-export-btn').addEventListener('click', () =
    PHOTOS TAB — private Cloudinary uploads and server-proxied previews
    ========================================================================= */
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const SHRINK_TARGET_BYTES = 9.4 * 1024 * 1024;
+const SHRINK_MAX_DIMENSION = 6000;
+
+function canvasToJpeg(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not compress photo'))), 'image/jpeg', quality);
+  });
+}
+
+async function shrinkToLimit(file) {
+  if (file.size <= MAX_UPLOAD_BYTES) return file;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    throw new Error('Photo is over 10 MB and could not be compressed');
+  }
+  try {
+    let scale = Math.min(1, SHRINK_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
+    let quality = 0.92;
+    const canvas = document.createElement('canvas');
+    for (let attempt = 0; attempt < 10; attempt++) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await canvasToJpeg(canvas, quality);
+      if (blob.size <= SHRINK_TARGET_BYTES) {
+        const name = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
+        return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
+      }
+      if (quality > 0.78) quality -= 0.07;
+      else scale *= 0.85;
+    }
+    throw new Error('Photo could not be compressed under 10 MB');
+  } finally {
+    bitmap.close?.();
+  }
+}
 let allFolders = [];
 let allImages = [];
 const UNSORTED = '__unsorted__';   // photos uploaded before folders were required
@@ -1942,7 +1983,9 @@ async function uploadToCloudinaryOnce(file, progress) {
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
       else {
-        const err = new Error(`Cloudinary upload failed (${xhr.status})`);
+        let detail = '';
+        try { detail = JSON.parse(xhr.responseText)?.error?.message || ''; } catch {}
+        const err = new Error(detail ? `Upload rejected: ${detail}` : `Cloudinary upload failed (${xhr.status})`);
         err.status = xhr.status;
         err.permanent = xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429;
         reject(err);
@@ -1954,7 +1997,8 @@ async function uploadToCloudinaryOnce(file, progress) {
   });
 }
 
-async function uploadToCloudinary(file, progress) {
+async function uploadToCloudinary(originalFile, progress) {
+  const file = await shrinkToLimit(originalFile);
   const maxAttempts = 3;
   for (let attempt = 0; ; attempt++) {
     try {
@@ -2104,7 +2148,6 @@ async function runUploads(entries) {
       const i = next++;
       const { file, folder } = entries[i], row = rows[i];
       try {
-        if (file.size > MAX_UPLOAD_BYTES) throw new Error('Larger than 10 MB');
         const result = await uploadToCloudinary(file, row);
         await recordUploadedPhoto(file, folder, result);
         refreshPhotosUiSoon();
@@ -2220,7 +2263,6 @@ async function handleZipUpload(zipFile, parentId) {
     const items = await Promise.all(imageEntries.map(async entry => {
       const path = entry.name.replace(/\\/g, '/').replace(/^\/+/, '');
       const blob = await entry.async('blob');
-      if (blob.size > MAX_UPLOAD_BYTES) throw new Error(`${path.split('/').pop()} is larger than 10 MB.`);
       const ext = path.split('.').pop().toLowerCase();
       const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp';
       const file = new File([blob], path.split('/').pop(), { type: mime, lastModified: zipFile.lastModified || Date.now() });
@@ -2376,7 +2418,7 @@ async function createFolderTree(items, rootParentId) {
 
 initDriveImport({
   button: driveBtnEl,
-  maxBytes: MAX_UPLOAD_BYTES,
+  maxBytes: Infinity,
   getFolders: () => allFolders,
   getCurrentFolderId: currentParentId,
   getUserEmail: () => auth.currentUser?.email || '',
