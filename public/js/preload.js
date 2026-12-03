@@ -6,7 +6,7 @@ import { fetchPhotoBlob } from './photo-loader.js';
 const NEWS_KEY = 'aurora_news_cache_v1';
 const PHOTOS_KEY = 'aurora_photos_cache_v1:';
 const THUMB_CACHE = 'aurora-photo-thumbs-v1';
-const THUMB_PRELOAD_COUNT = 20;
+const THUMB_PRELOAD_COUNT = 400;
 let photoCacheGeneration = 0;
 
 const ts = value => (value?.toMillis ? value.toMillis() : (Number(value) || 0));
@@ -189,7 +189,8 @@ export function preloadPhotos(user) {
       const folders = foldersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (!isPhotoCacheSessionCurrent(user, generation)) return null;
       writePhotoCache(user.uid, images, folders);
-      void warmThumbnails(user, images.slice(0, THUMB_PRELOAD_COUNT), generation);
+      const warmOrder = images.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+      void warmThumbnails(user, warmOrder.slice(0, THUMB_PRELOAD_COUNT), generation);
       return { images, folders };
     } catch {
       return null;
@@ -225,5 +226,5 @@ async function warmThumbnails(user, images, generation) {
       } catch {}
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
 }
