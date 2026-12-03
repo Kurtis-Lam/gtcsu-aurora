@@ -1,6 +1,6 @@
 import { API_BASE, apiFetch } from './api-config.js';
 
-const MAX_CONCURRENT = 3;
+const MAX_CONCURRENT = 8;
 const MAX_ATTEMPTS = 6;
 const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
 
