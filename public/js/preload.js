@@ -1,12 +1,10 @@
 import { collection, getDocs, query, where, Timestamp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 import { db, auth } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
-import { fetchPhotoBlob } from './photo-loader.js';
 
 const NEWS_KEY = 'aurora_news_cache_v1';
 const PHOTOS_KEY = 'aurora_photos_cache_v1:';
 const THUMB_CACHE = 'aurora-photo-thumbs-v1';
-const THUMB_PRELOAD_COUNT = 400;
 const BACKEND_NOTICE_KEY = 'aurora_photo_backend_notice_v1';
 const BACKEND_RECHECK_MS = 5 * 60 * 1000;
 const BACKEND_DOWN_CODES = new Set(['QUOTA_EXCEEDED', 'BACKEND_UNAVAILABLE']);
@@ -233,8 +231,6 @@ export function preloadPhotos(user) {
       const folders = foldersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (!isPhotoCacheSessionCurrent(user, generation)) return null;
       writePhotoCache(user.uid, images, folders);
-      const warmOrder = images.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
-      void warmThumbnails(user, warmOrder.slice(0, THUMB_PRELOAD_COUNT), generation);
       return { images, folders };
     } catch {
       return null;
@@ -249,26 +245,4 @@ export function preloadPhotos(user) {
   });
   photoPromise = tracked;
   return tracked;
-}
-
-async function warmThumbnails(user, images, generation) {
-  if (!('caches' in window)) return;
-  const queue = images.slice();
-  const worker = async () => {
-    while (queue.length && isPhotoCacheSessionCurrent(user, generation)) {
-      const image = queue.shift();
-      try {
-        if (await readCachedThumb(image.id, user.uid)) continue;
-        if (!isPhotoCacheSessionCurrent(user, generation)) return;
-        const blob = await fetchPhotoBlob(image.id, 'thumb', () => user.getIdToken(), {
-          userKey: user.uid,
-          isCancelled: () => !isPhotoCacheSessionCurrent(user, generation)
-        });
-        if (isPhotoCacheSessionCurrent(user, generation)) {
-          await storeCachedThumb(image.id, blob, generation, user.uid);
-        }
-      } catch {}
-    }
-  };
-  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
 }
