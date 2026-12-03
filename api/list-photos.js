@@ -11,6 +11,37 @@ function isQuotaError(error) {
     || /RESOURCE_EXHAUSTED/.test(String(error?.message || ''));
 }
 
+const QUOTA_TIMEZONE = 'America/Los_Angeles';
+const BUSY_RETRY_MS = 10 * 60 * 1000;
+
+function zonedParts(timestamp) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: QUOTA_TIMEZONE, year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23'
+  }).formatToParts(new Date(timestamp));
+  const value = Object.fromEntries(parts.map((part) => [part.type, Number(part.value)]));
+  return value;
+}
+
+function zoneOffsetMs(timestamp) {
+  const p = zonedParts(timestamp);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(timestamp / 1000) * 1000;
+}
+
+function nextQuotaResetMs(now = Date.now()) {
+  const p = zonedParts(now);
+  const localMidnight = Date.UTC(p.year, p.month - 1, p.day + 1, 0, 0, 0);
+  const guess = localMidnight - zoneOffsetMs(now);
+  return localMidnight - zoneOffsetMs(guess) + 2 * 60 * 1000;
+}
+
+function sendUnavailable(res, code, message, retryAt) {
+  const retryAfterSeconds = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+  res.setHeader('Retry-After', String(retryAfterSeconds));
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  return res.status(503).json({ error: message, code, retryAt, retryAfterSeconds });
+}
+
 export default async function handler(req, res) {
   if (!guard(req, res, 'GET')) return;
   if (!(await verifyRequestAppCheck(req, res))) return;
@@ -36,10 +67,11 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error('list-photos error:', err?.code || '', err?.stack || err);
     if (isQuotaError(err)) {
-      res.setHeader('Retry-After', '3600');
-      return res.status(503).json({ error: 'The gallery database is over its daily quota. Try again later.' });
+      return sendUnavailable(res, 'QUOTA_EXCEEDED', 'The gallery database has reached its daily limit. Please come back later.', nextQuotaResetMs());
     }
-    if (err.code === 'FIRESTORE_TIMEOUT') return res.status(503).json({ error: 'The gallery database is temporarily unavailable.' });
+    if (err.code === 'FIRESTORE_TIMEOUT') {
+      return sendUnavailable(res, 'BACKEND_UNAVAILABLE', 'The gallery backend is having a problem. Please come back later.', Date.now() + BUSY_RETRY_MS);
+    }
     return res.status(500).json({ error: 'Could not retrieve gallery photos.' });
   }
 }
