@@ -1,7 +1,7 @@
 import { AuroraAuth } from './load-components.js';
 import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob, formatBytes } from './photo-loader.js';
-import { readPhotoCache, readCachedThumb, storeCachedThumb, preloadPhotos, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
+import { readPhotoCache, readCachedThumb, storeCachedThumb, preloadPhotos, getPhotoBackendNotice, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 
 const CONSENT_VERSION = '2026-10-v1';
 
@@ -79,6 +79,7 @@ const T = {
     packaging: 'Packaging ZIP file…',
     loading: 'Loading photos gallery...',
     loadFail: 'Failed to load photos. Please refresh and try again.',
+    backendDown: (time) => `The gallery backend is having a problem right now. Please come back after ${time}.`,
     empty: 'No photos available in this folder.',
     folders: 'Folders',
     allFolders: 'All folders',
@@ -119,6 +120,7 @@ const T = {
     packaging: '正在壓縮 ZIP 檔案…',
     loading: '正在載入相片庫...',
     loadFail: '載入相片失敗，請重新整理後再試。',
+    backendDown: (time) => `相片庫後端暫時出現問題，請於 ${time} 後再試。`,
     empty: '此資料夾暫無相片。',
     folders: '資料夾',
     allFolders: '所有資料夾',
@@ -199,9 +201,20 @@ AuroraAuth.onChange((user) => {
   }
 });
 
-function showMessage(key, isError) {
-  lastMessage = { key, isError };
-  const text = t()[key];
+function formatRetryTime(timestamp) {
+  try {
+    return `${new Intl.DateTimeFormat(currentLang === 'zh' ? 'zh-HK' : 'en-GB', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Hong_Kong'
+    }).format(new Date(timestamp))} (HKT)`;
+  } catch {
+    return new Date(timestamp).toLocaleString();
+  }
+}
+
+function showMessage(key, isError, arg) {
+  lastMessage = { key, isError, arg };
+  const entry = t()[key];
+  const text = typeof entry === 'function' ? entry(formatRetryTime(arg)) : entry;
   folderListEl.style.display = 'none';
   gridEl.style.display = '';
   viewToolbarEl.style.display = activeFolderId === null ? 'none' : '';
@@ -341,6 +354,16 @@ async function initGallery() {
   } catch (err) {
     if (AuroraAuth.getUser()?.uid !== user?.uid) return;
     console.error("Failed to load gallery:", err);
+    const notice = getPhotoBackendNotice();
+    if (notice) {
+      if (cached) {
+        showStatus('error', t().backendDown(formatRetryTime(notice.retryAt)));
+      } else {
+        galleryLoaded = false;
+        showMessage('backendDown', true, notice.retryAt);
+      }
+      return;
+    }
     if (!cached) {
       galleryLoaded = false;
       showMessage('loadFail', true);
@@ -867,7 +890,7 @@ function setLanguage(lang) {
     renderFilters();
     renderGallery();
   } else if (lastMessage) {
-    showMessage(lastMessage.key, lastMessage.isError);
+    showMessage(lastMessage.key, lastMessage.isError, lastMessage.arg);
   }
   if (lastStatus && lastStatus.kind === 'success') hideStatus();
 }
