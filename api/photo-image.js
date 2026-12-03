@@ -34,8 +34,12 @@ export default async function handler(req, res) {
     res.setHeader('Content-Length', String(delivered.buffer.length));
     res.setHeader('Content-Disposition', 'inline; filename="aurora-photo"');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
-    res.setHeader('Pragma', 'no-cache');
+    if (variant === 'thumb') {
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+    } else {
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.status(200).send(delivered.buffer);
