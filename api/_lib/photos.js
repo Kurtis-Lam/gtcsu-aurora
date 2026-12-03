@@ -167,6 +167,16 @@ function fixedTransformation(variant) {
   ];
 }
 
+export function getSignedThumbUrl(publicId) {
+  return cloudinary.url(publicId, {
+    type: 'authenticated',
+    sign_url: true,
+    secure: true,
+    resource_type: 'image',
+    transformation: fixedTransformation('thumb')
+  });
+}
+
 export async function getOrCreatePhotoVariantUrl(image, variant) {
   if (!['thumb', 'view'].includes(variant)) throw new Error('Unsupported photo variant');
   const memoryKey = `${image.id}_${variant}_${image.publicId}`;
