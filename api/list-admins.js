@@ -3,6 +3,7 @@ import { guard, bearerToken } from './_lib/http.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
+import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 
 // Lists every Firebase account that carries the `admin: true` custom claim.
 // Admins only: the caller is verified through the same Firestore-rules check
@@ -46,7 +47,8 @@ export default async function handler(req, res) {
     admins.sort((a, b) => a.email.localeCompare(b.email));
     return res.status(200).json({ admins });
   } catch (err) {
-    console.error('list-admins error:', err.message);
+    console.error('list-admins error:', err?.code || '', err.message);
+    if (isQuotaError(err) || err?.code === 'FIRESTORE_TIMEOUT') return sendQuotaUnavailable(res, 'The admin list is unavailable.');
     return res.status(500).json({ error: 'Could not load admins.' });
   }
 }
