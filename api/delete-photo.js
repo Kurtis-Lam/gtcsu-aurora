@@ -2,7 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken } from './_lib/http.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN } from './_lib/photos.js';
+import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, invalidateGalleryIndex } from './_lib/photos.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -62,6 +62,7 @@ export default async function handler(req, res) {
       }
     });
     await batch.commit();
+    await invalidateGalleryIndex(db);
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('delete-photo error:', err.message);
