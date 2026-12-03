@@ -2,7 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, bearerToken } from './_lib/http.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { getGalleryImage, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from './_lib/photos.js';
+import { getGalleryImageForDelivery, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from './_lib/photos.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 
 export default async function handler(req, res) {
@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     if (!['thumb', 'view'].includes(requestedVariant)) return res.status(400).json({ error: 'Invalid image variant.' });
     const variant = !session.admin && requestedVariant === 'view' ? 'thumb' : requestedVariant;
 
-    const image = await getGalleryImage(imageId);
+    const image = await getGalleryImageForDelivery(imageId);
     if (!image) return res.status(404).json({ error: 'Photo not found.' });
 
     const variantUrl = await getOrCreatePhotoVariantUrl(image, variant);
