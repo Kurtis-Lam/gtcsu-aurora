@@ -2,7 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, bearerToken } from './_lib/http.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { loadGalleryIndex } from './_lib/photos.js';
+import { loadGalleryIndex, getSignedThumbUrl } from './_lib/photos.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 
 function isQuotaError(error) {
@@ -58,7 +58,7 @@ export default async function handler(req, res) {
     }
 
     const index = await loadGalleryIndex(db);
-    const images = index.images.map(({ publicId, ...image }) => image);
+    const images = index.images.map(({ publicId, ...image }) => ({ ...image, thumbUrl: getSignedThumbUrl(publicId) }));
 
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     res.setHeader('Pragma', 'no-cache');
