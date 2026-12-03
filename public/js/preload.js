@@ -7,7 +7,11 @@ const NEWS_KEY = 'aurora_news_cache_v1';
 const PHOTOS_KEY = 'aurora_photos_cache_v1:';
 const THUMB_CACHE = 'aurora-photo-thumbs-v1';
 const THUMB_PRELOAD_COUNT = 400;
+const BACKEND_NOTICE_KEY = 'aurora_photo_backend_notice_v1';
+const BACKEND_RECHECK_MS = 5 * 60 * 1000;
+const BACKEND_DOWN_CODES = new Set(['QUOTA_EXCEEDED', 'BACKEND_UNAVAILABLE']);
 let photoCacheGeneration = 0;
+let backendNotice = null;
 
 const ts = value => (value?.toMillis ? value.toMillis() : (Number(value) || 0));
 
@@ -147,6 +151,39 @@ export async function clearPhotoCaches() {
   } catch {}
 }
 
+function loadBackendNotice() {
+  if (backendNotice) return backendNotice;
+  const store = storage('local');
+  try {
+    const parsed = JSON.parse(store?.getItem(BACKEND_NOTICE_KEY) || 'null');
+    if (parsed && Number.isFinite(parsed.retryAt) && Number.isFinite(parsed.recheckAt)) backendNotice = parsed;
+  } catch {}
+  return backendNotice;
+}
+
+function setBackendNotice(notice) {
+  backendNotice = notice;
+  const store = storage('local');
+  try {
+    if (notice) store?.setItem(BACKEND_NOTICE_KEY, JSON.stringify(notice));
+    else store?.removeItem(BACKEND_NOTICE_KEY);
+  } catch {}
+}
+
+export function getPhotoBackendNotice() {
+  const notice = loadBackendNotice();
+  return notice && notice.retryAt > Date.now() ? { retryAt: notice.retryAt, code: notice.code } : null;
+}
+
+async function recordBackendDown(response) {
+  try {
+    const data = await response.clone().json();
+    if (!BACKEND_DOWN_CODES.has(data?.code)) return;
+    const retryAt = Number(data.retryAt) || Date.now() + BACKEND_RECHECK_MS;
+    setBackendNotice({ code: data.code, retryAt, recheckAt: Math.min(retryAt, Date.now() + BACKEND_RECHECK_MS) });
+  } catch {}
+}
+
 let photoPromiseFor = null;
 let photoPromise = null;
 
@@ -161,6 +198,10 @@ async function fetchPhotoList(token) {
         referrerPolicy: 'no-referrer'
       });
       if (response.ok || ![429, 502, 503, 504].includes(response.status)) return response;
+      if (response.status === 503) {
+        await recordBackendDown(response);
+        if (getPhotoBackendNotice()) return response;
+      }
     } catch (error) {
       if (attempt === 3) throw error;
     }
@@ -172,6 +213,8 @@ async function fetchPhotoList(token) {
 export function preloadPhotos(user) {
   if (!user) return Promise.resolve(null);
   if (photoPromiseFor === user.uid && photoPromise) return photoPromise;
+  const pausedNotice = loadBackendNotice();
+  if (pausedNotice && pausedNotice.recheckAt > Date.now()) return Promise.resolve(null);
   photoPromiseFor = user.uid;
   const generation = photoCacheGeneration;
   const request = (async () => {
@@ -183,6 +226,7 @@ export function preloadPhotos(user) {
         getDocs(collection(db, 'galleryFolders'))
       ]);
       if (!response.ok || !isPhotoCacheSessionCurrent(user, generation)) return null;
+      if (loadBackendNotice()) setBackendNotice(null);
       const data = await response.json();
       if (!isPhotoCacheSessionCurrent(user, generation)) return null;
       const images = Array.isArray(data.images) ? data.images : [];
