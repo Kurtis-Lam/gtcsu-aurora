@@ -26,6 +26,7 @@ import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob, formatBytes as formatPhotoBytes } from './photo-loader.js';
 import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 import { initAdminNews } from './admin-news.js';
+import { initAdminForms } from './admin-forms.js';
 import { initDriveImport } from './drive-import.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
@@ -185,6 +186,7 @@ const tabPhotosBtn = document.getElementById('tab-photos-btn');
 const tabPhotoAuditBtn = document.getElementById('tab-photo-audit-btn');
 const tabAdminsBtn = document.getElementById('tab-admins-btn');
 const tabNewsBtn = document.getElementById('tab-news-btn');
+const tabFormsBtn = document.getElementById('tab-forms-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
@@ -193,6 +195,7 @@ const photosSection = document.getElementById('photos-section');
 const photoAuditSection = document.getElementById('photo-audit-section');
 const adminsSection = document.getElementById('admins-section');
 const newsSection = document.getElementById('news-section');
+const formsSection = document.getElementById('forms-section');
 
 const ALL_TABS = [
   { btn: tabAnalyticsBtn, section: analyticsSection, onShow: null,
@@ -208,7 +211,9 @@ const ALL_TABS = [
   { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
     title: 'Admins', sub: 'Accounts with access to this console' },
   { btn: tabNewsBtn, section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
-    title: 'News', sub: 'Write and publish announcements' }
+    title: 'News', sub: 'Write, publish and email announcements' },
+  { btn: tabFormsBtn, section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE }),
+    title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses' }
 ];
 const TAB_PHOTOS = ALL_TABS[3];
 
