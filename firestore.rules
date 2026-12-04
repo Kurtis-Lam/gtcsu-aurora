@@ -55,6 +55,12 @@ service cloud.firestore {
         && (d.status != 'draft' || d.responseCount == 0);
     }
 
+    // Student roster used by the admin Student Lookup panel. Admins only; never public.
+    match /studentRoster/{studentId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /adminCheck/{id} {
       allow read: if isAdmin();
       allow write: if false;
