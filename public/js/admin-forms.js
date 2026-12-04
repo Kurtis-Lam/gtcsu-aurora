@@ -28,6 +28,7 @@ import {
   newFormId,
   renderQuestions
 } from './forms-core.js';
+import { onStudentRosterChange, studentNameHtml } from './student-roster.js';
 
 const esc = escapeHtml;
 const $ = (id) => document.getElementById(id);
@@ -993,7 +994,7 @@ function renderResponsesBody() {
     return;
   }
 
-  head.innerHTML = '<tr><th>#</th><th>Name</th><th>Email</th><th>Submitted (HKT)</th><th></th></tr>';
+  head.innerHTML = '<tr><th>#</th><th>Name</th><th>Email</th><th>Student</th><th>Submitted (HKT)</th><th></th></tr>';
 
   const needle = (resp.search || '').trim().toLowerCase();
   const visible = rows.map((row, index) => ({ row, index }))
@@ -1004,13 +1005,14 @@ function renderResponsesBody() {
     : `${visible.length} of ${rows.length} shown`;
 
   if (!visible.length) {
-    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="5">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
+    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="6">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
     return;
   }
   body.innerHTML = visible.map(({ row, index }) => `<tr class="fm-trow" data-rid="${esc(row.id)}">
     <td>${index + 1}</td>
     <td><div class="fm-resp-user">${esc(row.name || '—')}</div></td>
     <td><div class="fm-resp-email">${esc(row.email || '—')}</div></td>
+    <td>${studentNameHtml(row.email)}</td>
     <td class="fm-resp-time">${esc(formatHkt(row.submittedAt))}</td>
     <td class="fm-resp-act"><button class="nav-btn sm" type="button" data-act="resp-view" data-rid="${esc(row.id)}">View</button></td>
   </tr>`).join('');
@@ -1701,3 +1703,5 @@ export function initAdminForms(options) {
   if (!chipTimer) chipTimer = setInterval(refreshStatusColours, 30000);
   if (ui.view === 'list') renderListBody();
 }
+
+onStudentRosterChange(() => { if (resp?.rows) renderResponsesBody(); });
