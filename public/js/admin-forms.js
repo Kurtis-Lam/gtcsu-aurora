@@ -1,0 +1,1391 @@
+import {
+  addDoc,
+  collection,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  Timestamp,
+  where,
+  writeBatch
+} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+import {
+  FIELD_TYPES,
+  LIMITS,
+  checkDefinition,
+  dateToHktInput,
+  defaultField,
+  escapeHtml,
+  formUrl,
+  formState,
+  formatAnswer,
+  formatHkt,
+  hktInputToDate,
+  newFormId,
+  renderQuestions
+} from './forms-core.js';
+
+const esc = escapeHtml;
+const $ = (id) => document.getElementById(id);
+const root = () => $('forms-root');
+
+let ctx = null;
+let wired = false;
+let unsubscribe = null;
+let forms = [];
+let formsLoaded = false;
+let formsError = '';
+let editor = null;
+let resp = null;
+let logsState = null;
+const ui = { view: 'list', filter: 'all', search: '' };
+
+const ACTION_LABELS = {
+  'form.create': 'Created form',
+  'form.update': 'Edited form',
+  'form.publish': 'Published form',
+  'form.unpublish': 'Reverted to draft',
+  'form.close': 'Closed form',
+  'form.reopen': 'Reopened form',
+  'form.delete': 'Deleted draft',
+  'form.responses.view': 'Viewed responses',
+  'form.responses.export': 'Exported responses'
+};
+
+const ico = {
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>'
+};
+
+class Conflict extends Error {}
+
+// ------------------------------------------------------------ utilities ----
+function toast(message, isError = false) {
+  const wrap = $('toast-wrap');
+  if (!wrap) return;
+  const node = document.createElement('div');
+  node.className = 'toast' + (isError ? ' error' : '');
+  node.textContent = message;
+  wrap.appendChild(node);
+  setTimeout(() => node.remove(), 3500);
+}
+
+function askConfirm({ title, message, confirmText = 'OK', cancelText = 'Cancel', danger = false, hideCancel = false }) {
+  const dialog = $('forms-confirm');
+  const ok = $('forms-confirm-ok');
+  const cancel = $('forms-confirm-cancel');
+  $('forms-confirm-title').textContent = title;
+  $('forms-confirm-message').textContent = message;
+  ok.textContent = confirmText;
+  cancel.textContent = cancelText;
+  cancel.classList.toggle('hidden', hideCancel);
+  ok.classList.toggle('nav-btn-danger', danger);
+  return new Promise((resolve) => {
+    const finish = (result) => {
+      ok.removeEventListener('click', onOk);
+      cancel.removeEventListener('click', onCancel);
+      dialog.removeEventListener('cancel', onEsc);
+      dialog.close();
+      resolve(result);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onEsc = (event) => { event.preventDefault(); finish(false); };
+    ok.addEventListener('click', onOk);
+    cancel.addEventListener('click', onCancel);
+    dialog.addEventListener('cancel', onEsc);
+    dialog.showModal();
+    (hideCancel ? ok : cancel).focus();
+  });
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* ignore */ }
+    area.remove();
+    return ok;
+  }
+}
+
+const actor = () => {
+  const user = ctx.auth.currentUser;
+  return { uid: user.uid, email: user.email || '', name: user.displayName || user.email || 'Admin' };
+};
+
+function logEntry(action, formId, details) {
+  const who = actor();
+  return {
+    action,
+    actorUid: who.uid,
+    actorEmail: who.email,
+    actorName: who.name.slice(0, 200),
+    createdAt: serverTimestamp(),
+    target: formId,
+    details
+  };
+}
+
+const shorten = (value, max = 60) => {
+  const text = String(value ?? '');
+  return text.length > max ? text.slice(0, max - 1) + '…' : text;
+};
+
+function relativeTo(ms) {
+  const diff = ms - Date.now();
+  const abs = Math.abs(diff);
+  const minutes = Math.round(abs / 60000);
+  let text;
+  if (minutes < 1) text = 'less than a minute';
+  else if (minutes < 60) text = `${minutes} min`;
+  else if (minutes < 60 * 48) text = `${Math.round(minutes / 60)} h`;
+  else text = `${Math.round(minutes / 1440)} days`;
+  return diff >= 0 ? `in ${text}` : `${text} ago`;
+}
+
+function displayState(form) {
+  if (form.status === 'draft') return { key: 'draft', label: 'Draft' };
+  if (form.status === 'closed') return { key: 'closed', label: 'Closed' };
+  const state = formState(form);
+  if (state.open) return { key: 'live', label: 'Live' };
+  return state.reason === 'deadline' ? { key: 'ended', label: 'Deadline passed' } : { key: 'full', label: 'Full' };
+}
+
+const chip = (form) => {
+  const state = displayState(form);
+  return `<span class="fm-chip fm-chip-${state.key}">${esc(state.label)}</span>`;
+};
+
+const limitOf = (form) => (Number.isInteger(form.maxResponses) ? form.maxResponses : null);
+
+// ----------------------------------------------------------- list view ----
+function renderListShell() {
+  ui.view = 'list';
+  root().innerHTML = `
+    <div class="fm-top">
+      <div class="fm-stats" id="fm-stats"></div>
+      <div class="fm-top-actions">
+        <button class="nav-btn" type="button" data-act="open-activity">Activity log</button>
+        <button class="btn btn-publish" type="button" data-act="new">${ico.plus}<span>New form</span></button>
+      </div>
+    </div>
+    <div class="fm-toolbar">
+      <div class="fb-filters" id="fm-filters" role="group" aria-label="Filter forms">
+        ${[['all', 'All'], ['draft', 'Drafts'], ['published', 'Published'], ['closed', 'Closed']].map(([key, label]) =>
+          `<button class="dest-btn${ui.filter === key ? ' active' : ''}" type="button" data-act="filter" data-filter="${key}">${label}</button>`).join('')}
+      </div>
+      <div class="search-wrap">${ico.search}<input id="fm-search" class="input-text" type="search" placeholder="Search forms or IDs…" autocomplete="off" value="${esc(ui.search)}"></div>
+    </div>
+    <div id="fm-grid" class="fm-grid"></div>`;
+  renderListBody();
+}
+
+function renderListBody() {
+  const grid = $('fm-grid');
+  if (!grid) return;
+
+  const total = forms.length;
+  const drafts = forms.filter((form) => form.status === 'draft').length;
+  const live = forms.filter((form) => displayState(form).key === 'live').length;
+  const responses = forms.reduce((sum, form) => sum + (Number(form.responseCount) || 0), 0);
+  $('fm-stats').innerHTML = [
+    ['Forms', total], ['Live now', live], ['Drafts', drafts], ['Responses', responses]
+  ].map(([label, value]) => `<div class="fm-stat"><b>${value}</b><span>${label}</span></div>`).join('');
+
+  if (!formsLoaded) {
+    grid.innerHTML = '<div class="fm-empty">Loading forms…</div>';
+    return;
+  }
+  if (formsError) {
+    grid.innerHTML = `<div class="fm-empty">Could not load forms. ${esc(formsError)}</div>`;
+    return;
+  }
+
+  const needle = ui.search.trim().toLowerCase();
+  const rows = forms
+    .filter((form) => ui.filter === 'all' || form.status === ui.filter)
+    .filter((form) => !needle || `${form.title} ${form.id} ${form.description || ''}`.toLowerCase().includes(needle))
+    .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
+
+  if (!rows.length) {
+    grid.innerHTML = `<div class="fm-empty">${total ? 'No forms match.' : 'No forms yet. Create your first form to get started.'}</div>`;
+    return;
+  }
+
+  grid.innerHTML = rows.map((form) => {
+    const count = Number(form.responseCount) || 0;
+    const max = limitOf(form);
+    const percent = max ? Math.min(100, Math.round((count / max) * 100)) : 0;
+    const deadline = form.deadline?.toMillis?.();
+    return `<article class="fm-card" data-id="${esc(form.id)}" tabindex="0">
+      <div class="fm-card-top">${chip(form)}<code class="fm-id" title="Form ID">${esc(form.id)}</code></div>
+      <h3 class="fm-title">${esc(form.title || 'Untitled form')}</h3>
+      <p class="fm-desc">${esc(form.description || 'No description')}</p>
+      <div class="fm-meter">
+        <div class="fm-meter-text"><b>${count}</b> ${max ? `/ ${max} ` : ''}response${count === 1 && !max ? '' : 's'}</div>
+        ${max ? `<div class="fm-bar-track"><div class="fm-bar-fill${percent >= 100 ? ' full' : ''}" style="width:${percent}%"></div></div>` : ''}
+      </div>
+      <div class="fm-meta">
+        <span>${deadline ? `Deadline ${esc(formatHkt(deadline))}` : 'No deadline'}</span>
+        <span>Edited ${esc(formatHkt(form.updatedAt))}${form.updatedByName ? ` by ${esc(form.updatedByName)}` : ''}</span>
+      </div>
+      <div class="fm-actions">
+        <button class="nav-btn sm" type="button" data-act="edit" data-id="${esc(form.id)}">Edit</button>
+        <button class="nav-btn sm" type="button" data-act="responses" data-id="${esc(form.id)}">Responses</button>
+        <button class="nav-btn sm" type="button" data-act="copy-link" data-id="${esc(form.id)}">${ico.copy}<span>Copy link</span></button>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+// --------------------------------------------------------- editor model ----
+function editorFromDoc(form) {
+  return {
+    id: form.id,
+    isNew: false,
+    revision: form.revision,
+    status: form.status,
+    responseCount: Number(form.responseCount) || 0,
+    updatedByName: form.updatedByName || '',
+    updatedAt: form.updatedAt || null,
+    data: {
+      title: form.title || '',
+      description: form.description || '',
+      confirmation: form.confirmation || '',
+      maxResponses: Number.isInteger(form.maxResponses) ? String(form.maxResponses) : '',
+      deadline: form.deadline?.toDate ? dateToHktInput(form.deadline.toDate()) : '',
+      fields: structuredClone(form.fields || [])
+    },
+    saved: null,
+    dirty: false,
+    mode: 'edit',
+    saving: false,
+    remote: null,
+    logs: null
+  };
+}
+
+function newEditor() {
+  return {
+    id: newFormId(),
+    isNew: true,
+    revision: 0,
+    status: 'draft',
+    responseCount: 0,
+    updatedByName: '',
+    updatedAt: null,
+    data: { title: '', description: '', confirmation: '', maxResponses: '', deadline: '', fields: [defaultField('short')] },
+    saved: null,
+    dirty: false,
+    mode: 'edit',
+    saving: false,
+    remote: null,
+    logs: null
+  };
+}
+
+function cleanField(field) {
+  const meta = FIELD_TYPES[field.type] || FIELD_TYPES.short;
+  const out = {
+    id: field.id,
+    type: field.type,
+    label: String(field.label || '').trim().slice(0, LIMITS.label),
+    help: String(field.help || '').trim().slice(0, LIMITS.help),
+    required: meta.display ? false : field.required === true
+  };
+  if (meta.choices) {
+    out.options = (field.options || []).map((option) => String(option).trim().slice(0, LIMITS.option)).filter(Boolean).slice(0, LIMITS.options);
+  }
+  if (field.type === 'scale') {
+    out.min = field.min === 0 ? 0 : 1;
+    out.max = Math.min(10, Math.max(out.min + 1, Number(field.max) || 5));
+    out.minLabel = String(field.minLabel || '').trim().slice(0, 60);
+    out.maxLabel = String(field.maxLabel || '').trim().slice(0, 60);
+  }
+  return out;
+}
+
+// Turns the editor inputs into the document content. `errors` holds anything
+// that would make the write invalid (the rules reject those as well).
+function buildContent(data = editor.data) {
+  const errors = [];
+  const title = data.title.trim().slice(0, LIMITS.title);
+  if (!title) errors.push('Give the form a title.');
+
+  let maxResponses = null;
+  if (String(data.maxResponses).trim() !== '') {
+    const value = Number(data.maxResponses);
+    if (!Number.isInteger(value) || value < 1 || value > LIMITS.maxResponses) {
+      errors.push(`The response limit must be a whole number from 1 to ${LIMITS.maxResponses}.`);
+    } else {
+      maxResponses = value;
+    }
+  }
+
+  let deadline = null;
+  if (data.deadline) {
+    const date = hktInputToDate(data.deadline);
+    if (!date) errors.push('The deadline is not a valid date and time.');
+    else deadline = Timestamp.fromDate(date);
+  }
+
+  return {
+    errors,
+    content: {
+      title,
+      description: data.description.trim().slice(0, LIMITS.description),
+      confirmation: data.confirmation.trim().slice(0, LIMITS.confirmation),
+      fields: data.fields.map(cleanField),
+      maxResponses,
+      deadline
+    }
+  };
+}
+
+const comparable = (content) => ({
+  title: content.title,
+  description: content.description,
+  confirmation: content.confirmation,
+  maxResponses: content.maxResponses,
+  deadlineMs: content.deadline ? content.deadline.toMillis() : null,
+  fields: content.fields
+});
+
+function describeChanges(before, after) {
+  if (!before) return [];
+  const out = [];
+  if (before.title !== after.title) out.push(`title: "${shorten(before.title, 50)}" → "${shorten(after.title, 50)}"`);
+  if (before.description !== after.description) out.push('description edited');
+  if (before.confirmation !== after.confirmation) out.push('thank-you message edited');
+  if (before.maxResponses !== after.maxResponses) {
+    out.push(`response limit: ${before.maxResponses ?? 'none'} → ${after.maxResponses ?? 'none'}`);
+  }
+  if (before.deadlineMs !== after.deadlineMs) {
+    out.push(`deadline: ${before.deadlineMs ? formatHkt(before.deadlineMs) : 'none'} → ${after.deadlineMs ? formatHkt(after.deadlineMs) : 'none'}`);
+  }
+  const oldMap = new Map(before.fields.map((field) => [field.id, field]));
+  const newMap = new Map(after.fields.map((field) => [field.id, field]));
+  const label = (field) => `"${shorten(field.label || FIELD_TYPES[field.type]?.name, 40)}"`;
+  const added = after.fields.filter((field) => !oldMap.has(field.id));
+  const removed = before.fields.filter((field) => !newMap.has(field.id));
+  const edited = after.fields.filter((field) => oldMap.has(field.id) && JSON.stringify(oldMap.get(field.id)) !== JSON.stringify(field));
+  const order = (list) => list.filter((field) => oldMap.has(field.id) && newMap.has(field.id)).map((field) => field.id).join(',');
+  if (added.length) out.push(`added ${added.slice(0, 3).map(label).join(', ')}${added.length > 3 ? ` +${added.length - 3} more` : ''}`);
+  if (removed.length) out.push(`removed ${removed.slice(0, 3).map(label).join(', ')}${removed.length > 3 ? ` +${removed.length - 3} more` : ''}`);
+  if (edited.length) out.push(`edited ${edited.slice(0, 3).map(label).join(', ')}${edited.length > 3 ? ` +${edited.length - 3} more` : ''}`);
+  if (order(before.fields) !== order(after.fields)) out.push('questions reordered');
+  return out.slice(0, 12);
+}
+
+// ------------------------------------------------------------ persistence ----
+async function persist({ status } = {}) {
+  if (!editor || editor.saving) return false;
+  const { content, errors } = buildContent();
+  if (errors.length) {
+    toast(errors[0], true);
+    return false;
+  }
+  const targetStatus = status || editor.status;
+  if (targetStatus !== 'draft') {
+    const problems = checkDefinition(content);
+    if (problems.length) {
+      await askConfirm({
+        title: 'Fix these first',
+        message: problems.slice(0, 8).map((problem) => `• ${problem.message}`).join('\n'),
+        hideCancel: true
+      });
+      const first = problems.find((problem) => problem.fieldId);
+      if (first && editor.mode === 'edit') {
+        document.querySelector(`.fm-q[data-qid="${CSS.escape(first.fieldId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return false;
+    }
+  }
+
+  editor.saving = true;
+  renderBar();
+  const who = actor();
+  const next = comparable(content);
+  const ref = doc(ctx.db, 'forms', editor.id);
+  const changes = describeChanges(editor.saved, next);
+
+  try {
+    if (editor.isNew) {
+      const batch = writeBatch(ctx.db);
+      batch.set(ref, {
+        ...content,
+        status: 'draft',
+        responseCount: 0,
+        revision: 1,
+        createdAt: serverTimestamp(),
+        createdByName: who.name,
+        updatedAt: serverTimestamp(),
+        updatedByName: who.name
+      });
+      batch.set(doc(collection(ctx.db, 'formAdminLogs')), logEntry('form.create', editor.id, { title: content.title, status: 'draft' }));
+      await batch.commit();
+      editor.isNew = false;
+      editor.revision = 1;
+      editor.status = 'draft';
+    } else {
+      const previousStatus = editor.status;
+      await runTransaction(ctx.db, async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) throw new Conflict('deleted');
+        const current = snapshot.data();
+        if (current.revision !== editor.revision) throw new Conflict('revision');
+        const update = {
+          ...content,
+          status: targetStatus,
+          revision: current.revision + 1,
+          updatedAt: serverTimestamp(),
+          updatedByName: who.name
+        };
+        if (targetStatus === 'published' && previousStatus !== 'published') update.publishedAt = serverTimestamp();
+        transaction.update(ref, update);
+        let action = 'form.update';
+        if (targetStatus !== previousStatus) {
+          action = { published: previousStatus === 'closed' ? 'form.reopen' : 'form.publish', closed: 'form.close', draft: 'form.unpublish' }[targetStatus];
+        }
+        const details = { title: content.title, revision: current.revision + 1, status: targetStatus };
+        if (changes.length) details.changes = changes;
+        transaction.set(doc(collection(ctx.db, 'formAdminLogs')), logEntry(action, editor.id, details));
+      });
+      editor.revision += 1;
+      editor.status = targetStatus;
+    }
+    editor.saved = next;
+    editor.dirty = false;
+    editor.remote = null;
+    editor.updatedByName = who.name;
+    editor.updatedAt = new Date();
+    editor.logs = null;
+    return true;
+  } catch (error) {
+    if (error instanceof Conflict) {
+      await handleConflict(error.message);
+    } else {
+      console.error('Could not save the form:', error);
+      toast(`Could not save: ${error.message || 'unknown error'}`, true);
+    }
+    return false;
+  } finally {
+    editor.saving = false;
+    if (ui.view === 'editor') {
+      renderBar();
+      renderSide();
+    }
+  }
+}
+
+async function handleConflict(kind) {
+  if (kind === 'deleted') {
+    await askConfirm({ title: 'Form no longer exists', message: 'Another admin deleted this draft, so your changes cannot be saved.', hideCancel: true });
+    return;
+  }
+  const latest = forms.find((form) => form.id === editor.id);
+  const who = latest?.updatedByName ? ` by ${latest.updatedByName}` : '';
+  const loadLatest = await askConfirm({
+    title: 'This form changed while you were editing',
+    message: `It was saved${who} after you opened it.\n\nLoad latest: discard your edits and open the newest version.\nKeep editing: your next save replaces their version.`,
+    confirmText: 'Load latest',
+    cancelText: 'Keep editing'
+  });
+  if (loadLatest && latest) {
+    openEditor(editorFromDoc(latest));
+  } else if (latest) {
+    editor.revision = latest.revision;
+    toast('Your next save will replace the other version.');
+  }
+}
+
+// ------------------------------------------------------------- editor UI ----
+function openEditor(next) {
+  editor = next;
+  const { content } = buildContent();
+  if (!editor.isNew) editor.saved = comparable(content);
+  ui.view = 'editor';
+  root().innerHTML = `
+    <div id="fm-bar" class="fm-bar"></div>
+    <div id="fm-remote" class="fm-remote hidden" role="status"></div>
+    <div class="fm-editor-grid">
+      <div class="fm-main" id="fm-main"></div>
+      <aside class="fm-side" id="fm-side" aria-label="Form settings"></aside>
+    </div>`;
+  renderBar();
+  renderMain();
+  renderSide();
+  window.scrollTo({ top: 0 });
+  if (editor.isNew) $('fm-title')?.focus();
+}
+
+function renderBar() {
+  const bar = $('fm-bar');
+  if (!bar || !editor) return;
+  const state = editor.isNew ? '<span class="fm-chip fm-chip-draft">New</span>' : chip({ ...currentDoc(), status: editor.status });
+  const busy = editor.saving;
+  bar.innerHTML = `
+    <button class="nav-btn" type="button" data-act="back">${ico.back}<span>All forms</span></button>
+    <div class="fm-bar-title">${state}<span class="fm-dirty${editor.dirty ? ' on' : ''}" id="fm-dirty">${editor.dirty ? 'Unsaved changes' : (editor.isNew ? 'Not saved yet' : 'All changes saved')}</span></div>
+    <div class="subtabs fm-mode" role="tablist" aria-label="Editor mode">
+      <button class="subtab${editor.mode === 'edit' ? ' active' : ''}" type="button" data-act="mode" data-mode="edit" role="tab" aria-selected="${editor.mode === 'edit'}">Edit</button>
+      <button class="subtab${editor.mode === 'preview' ? ' active' : ''}" type="button" data-act="mode" data-mode="preview" role="tab" aria-selected="${editor.mode === 'preview'}">Preview</button>
+    </div>
+    <div class="fm-bar-actions">
+      <button class="nav-btn" type="button" data-act="save"${busy ? ' disabled' : ''}>${busy ? 'Saving…' : (editor.status === 'draft' ? 'Save draft' : 'Save changes')}</button>
+      ${editor.status === 'draft' ? `<button class="btn btn-publish" type="button" data-act="publish"${busy ? ' disabled' : ''}>Publish</button>` : ''}
+    </div>`;
+}
+
+function currentDoc() {
+  return forms.find((form) => form.id === editor?.id) || { status: editor?.status, maxResponses: null, responseCount: editor?.responseCount || 0 };
+}
+
+function renderMain() {
+  const main = $('fm-main');
+  if (!main || !editor) return;
+  if (editor.mode === 'preview') {
+    const { content } = buildContent();
+    main.innerHTML = `<div class="fm-preview form-fields">
+      <div class="fm-prev-head"><h2>${esc(content.title || 'Untitled form')}</h2>${content.description ? `<p>${esc(content.description)}</p>` : ''}</div>
+      ${renderQuestions(content.fields, { disabled: true })}
+      <div class="fm-prev-submit"><button class="btn btn-publish" type="button" disabled>Submit</button><span>Preview only. Nothing can be filled in or sent from here.</span></div>
+    </div>`;
+    return;
+  }
+  const data = editor.data;
+  main.innerHTML = `
+    <section class="fm-head-card">
+      <input id="fm-title" class="input-text fm-title-input" data-h="title" value="${esc(data.title)}" maxlength="${LIMITS.title}" placeholder="Form title" aria-label="Form title">
+      <textarea class="input-text fm-desc-input" data-h="description" rows="2" maxlength="${LIMITS.description}" placeholder="Form description (optional)" aria-label="Form description">${esc(data.description)}</textarea>
+    </section>
+    <div id="fm-qlist" class="fm-qlist"></div>
+    <section class="fm-add" aria-label="Add a question">
+      <div class="fm-add-title">Add <span id="fm-add-count"></span></div>
+      <div class="fm-add-grid" id="fm-add-grid">
+        ${Object.entries(FIELD_TYPES).map(([type, meta]) => `<button class="fm-add-btn" type="button" data-act="add-q" data-type="${type}" title="${esc(meta.hint)}">${ico.plus}<span>${esc(meta.name)}</span></button>`).join('')}
+      </div>
+    </section>`;
+  renderQuestionList();
+}
+
+function renderQuestionList() {
+  const list = $('fm-qlist');
+  if (!list || !editor) return;
+  const fields = editor.data.fields;
+  let number = 0;
+  list.innerHTML = fields.length
+    ? fields.map((field, index) => {
+      const meta = FIELD_TYPES[field.type];
+      if (!meta.display) number += 1;
+      return questionCard(field, index, fields.length, meta.display ? '¶' : number);
+    }).join('')
+    : '<div class="fm-empty">No questions yet. Add one below.</div>';
+  const counter = $('fm-add-count');
+  if (counter) counter.textContent = `(${fields.length}/${LIMITS.fields})`;
+  document.querySelectorAll('#fm-add-grid .fm-add-btn').forEach((button) => { button.disabled = fields.length >= LIMITS.fields; });
+}
+
+function questionCard(field, index, total, badge) {
+  const meta = FIELD_TYPES[field.type];
+  const display = Boolean(meta.display);
+  let body = '';
+  if (meta.choices) {
+    const options = field.options || [];
+    body = `<ol class="fm-opts fm-opts-${field.type}">${options.map((option, i) => `
+      <li><span class="fm-opt-mark"></span>
+        <input class="input-text" data-opt="${i}" value="${esc(option)}" maxlength="${LIMITS.option}" placeholder="Option ${i + 1}" aria-label="Option ${i + 1}">
+        <button class="fm-x" type="button" data-act="opt-del" data-i="${i}" aria-label="Remove option"${options.length <= 1 ? ' disabled' : ''}>×</button>
+      </li>`).join('')}</ol>
+      <button class="nav-btn sm" type="button" data-act="opt-add"${options.length >= LIMITS.options ? ' disabled' : ''}>${ico.plus}<span>Add option</span></button>`;
+  } else if (field.type === 'scale') {
+    const min = field.min === 0 ? 0 : 1;
+    const max = Number.isInteger(field.max) ? field.max : 5;
+    body = `<div class="fm-scale-cfg">
+      <select class="select-input" data-f="min" aria-label="Scale starts at"><option value="0"${min === 0 ? ' selected' : ''}>0</option><option value="1"${min === 1 ? ' selected' : ''}>1</option></select>
+      <span>to</span>
+      <select class="select-input" data-f="max" aria-label="Scale ends at">${[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <input class="input-text" data-f="minLabel" value="${esc(field.minLabel || '')}" maxlength="60" placeholder="Label for lowest (optional)" aria-label="Label for lowest">
+      <input class="input-text" data-f="maxLabel" value="${esc(field.maxLabel || '')}" maxlength="60" placeholder="Label for highest (optional)" aria-label="Label for highest">
+    </div>`;
+  } else if (!display) {
+    const faux = { short: 'Short answer text', paragraph: 'Long answer text', date: 'Day / Month / Year' }[field.type];
+    body = `<div class="fm-faux">${esc(faux)}</div>`;
+  }
+  return `<article class="fm-q" data-qid="${esc(field.id)}">
+    <div class="fm-q-head">
+      <span class="fm-q-num${display ? ' sec' : ''}">${badge}</span>
+      <select class="select-input fm-q-type" data-f="type" aria-label="Question type">${Object.entries(FIELD_TYPES).map(([type, info]) => `<option value="${type}"${field.type === type ? ' selected' : ''}>${esc(info.name)}</option>`).join('')}</select>
+      ${display ? '' : `<label class="fm-switch"><input type="checkbox" data-f="required"${field.required ? ' checked' : ''}><span class="fm-switch-ui"></span><span>Required</span></label>`}
+    </div>
+    <input class="input-text fm-q-label" data-f="label" value="${esc(field.label)}" maxlength="${LIMITS.label}" placeholder="${display ? 'Heading' : 'Question'}" aria-label="${display ? 'Heading' : 'Question'}">
+    <input class="input-text" data-f="help" value="${esc(field.help || '')}" maxlength="${LIMITS.help}" placeholder="${display ? 'Text under the heading (optional)' : 'Help text (optional)'}" aria-label="Help text">
+    ${body}
+    <div class="fm-q-foot">
+      <button class="fm-icon-btn" type="button" data-act="q-up" title="Move up"${index === 0 ? ' disabled' : ''}>${ico.up}</button>
+      <button class="fm-icon-btn" type="button" data-act="q-down" title="Move down"${index === total - 1 ? ' disabled' : ''}>${ico.down}</button>
+      <button class="fm-icon-btn" type="button" data-act="q-dup" title="Duplicate"${total >= LIMITS.fields ? ' disabled' : ''}>${ico.copy}</button>
+      <button class="fm-icon-btn danger" type="button" data-act="q-del" title="Delete">${ico.trash}</button>
+    </div>
+  </article>`;
+}
+
+function renderSide() {
+  const side = $('fm-side');
+  if (!side || !editor) return;
+  const data = editor.data;
+  const saved = !editor.isNew;
+  const count = editor.responseCount;
+  let actions = '';
+  if (saved) {
+    if (editor.status === 'draft') {
+      actions = `<button class="btn btn-publish" type="button" data-act="publish">Publish form</button>
+        ${count === 0 ? '<button class="nav-btn nav-btn-danger" type="button" data-act="delete">Delete draft</button>' : ''}`;
+    } else if (editor.status === 'published') {
+      actions = `<button class="nav-btn" type="button" data-act="close-form">Close form</button>
+        ${count === 0 ? '<button class="nav-btn" type="button" data-act="unpublish">Revert to draft</button>' : ''}`;
+    } else {
+      actions = '<button class="btn btn-publish" type="button" data-act="reopen">Reopen form</button>';
+    }
+  }
+  side.innerHTML = `
+    <section class="fm-panel">
+      <h3>Settings</h3>
+      <label class="fm-label" for="fm-max">Response limit</label>
+      <input id="fm-max" class="input-text" type="number" inputmode="numeric" min="1" max="${LIMITS.maxResponses}" step="1" data-s="maxResponses" value="${esc(data.maxResponses)}" placeholder="No limit">
+      <p class="fm-hint">The form closes by itself once this many students have submitted.</p>
+      <label class="fm-label" for="fm-deadline">Deadline <span>(Hong Kong time)</span></label>
+      <div class="fm-row">
+        <input id="fm-deadline" class="input-text" type="datetime-local" data-s="deadline" value="${esc(data.deadline)}">
+        <button class="nav-btn sm" type="button" data-act="clear-deadline">Clear</button>
+      </div>
+      <p class="fm-hint" id="fm-deadline-hint"></p>
+      <label class="fm-label" for="fm-confirmation">Thank-you message</label>
+      <textarea id="fm-confirmation" class="input-text" rows="3" maxlength="${LIMITS.confirmation}" data-s="confirmation" placeholder="Shown after a student submits (optional)">${esc(data.confirmation)}</textarea>
+    </section>
+
+    <section class="fm-panel">
+      <h3>How it works for students</h3>
+      <ul class="fm-rules">
+        <li>They must sign in with a school email (@gtcollege.edu.hk).</li>
+        <li>One response per student. Submitted answers cannot be edited.</li>
+        <li>Submitting also subscribes them to Aurora news emails.</li>
+        <li>It stops accepting responses at the deadline or when the limit is reached.</li>
+      </ul>
+    </section>
+
+    ${saved ? `<section class="fm-panel">
+      <h3>Student link</h3>
+      <div class="fm-row"><input class="input-text fm-link" id="fm-link" readonly value="${esc(formUrl(editor.id))}" aria-label="Student link"><button class="nav-btn sm" type="button" data-act="copy-editor-link">${ico.copy}<span>Copy</span></button></div>
+      <p class="fm-hint">${editor.status === 'published' ? 'Share this link with students. It is not listed anywhere on the website.' : 'Students can only open it once the form is published.'}</p>
+    </section>
+
+    <section class="fm-panel">
+      <h3>Status</h3>
+      <div class="fm-status-line">${chip({ ...currentDoc(), status: editor.status })}<span id="fm-resp-count"><b>${count}</b> response${count === 1 ? '' : 's'}</span></div>
+      <div class="fm-panel-actions">
+        <button class="nav-btn" type="button" data-act="responses" data-id="${esc(editor.id)}">View responses</button>
+        ${actions}
+      </div>
+    </section>
+
+    <section class="fm-panel">
+      <h3>History</h3>
+      <p class="fm-hint" style="margin-top:0">Revision ${editor.revision}${editor.updatedByName ? ` · last edited by ${esc(editor.updatedByName)}` : ''}${editor.updatedAt ? ` · ${esc(formatHkt(editor.updatedAt))}` : ''}</p>
+      <button class="nav-btn sm" type="button" data-act="form-log">Show activity for this form</button>
+      <div id="fm-form-log" class="fm-form-log"></div>
+    </section>` : ''}`;
+  updateDeadlineHint();
+}
+
+function updateDeadlineHint() {
+  const hint = $('fm-deadline-hint');
+  if (!hint || !editor) return;
+  const date = hktInputToDate(editor.data.deadline);
+  if (!date) { hint.textContent = 'No deadline. The form stays open until it is full or you close it.'; return; }
+  hint.textContent = `Closes ${formatHkt(date.getTime())} (${relativeTo(date.getTime())}).${date.getTime() < Date.now() ? ' This is in the past, so the form would be closed.' : ''}`;
+}
+
+function markDirty() {
+  if (!editor) return;
+  editor.dirty = true;
+  const note = $('fm-dirty');
+  if (note) {
+    note.textContent = 'Unsaved changes';
+    note.classList.add('on');
+  }
+}
+
+const fieldOf = (id) => editor?.data.fields.find((field) => field.id === id);
+
+function focusQuestion(id, selector = '.fm-q-label') {
+  const card = document.querySelector(`.fm-q[data-qid="${CSS.escape(id)}"]`);
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.querySelector(selector)?.focus({ preventScroll: true });
+}
+
+async function leaveEditor() {
+  if (editor?.dirty) {
+    const discard = await askConfirm({
+      title: 'Discard unsaved changes?',
+      message: 'You have changes that have not been saved.',
+      confirmText: 'Discard',
+      cancelText: 'Keep editing',
+      danger: true
+    });
+    if (!discard) return false;
+  }
+  editor = null;
+  return true;
+}
+
+async function runStatusChange(status, { title, message, confirmText, danger = false, log }) {
+  if (!(await askConfirm({ title, message, confirmText, danger }))) return;
+  if (editor.isNew) {
+    if (!(await persist())) return;
+  }
+  if (await persist({ status })) toast(log);
+}
+
+async function publishFlow() {
+  const { content, errors } = buildContent();
+  if (errors.length) { toast(errors[0], true); return; }
+  const problems = checkDefinition(content);
+  if (problems.length) {
+    await persist({ status: 'published' });
+    return;
+  }
+  const max = content.maxResponses ? `up to ${content.maxResponses} students` : 'any number of students';
+  const when = content.deadline ? ` until ${formatHkt(content.deadline.toMillis())}` : '';
+  if (!(await askConfirm({
+    title: 'Publish this form?',
+    message: `Students with the link can fill it in right away: ${max}${when}. Each student can submit once and cannot edit their answers.`,
+    confirmText: 'Publish'
+  }))) return;
+  if (editor.isNew && !(await persist())) return;
+  if (await persist({ status: 'published' })) {
+    toast('Form published.');
+    const link = await askConfirm({
+      title: 'Form is live',
+      message: formUrl(editor.id),
+      confirmText: 'Copy link',
+      cancelText: 'Done'
+    });
+    if (link) toast((await copyText(formUrl(editor.id))) ? 'Link copied.' : 'Could not copy the link.', false);
+  }
+}
+
+async function deleteDraft() {
+  if (!(await askConfirm({
+    title: 'Delete this draft?',
+    message: 'The draft is removed permanently. Only drafts without responses can be deleted. The deletion is recorded in the activity log.',
+    confirmText: 'Delete',
+    danger: true
+  }))) return;
+  try {
+    const batch = writeBatch(ctx.db);
+    batch.delete(doc(ctx.db, 'forms', editor.id));
+    batch.set(doc(collection(ctx.db, 'formAdminLogs')), logEntry('form.delete', editor.id, { title: editor.data.title.trim().slice(0, 200) || 'Untitled form' }));
+    await batch.commit();
+    editor.dirty = false;
+    editor = null;
+    renderListShell();
+    toast('Draft deleted.');
+  } catch (error) {
+    console.error('Could not delete the draft:', error);
+    toast(`Could not delete: ${error.message}`, true);
+  }
+}
+
+async function loadFormLog() {
+  const box = $('fm-form-log');
+  if (!box || !editor) return;
+  box.textContent = 'Loading…';
+  try {
+    const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), where('target', '==', editor.id)));
+    const rows = snapshot.docs.map((item) => item.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)).slice(0, 100);
+    box.innerHTML = rows.length
+      ? `<ol class="fm-log-list">${rows.map((row) => `<li><b>${esc(ACTION_LABELS[row.action] || row.action)}</b><span>${esc(row.actorName || row.actorEmail)} · ${esc(formatHkt(row.createdAt))}</span>${detailText(row) ? `<em>${esc(detailText(row))}</em>` : ''}</li>`).join('')}</ol>`
+      : '<p class="fm-hint">No activity recorded yet.</p>';
+  } catch (error) {
+    console.error('Could not load the form log:', error);
+    box.textContent = `Could not load activity. ${error.message}`;
+  }
+}
+
+function detailText(row) {
+  const details = row.details || {};
+  const parts = [];
+  if (Array.isArray(details.changes) && details.changes.length) parts.push(details.changes.join(' · '));
+  if (Number.isFinite(details.rows)) parts.push(`${details.rows} rows`);
+  if (!parts.length && details.title) parts.push(details.title);
+  return parts.join(' · ');
+}
+
+// -------------------------------------------------------- remote updates ----
+function onFormsChanged() {
+  if (ui.view === 'list') {
+    renderListBody();
+  } else if (ui.view === 'editor' && editor && !editor.isNew) {
+    const latest = forms.find((form) => form.id === editor.id);
+    const banner = $('fm-remote');
+    if (!latest) {
+      editor.remote = null;
+      if (banner) { banner.innerHTML = 'This form was deleted by another admin.'; banner.classList.remove('hidden'); }
+      return;
+    }
+    editor.responseCount = Number(latest.responseCount) || 0;
+    const count = $('fm-resp-count');
+    if (count) count.innerHTML = `<b>${editor.responseCount}</b> response${editor.responseCount === 1 ? '' : 's'}`;
+    if (latest.revision !== editor.revision && !editor.saving) {
+      editor.remote = latest;
+      if (banner) {
+        banner.innerHTML = `<span>${esc(latest.updatedByName || 'Another admin')} saved a newer version of this form.</span><button class="nav-btn sm" type="button" data-act="load-latest">Load latest</button>`;
+        banner.classList.remove('hidden');
+      }
+    }
+  } else if (ui.view === 'responses' && resp) {
+    resp.form = forms.find((form) => form.id === resp.formId) || resp.form;
+  }
+}
+
+// ---------------------------------------------------------- responses ----
+async function openResponses(id) {
+  const form = forms.find((item) => item.id === id);
+  if (!form) return;
+  if (ui.view === 'editor' && !(await leaveEditor())) return;
+  ui.view = 'responses';
+  resp = { formId: id, form, rows: null, error: '', search: '', openRows: new Set() };
+  renderResponsesShell();
+  addDoc(collection(ctx.db, 'formAdminLogs'), logEntry('form.responses.view', id, { title: String(form.title || '').slice(0, 200) }))
+    .catch((error) => console.error('Could not log the responses view:', error));
+  await loadResponses();
+}
+
+async function loadResponses() {
+  if (!resp) return;
+  const target = resp;
+  target.rows = null;
+  target.error = '';
+  renderResponsesBody();
+  try {
+    const snapshot = await getDocs(query(collection(ctx.db, 'forms', target.formId, 'responses'), orderBy('submittedAt', 'asc'), limit(2000)));
+    if (resp !== target) return;
+    target.rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  } catch (error) {
+    console.error('Could not load responses:', error);
+    if (resp !== target) return;
+    target.error = error.message || 'Unknown error';
+  }
+  renderResponsesBody();
+}
+
+function responseColumns() {
+  const columns = (resp.form.fields || []).filter((field) => field.type !== 'section').map((field) => ({ id: field.id, label: field.label }));
+  const known = new Set(columns.map((column) => column.id));
+  for (const row of resp.rows || []) {
+    for (const answer of row.answers || []) {
+      if (!known.has(answer.id)) {
+        known.add(answer.id);
+        columns.push({ id: answer.id, label: `(removed) ${answer.label}` });
+      }
+    }
+  }
+  return columns;
+}
+
+function renderResponsesShell() {
+  const form = resp.form;
+  root().innerHTML = `
+    <div class="fm-bar">
+      <button class="nav-btn" type="button" data-act="back">${ico.back}<span>All forms</span></button>
+      <div class="fm-bar-title"><strong class="fm-bar-name">${esc(form.title)}</strong>${chip(form)}</div>
+      <div class="fm-bar-actions">
+        <button class="nav-btn" type="button" data-act="edit" data-id="${esc(form.id)}">Edit form</button>
+        <button class="nav-btn" type="button" data-act="resp-refresh">Refresh</button>
+        <button class="btn btn-publish" type="button" data-act="resp-export">Export CSV</button>
+      </div>
+    </div>
+    <div class="fm-stats" id="fm-resp-stats"></div>
+    <div class="fm-toolbar">
+      <div class="search-wrap">${ico.search}<input id="fm-resp-search" class="input-text" type="search" placeholder="Search name, email or answers…" autocomplete="off"></div>
+      <span class="fm-count" id="fm-resp-count-text"></span>
+    </div>
+    <div class="fm-table-wrap"><table class="fm-table"><thead id="fm-resp-head"></thead><tbody id="fm-resp-body"></tbody></table></div>
+    <p class="log-note">Responses are read-only: students cannot edit them and admins cannot change them. Opening and exporting this list is recorded in the activity log.</p>`;
+  renderResponsesBody();
+}
+
+function renderResponsesBody() {
+  if (!resp || !$('fm-resp-body')) return;
+  const form = resp.form;
+  const rows = resp.rows;
+  const max = limitOf(form);
+  const count = Number(form.responseCount) || 0;
+  const last = rows?.length ? rows[rows.length - 1].submittedAt : null;
+  $('fm-resp-stats').innerHTML = [
+    ['Responses', count],
+    ['Limit', max ?? 'None'],
+    ['Spots left', max === null ? '—' : Math.max(0, max - count)],
+    ['Latest', last ? formatHkt(last) : '—']
+  ].map(([label, value]) => `<div class="fm-stat"><b${String(value).length > 8 ? ' style="font-size:1rem"' : ''}>${esc(value)}</b><span>${label}</span></div>`).join('');
+
+  const head = $('fm-resp-head');
+  const body = $('fm-resp-body');
+  if (resp.error) {
+    head.innerHTML = '';
+    body.innerHTML = `<tr><td class="fm-empty-cell">Could not load responses. ${esc(resp.error)}</td></tr>`;
+    return;
+  }
+  if (!rows) {
+    head.innerHTML = '';
+    body.innerHTML = '<tr><td class="fm-empty-cell">Loading responses…</td></tr>';
+    return;
+  }
+
+  const columns = responseColumns();
+  head.innerHTML = `<tr><th>#</th><th>Name</th><th>Email</th><th>Submitted (HKT)</th>${columns.map((column) => `<th>${esc(shorten(column.label, 60))}</th>`).join('')}</tr>`;
+
+  const needle = (resp.search || '').trim().toLowerCase();
+  const visible = rows.map((row, index) => ({ row, index }))
+    .filter(({ row }) => !needle || `${row.name} ${row.email} ${(row.answers || []).map((answer) => formatAnswer(answer.value)).join(' ')}`.toLowerCase().includes(needle));
+
+  $('fm-resp-count-text').textContent = rows.length >= 2000
+    ? `Showing the first 2000 responses`
+    : `${visible.length} of ${rows.length} shown`;
+
+  if (!visible.length) {
+    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="${columns.length + 4}">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
+    return;
+  }
+  body.innerHTML = visible.map(({ row, index }) => {
+    const answers = new Map((row.answers || []).map((answer) => [answer.id, answer]));
+    return `<tr class="fm-trow${resp.openRows.has(row.id) ? ' open' : ''}" data-rid="${esc(row.id)}">
+      <td>${index + 1}</td><td><div class="fm-cell">${esc(row.name || '—')}</div></td><td><div class="fm-cell">${esc(row.email || '—')}</div></td><td>${esc(formatHkt(row.submittedAt))}</td>
+      ${columns.map((column) => {
+        const text = formatAnswer(answers.get(column.id)?.value);
+        return `<td><div class="fm-cell" title="${esc(text)}">${text ? esc(text) : '<span class="fm-none">—</span>'}</div></td>`;
+      }).join('')}
+    </tr>`;
+  }).join('');
+}
+
+const csvCell = (value) => {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+async function exportResponses() {
+  if (!resp?.rows) { toast('Responses are still loading.', true); return; }
+  if (!resp.rows.length) { toast('There are no responses to export yet.', true); return; }
+  const columns = responseColumns();
+  const lines = [['Name', 'Email', 'Submitted (HKT)', ...columns.map((column) => column.label)].map(csvCell).join(',')];
+  for (const row of resp.rows) {
+    const answers = new Map((row.answers || []).map((answer) => [answer.id, answer]));
+    lines.push([row.name, row.email, formatHkt(row.submittedAt), ...columns.map((column) => formatAnswer(answers.get(column.id)?.value))].map(csvCell).join(','));
+  }
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const day = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  link.href = url;
+  link.download = `aurora-form-${resp.formId}-${day}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  addDoc(collection(ctx.db, 'formAdminLogs'), logEntry('form.responses.export', resp.formId, { title: String(resp.form.title || '').slice(0, 200), rows: resp.rows.length }))
+    .catch((error) => console.error('Could not log the export:', error));
+  toast(`Exported ${resp.rows.length} responses.`);
+}
+
+// --------------------------------------------------------- activity log ----
+async function openActivity() {
+  if (ui.view === 'editor' && !(await leaveEditor())) return;
+  ui.view = 'activity';
+  logsState = { rows: null, error: '', search: '', admin: '' };
+  root().innerHTML = `
+    <div class="fm-bar">
+      <button class="nav-btn" type="button" data-act="back">${ico.back}<span>All forms</span></button>
+      <div class="fm-bar-title"><strong class="fm-bar-name">Forms activity log</strong></div>
+      <div class="fm-bar-actions"><button class="nav-btn" type="button" data-act="logs-refresh">Refresh</button></div>
+    </div>
+    <div class="fm-toolbar">
+      <div class="search-wrap">${ico.search}<input id="fm-log-search" class="input-text" type="search" placeholder="Search admin, form or action…" autocomplete="off"></div>
+      <select id="fm-log-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
+      <span class="fm-count" id="fm-log-count"></span>
+    </div>
+    <div class="fm-table-wrap"><table class="fm-table"><thead><tr><th>Time (HKT)</th><th>Admin</th><th>Action</th><th>Form</th><th>Details</th></tr></thead><tbody id="fm-log-body"></tbody></table></div>
+    <p class="log-note">Entries are permanent and cannot be edited or deleted from the admin portal. Showing the latest 300.</p>`;
+  renderLogs();
+  await loadLogs();
+}
+
+async function loadLogs() {
+  const target = logsState;
+  if (!target) return;
+  target.rows = null;
+  target.error = '';
+  renderLogs();
+  try {
+    const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), orderBy('createdAt', 'desc'), limit(300)));
+    if (logsState !== target) return;
+    target.rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  } catch (error) {
+    console.error('Could not load the forms log:', error);
+    if (logsState !== target) return;
+    target.error = error.message || 'Unknown error';
+  }
+  const select = $('fm-log-admin');
+  if (select && target.rows) {
+    const admins = [...new Map(target.rows.map((row) => [row.actorEmail, row.actorName || row.actorEmail])).entries()];
+    select.innerHTML = '<option value="">All admins</option>' + admins.map(([email, name]) => `<option value="${esc(email)}">${esc(name)}</option>`).join('');
+  }
+  renderLogs();
+}
+
+function renderLogs() {
+  const body = $('fm-log-body');
+  if (!body || !logsState) return;
+  if (logsState.error) { body.innerHTML = `<tr><td class="fm-empty-cell" colspan="5">Could not load the log. ${esc(logsState.error)}</td></tr>`; return; }
+  if (!logsState.rows) { body.innerHTML = '<tr><td class="fm-empty-cell" colspan="5">Loading…</td></tr>'; return; }
+  const needle = logsState.search.trim().toLowerCase();
+  const rows = logsState.rows
+    .filter((row) => !logsState.admin || row.actorEmail === logsState.admin)
+    .filter((row) => !needle || `${row.actorName} ${row.actorEmail} ${ACTION_LABELS[row.action] || row.action} ${row.details?.title || ''} ${row.target}`.toLowerCase().includes(needle));
+  $('fm-log-count').textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`;
+  body.innerHTML = rows.length ? rows.map((row) => {
+    const exists = forms.some((form) => form.id === row.target);
+    return `<tr>
+      <td>${esc(formatHkt(row.createdAt))}</td>
+      <td><div>${esc(row.actorName || '—')}</div><div class="fm-sub">${esc(row.actorEmail || '')}</div></td>
+      <td><span class="fm-act fm-act-${esc(String(row.action).split('.')[1] || 'x')}">${esc(ACTION_LABELS[row.action] || row.action)}</span></td>
+      <td>${exists ? `<button class="fm-linkbtn" type="button" data-act="edit" data-id="${esc(row.target)}">${esc(shorten(row.details?.title || row.target, 50))}</button>` : esc(shorten(row.details?.title || row.target, 50))}<div class="fm-sub"><code>${esc(row.target)}</code></div></td>
+      <td class="fm-detail">${esc(detailText(row))}</td>
+    </tr>`;
+  }).join('') : '<tr><td class="fm-empty-cell" colspan="5">No activity matches.</td></tr>';
+}
+
+// --------------------------------------------------------------- events ----
+async function onClick(event) {
+  const target = event.target.closest('[data-act]');
+  if (!target) {
+    const card = event.target.closest('.fm-card');
+    if (card && ui.view === 'list') startEdit(card.dataset.id);
+    const row = event.target.closest('.fm-trow');
+    if (row && resp) {
+      const id = row.dataset.rid;
+      if (resp.openRows.has(id)) resp.openRows.delete(id); else resp.openRows.add(id);
+      row.classList.toggle('open');
+    }
+    return;
+  }
+  const act = target.dataset.act;
+  const questionId = target.closest('.fm-q')?.dataset.qid;
+
+  switch (act) {
+    case 'new': openEditor(newEditor()); break;
+    case 'open-activity': openActivity(); break;
+    case 'logs-refresh': loadLogs(); break;
+    case 'filter':
+      ui.filter = target.dataset.filter;
+      document.querySelectorAll('#fm-filters .dest-btn').forEach((button) => button.classList.toggle('active', button === target));
+      renderListBody();
+      break;
+    case 'edit': startEdit(target.dataset.id); break;
+    case 'responses': openResponses(target.dataset.id); break;
+    case 'copy-link':
+      toast((await copyText(formUrl(target.dataset.id))) ? 'Link copied.' : 'Could not copy the link.', false);
+      break;
+    case 'copy-editor-link':
+      toast((await copyText(formUrl(editor.id))) ? 'Link copied.' : 'Could not copy the link.', false);
+      break;
+    case 'back':
+      if (ui.view === 'editor') { if (!(await leaveEditor())) return; }
+      resp = null;
+      logsState = null;
+      renderListShell();
+      break;
+    case 'mode':
+      if (editor.mode !== target.dataset.mode) {
+        editor.mode = target.dataset.mode;
+        renderBar();
+        renderMain();
+      }
+      break;
+    case 'save':
+      if (await persist()) toast(editor.status === 'draft' ? 'Draft saved.' : 'Changes saved.');
+      break;
+    case 'publish': publishFlow(); break;
+    case 'close-form':
+      runStatusChange('closed', {
+        title: 'Close this form?',
+        message: 'Students will no longer be able to submit. Existing responses are kept and you can reopen the form later.',
+        confirmText: 'Close form',
+        log: 'Form closed.'
+      });
+      break;
+    case 'reopen':
+      runStatusChange('published', {
+        title: 'Reopen this form?',
+        message: 'Students who have not submitted yet can fill it in again, as long as it is before the deadline and under the limit.',
+        confirmText: 'Reopen',
+        log: 'Form reopened.'
+      });
+      break;
+    case 'unpublish':
+      runStatusChange('draft', {
+        title: 'Revert to draft?',
+        message: 'Students will no longer be able to open the link until you publish again.',
+        confirmText: 'Revert',
+        log: 'Form reverted to draft.'
+      });
+      break;
+    case 'delete': deleteDraft(); break;
+    case 'clear-deadline':
+      editor.data.deadline = '';
+      $('fm-deadline').value = '';
+      updateDeadlineHint();
+      markDirty();
+      break;
+    case 'form-log': loadFormLog(); break;
+    case 'load-latest': {
+      const latest = forms.find((form) => form.id === editor.id);
+      if (latest) openEditor(editorFromDoc(latest));
+      break;
+    }
+    case 'add-q': {
+      if (editor.data.fields.length >= LIMITS.fields) break;
+      const field = defaultField(target.dataset.type);
+      editor.data.fields.push(field);
+      markDirty();
+      renderQuestionList();
+      focusQuestion(field.id);
+      break;
+    }
+    case 'q-up':
+    case 'q-down': {
+      const fields = editor.data.fields;
+      const index = fields.findIndex((field) => field.id === questionId);
+      const swap = act === 'q-up' ? index - 1 : index + 1;
+      if (index < 0 || swap < 0 || swap >= fields.length) break;
+      [fields[index], fields[swap]] = [fields[swap], fields[index]];
+      markDirty();
+      renderQuestionList();
+      focusQuestion(questionId, `[data-act="${act}"]`);
+      break;
+    }
+    case 'q-dup': {
+      const fields = editor.data.fields;
+      const index = fields.findIndex((field) => field.id === questionId);
+      if (index < 0 || fields.length >= LIMITS.fields) break;
+      const copy = structuredClone(fields[index]);
+      copy.id = defaultField('short').id;
+      fields.splice(index + 1, 0, copy);
+      markDirty();
+      renderQuestionList();
+      focusQuestion(copy.id);
+      break;
+    }
+    case 'q-del': {
+      const field = fieldOf(questionId);
+      if (!field) break;
+      if (editor.status !== 'draft' && editor.responseCount > 0 && !(await askConfirm({
+        title: 'Delete this question?',
+        message: 'Students have already responded. Their saved answers to this question stay in the responses, but new students will not see it.',
+        confirmText: 'Delete',
+        danger: true
+      }))) break;
+      editor.data.fields = editor.data.fields.filter((item) => item.id !== questionId);
+      markDirty();
+      renderQuestionList();
+      break;
+    }
+    case 'opt-add': {
+      const field = fieldOf(questionId);
+      if (!field || (field.options || []).length >= LIMITS.options) break;
+      field.options = [...(field.options || []), `Option ${(field.options || []).length + 1}`];
+      markDirty();
+      renderQuestionList();
+      document.querySelector(`.fm-q[data-qid="${CSS.escape(questionId)}"] [data-opt="${field.options.length - 1}"]`)?.select();
+      break;
+    }
+    case 'opt-del': {
+      const field = fieldOf(questionId);
+      const index = Number(target.dataset.i);
+      if (!field || (field.options || []).length <= 1) break;
+      field.options.splice(index, 1);
+      markDirty();
+      renderQuestionList();
+      break;
+    }
+    case 'resp-refresh': loadResponses(); break;
+    case 'resp-export': exportResponses(); break;
+    default: break;
+  }
+}
+
+function startEdit(id) {
+  const form = forms.find((item) => item.id === id);
+  if (!form) return;
+  const proceed = async () => {
+    if (ui.view === 'editor' && editor && editor.id !== id && !(await leaveEditor())) return;
+    openEditor(editorFromDoc(form));
+  };
+  proceed();
+}
+
+function onInput(event) {
+  const target = event.target;
+  if (target.id === 'fm-search') {
+    ui.search = target.value;
+    renderListBody();
+    return;
+  }
+  if (target.id === 'fm-resp-search' && resp) {
+    resp.search = target.value;
+    renderResponsesBody();
+    return;
+  }
+  if (target.id === 'fm-log-search' && logsState) {
+    logsState.search = target.value;
+    renderLogs();
+    return;
+  }
+  if (!editor || ui.view !== 'editor') return;
+
+  if (target.dataset.h) {
+    editor.data[target.dataset.h] = target.value;
+    markDirty();
+  } else if (target.dataset.s) {
+    editor.data[target.dataset.s] = target.value;
+    if (target.dataset.s === 'deadline') updateDeadlineHint();
+    markDirty();
+  } else if (target.dataset.opt !== undefined) {
+    const field = fieldOf(target.closest('.fm-q')?.dataset.qid);
+    if (field) { field.options[Number(target.dataset.opt)] = target.value; markDirty(); }
+  } else if (target.dataset.f && target.type !== 'checkbox' && target.tagName !== 'SELECT') {
+    const field = fieldOf(target.closest('.fm-q')?.dataset.qid);
+    if (field) { field[target.dataset.f] = target.value; markDirty(); }
+  }
+}
+
+function onChange(event) {
+  const target = event.target;
+  if (target.id === 'fm-log-admin' && logsState) {
+    logsState.admin = target.value;
+    renderLogs();
+    return;
+  }
+  if (!editor || ui.view !== 'editor' || !target.dataset.f) return;
+  const id = target.closest('.fm-q')?.dataset.qid;
+  const field = fieldOf(id);
+  if (!field) return;
+
+  switch (target.dataset.f) {
+    case 'required':
+      field.required = target.checked;
+      break;
+    case 'type': {
+      const next = target.value;
+      const wasChoice = FIELD_TYPES[field.type].choices;
+      field.type = next;
+      if (FIELD_TYPES[next].choices && !wasChoice) field.options = field.options?.length ? field.options : ['Option 1'];
+      if (next === 'scale') Object.assign(field, { min: field.min ?? 1, max: field.max ?? 5, minLabel: field.minLabel || '', maxLabel: field.maxLabel || '' });
+      if (FIELD_TYPES[next].display) field.required = false;
+      renderQuestionList();
+      break;
+    }
+    case 'min':
+      field.min = Number(target.value);
+      if (field.max <= field.min) { field.max = field.min + 1; renderQuestionList(); }
+      break;
+    case 'max':
+      field.max = Number(target.value);
+      if (field.max <= field.min) field.min = 1;
+      renderQuestionList();
+      break;
+    default:
+      return;
+  }
+  markDirty();
+}
+
+function onKeydown(event) {
+  const target = event.target;
+  if (target.dataset?.opt !== undefined && editor) {
+    const field = fieldOf(target.closest('.fm-q')?.dataset.qid);
+    const index = Number(target.dataset.opt);
+    if (!field) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (field.options.length >= LIMITS.options) return;
+      field.options.splice(index + 1, 0, '');
+      markDirty();
+      renderQuestionList();
+      document.querySelector(`.fm-q[data-qid="${CSS.escape(field.id)}"] [data-opt="${index + 1}"]`)?.focus();
+    } else if (event.key === 'Backspace' && target.value === '' && field.options.length > 1) {
+      event.preventDefault();
+      field.options.splice(index, 1);
+      markDirty();
+      renderQuestionList();
+      document.querySelector(`.fm-q[data-qid="${CSS.escape(field.id)}"] [data-opt="${Math.max(0, index - 1)}"]`)?.focus();
+    }
+  } else if (event.key === 'Enter' && event.target.classList?.contains('fm-card')) {
+    startEdit(event.target.dataset.id);
+  }
+}
+
+// ------------------------------------------------------------------ init ----
+function startWatching() {
+  if (unsubscribe) return;
+  unsubscribe = onSnapshot(collection(ctx.db, 'forms'), (snapshot) => {
+    forms = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    formsLoaded = true;
+    formsError = '';
+    onFormsChanged();
+  }, (error) => {
+    console.error('Could not load forms:', error);
+    formsLoaded = true;
+    formsError = error.message || 'Unknown error';
+    unsubscribe = null;
+    if (ui.view === 'list') renderListBody();
+  });
+}
+
+export function initAdminForms(options) {
+  ctx = options;
+  if (!wired) {
+    wired = true;
+    const container = root();
+    container.addEventListener('click', onClick);
+    container.addEventListener('input', onInput);
+    container.addEventListener('change', onChange);
+    container.addEventListener('keydown', onKeydown);
+    window.addEventListener('beforeunload', (event) => {
+      if (editor?.dirty) { event.preventDefault(); event.returnValue = ''; }
+    });
+    renderListShell();
+  }
+  startWatching();
+  if (ui.view === 'list') renderListBody();
+}
