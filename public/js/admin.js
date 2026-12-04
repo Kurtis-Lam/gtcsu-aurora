@@ -208,7 +208,7 @@ const ALL_TABS = [
   { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
     title: 'Admins', sub: 'Accounts with access to this console' },
   { btn: tabNewsBtn, section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
-    title: 'News', sub: 'Write, translate and publish announcements' }
+    title: 'News', sub: 'Write and publish announcements' }
 ];
 const TAB_PHOTOS = ALL_TABS[3];
 
