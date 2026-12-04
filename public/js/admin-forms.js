@@ -42,6 +42,8 @@ let formsError = '';
 let editor = null;
 let resp = null;
 let logsState = null;
+let chipSignature = '';
+let chipTimer = null;
 const ui = { view: 'list', filter: 'all', search: '' };
 
 const ACTION_LABELS = {
@@ -160,11 +162,24 @@ function relativeTo(ms) {
   return diff >= 0 ? `in ${text}` : `${text} ago`;
 }
 
+const DAY_MS = 24 * 3600 * 1000;
+
+function leftText(ms) {
+  const minutes = Math.max(1, Math.ceil(ms / 60000));
+  if (minutes < 60) return `${minutes} min left`;
+  return `${Math.ceil(minutes / 60)} h left`;
+}
+
+// green = can respond, yellow = open but under 24 h left, red = cannot respond
 function displayState(form) {
   if (form.status === 'draft') return { key: 'draft', label: 'Draft' };
   if (form.status === 'closed') return { key: 'closed', label: 'Closed' };
   const state = formState(form);
-  if (state.open) return { key: 'live', label: 'Live' };
+  if (state.open) {
+    const left = state.deadlineMs ? state.deadlineMs - Date.now() : null;
+    if (left !== null && left < DAY_MS) return { key: 'soon', label: `Closing soon · ${leftText(left)}` };
+    return { key: 'live', label: 'Open' };
+  }
   return state.reason === 'deadline' ? { key: 'ended', label: 'Deadline passed' } : { key: 'full', label: 'Full' };
 }
 
@@ -203,7 +218,7 @@ function renderListBody() {
 
   const total = forms.length;
   const drafts = forms.filter((form) => form.status === 'draft').length;
-  const live = forms.filter((form) => displayState(form).key === 'live').length;
+  const live = forms.filter((form) => ['live', 'soon'].includes(displayState(form).key)).length;
   const responses = forms.reduce((sum, form) => sum + (Number(form.responseCount) || 0), 0);
   $('fm-stats').innerHTML = [
     ['Forms', total], ['Live now', live], ['Drafts', drafts], ['Responses', responses]
@@ -234,7 +249,8 @@ function renderListBody() {
     const max = limitOf(form);
     const percent = max ? Math.min(100, Math.round((count / max) * 100)) : 0;
     const deadline = form.deadline?.toMillis?.();
-    return `<article class="fm-card" data-id="${esc(form.id)}" tabindex="0">
+    const stateKey = displayState(form).key;
+    return `<article class="fm-card fm-st-${stateKey}" data-id="${esc(form.id)}" tabindex="0">
       <div class="fm-card-top">${chip(form)}<code class="fm-id" title="Form ID">${esc(form.id)}</code></div>
       <h3 class="fm-title">${esc(form.title || 'Untitled form')}</h3>
       <p class="fm-desc">${esc(form.description || 'No description')}</p>
@@ -243,7 +259,7 @@ function renderListBody() {
         ${max ? `<div class="fm-bar-track"><div class="fm-bar-fill${percent >= 100 ? ' full' : ''}" style="width:${percent}%"></div></div>` : ''}
       </div>
       <div class="fm-meta">
-        <span>${deadline ? `Deadline ${esc(formatHkt(deadline))}` : 'No deadline'}</span>
+        <span class="fm-deadline fm-dl-${stateKey}">${deadline ? `Deadline ${esc(formatHkt(deadline))}` : 'No deadline'}</span>
         <span>Edited ${esc(formatHkt(form.updatedAt))}${form.updatedByName ? ` by ${esc(form.updatedByName)}` : ''}</span>
       </div>
       <div class="fm-actions">
@@ -874,7 +890,7 @@ async function openResponses(id) {
   if (ui.view === 'editor' && !(await leaveEditor())) return;
   closeResponseModal();
   ui.view = 'responses';
-  resp = { formId: id, form, rows: null, error: '', search: '' };
+  resp = { formId: id, form, rows: null, error: '', search: '', mode: 'person', qIndex: 0 };
   renderResponsesShell();
   addDoc(collection(ctx.db, 'formAdminLogs'), logEntry('form.responses.view', id, { title: String(form.title || '').slice(0, 200) }))
     .catch((error) => console.error('Could not log the responses view:', error));
@@ -926,12 +942,19 @@ function renderResponsesShell() {
       </div>
     </div>
     <div class="fm-stats" id="fm-resp-stats"></div>
-    <div class="fm-toolbar">
-      <div class="search-wrap">${ico.search}<input id="fm-resp-search" class="input-text" type="search" placeholder="Search name, email or answers…" autocomplete="off"></div>
+    <div class="fm-resp-modebar">
+      <div class="subtabs" role="tablist" aria-label="View responses">
+        <button class="subtab${resp.mode === 'person' ? ' active' : ''}" type="button" role="tab" data-act="resp-mode" data-mode="person" aria-selected="${resp.mode === 'person'}">By person</button>
+        <button class="subtab${resp.mode === 'question' ? ' active' : ''}" type="button" role="tab" data-act="resp-mode" data-mode="question" aria-selected="${resp.mode === 'question'}">By question</button>
+      </div>
+    </div>
+    <div class="fm-toolbar" id="fm-resp-toolbar">
+      <div class="search-wrap">${ico.search}<input id="fm-resp-search" class="input-text" type="search" placeholder="Search name, email or answers…" autocomplete="off" value="${esc(resp.search || '')}"></div>
       <span class="fm-count" id="fm-resp-count-text"></span>
     </div>
-    <div class="fm-table-wrap"><table class="fm-table"><thead id="fm-resp-head"></thead><tbody id="fm-resp-body"></tbody></table></div>
-    <p class="log-note">Click a respondent to view their full form response. Responses are read-only: students cannot edit them and admins cannot change them. Opening and exporting this list is recorded in the activity log.</p>`;
+    <div class="fm-table-wrap" id="fm-person-view"><table class="fm-table"><thead id="fm-resp-head"></thead><tbody id="fm-resp-body"></tbody></table></div>
+    <div id="fm-question-view" class="fm-qview" hidden></div>
+    <p class="log-note">Use <b>By person</b> to open one student's full response, or <b>By question</b> to see every answer to one question. Responses are read-only: students cannot edit them and admins cannot change them. Opening and exporting this list is recorded in the activity log.</p>`;
   renderResponsesBody();
 }
 
@@ -951,6 +974,14 @@ function renderResponsesBody() {
 
   const head = $('fm-resp-head');
   const body = $('fm-resp-body');
+  const personMode = resp.mode !== 'question';
+  $('fm-person-view').hidden = !personMode;
+  $('fm-resp-toolbar').hidden = !personMode;
+  $('fm-question-view').hidden = personMode;
+  if (!personMode) {
+    renderQuestionView();
+    return;
+  }
   if (resp.error) {
     head.innerHTML = '';
     body.innerHTML = `<tr><td class="fm-empty-cell">Could not load responses. ${esc(resp.error)}</td></tr>`;
@@ -985,6 +1016,108 @@ function renderResponsesBody() {
   </tr>`).join('');
 }
 
+// ------------------------------------------------------ by-question view ----
+function questionList() {
+  const list = [];
+  for (const field of resp.form.fields || []) {
+    if (field.type === 'section') continue;
+    list.push({ id: field.id, label: field.label || 'Untitled question', field, removed: false });
+  }
+  const known = new Set(list.map((item) => item.id));
+  for (const row of resp.rows || []) {
+    for (const answer of row.answers || []) {
+      if (!known.has(answer.id)) {
+        known.add(answer.id);
+        list.push({ id: answer.id, label: answer.label || 'Removed question', field: null, removed: true });
+      }
+    }
+  }
+  return list;
+}
+
+const hasValue = (value) => (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== '');
+
+function questionChoices(item, answered) {
+  const field = item.field;
+  let labels = [];
+  if (field && FIELD_TYPES[field.type]?.choices) labels = (field.options || []).map(String);
+  else if (field?.type === 'scale') {
+    for (let n = Number(field.min); n <= Number(field.max); n += 1) labels.push(String(n));
+  } else if (!field) {
+    labels = [];
+  } else {
+    return null;
+  }
+  const counts = new Map(labels.map((label) => [label, 0]));
+  let extra = 0;
+  for (const { value } of answered) {
+    for (const part of (Array.isArray(value) ? value : [value])) {
+      const key = String(part);
+      if (counts.has(key)) counts.set(key, counts.get(key) + 1);
+      else { counts.set(key, 1); extra += 1; }
+    }
+  }
+  if (!field && !extra && !counts.size) return null;
+  return [...counts.entries()].map(([label, count], index) => ({ label, count, removed: index >= labels.length }));
+}
+
+function renderQuestionView() {
+  const box = $('fm-question-view');
+  if (!box) return;
+  if (resp.error) { box.innerHTML = `<div class="fm-empty">Could not load responses. ${esc(resp.error)}</div>`; return; }
+  if (!resp.rows) { box.innerHTML = '<div class="fm-empty">Loading responses…</div>'; return; }
+  const questions = questionList();
+  if (!questions.length) { box.innerHTML = '<div class="fm-empty">This form has no questions.</div>'; return; }
+  if (!resp.rows.length) { box.innerHTML = '<div class="fm-empty">No responses yet.</div>'; return; }
+
+  resp.qIndex = Math.max(0, Math.min(resp.qIndex || 0, questions.length - 1));
+  const item = questions[resp.qIndex];
+  const answered = [];
+  resp.rows.forEach((row, index) => {
+    const answer = (row.answers || []).find((entry) => entry.id === item.id);
+    if (answer && hasValue(answer.value)) answered.push({ row, index, value: answer.value });
+  });
+  const skipped = resp.rows.length - answered.length;
+  const choices = questionChoices(item, answered);
+  const type = item.field ? (FIELD_TYPES[item.field.type]?.name || item.field.type) : 'Removed from form';
+  const mostly = choices ? Math.max(1, ...choices.map((choice) => choice.count)) : 1;
+
+  const chart = choices && choices.length ? `<div class="fm-chart" role="list">${choices.map((choice) => {
+    const percent = answered.length ? Math.round((choice.count / answered.length) * 100) : 0;
+    return `<div class="fm-chart-row" role="listitem">
+      <div class="fm-chart-label" title="${esc(choice.label)}">${esc(choice.label)}${choice.removed ? '<span class="fm-resp-removed-tag">Removed option</span>' : ''}</div>
+      <div class="fm-chart-track"><div class="fm-chart-fill" style="width:${Math.round((choice.count / mostly) * 100)}%"></div></div>
+      <div class="fm-chart-num"><b>${choice.count}</b> <span>${percent}%</span></div>
+    </div>`;
+  }).join('')}</div>` : '';
+
+  const list = answered.length
+    ? answered.map(({ row, index, value }) => `<button class="fm-qans" type="button" data-act="resp-view" data-rid="${esc(row.id)}">
+        <span class="fm-qans-who"><b>${esc(row.name || '—')}</b><span>${esc(row.email || '')}</span></span>
+        <span class="fm-qans-text">${esc(formatAnswer(value))}</span>
+        <span class="fm-qans-num">#${index + 1}</span>
+      </button>`).join('')
+    : '<div class="fm-empty">Nobody answered this question.</div>';
+
+  box.innerHTML = `
+    <div class="fm-qnav">
+      <button class="nav-btn sm" type="button" data-act="q-step" data-step="-1"${resp.qIndex === 0 ? ' disabled' : ''} aria-label="Previous question">${ico.back}</button>
+      <select class="select-input" id="fm-q-pick" aria-label="Choose a question">
+        ${questions.map((q, i) => `<option value="${i}"${i === resp.qIndex ? ' selected' : ''}>${i + 1}. ${esc(shorten(q.label, 90))}</option>`).join('')}
+      </select>
+      <button class="nav-btn sm" type="button" data-act="q-step" data-step="1"${resp.qIndex === questions.length - 1 ? ' disabled' : ''} aria-label="Next question">${ico.back.replace('<svg', '<svg style="transform:rotate(180deg)"')}</button>
+      <span class="fm-count">${resp.qIndex + 1} of ${questions.length}</span>
+    </div>
+    <section class="fm-qcard">
+      <h3 class="fm-qtitle">${esc(item.label)}${item.field?.required ? ' <span class="fm-req">*</span>' : ''}</h3>
+      ${item.field?.help ? `<p class="fm-qhelp">${esc(item.field.help)}</p>` : ''}
+      <div class="fm-pills"><span class="fm-pill">${esc(type)}</span><span class="fm-pill">${answered.length} response${answered.length === 1 ? '' : 's'}</span>${skipped ? `<span class="fm-pill warn">${skipped} skipped</span>` : ''}</div>
+      ${chart}
+      <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
+      <div class="fm-qlist">${list}</div>
+    </section>`;
+}
+
 function appendRecordedNote(box, label, valueText) {
   const note = document.createElement('p');
   note.className = 'fm-resp-recorded';
@@ -1013,7 +1146,11 @@ function openResponseModal(rowId) {
   if (!dialog || !body) return;
 
   const whoName = row.name || row.email || 'Respondent';
-  $('fm-resp-dlg-title').textContent = `${whoName} · Response #${index + 1}`;
+  $('fm-resp-dlg-title').textContent = `${whoName} · Response #${index + 1} of ${resp.rows.length}`;
+  const prevBtn = $('fm-resp-prev');
+  const nextBtn = $('fm-resp-next');
+  if (prevBtn) { prevBtn.disabled = index === 0; prevBtn.dataset.rid = resp.rows[index - 1]?.id || ''; }
+  if (nextBtn) { nextBtn.disabled = index === resp.rows.length - 1; nextBtn.dataset.rid = resp.rows[index + 1]?.id || ''; }
   $('fm-resp-dlg-sub').textContent = [row.email, formatHkt(row.submittedAt)].filter(Boolean).join(' · ');
 
   const answerMap = new Map((row.answers || []).map((answer) => [answer.id, answer]));
@@ -1355,6 +1492,19 @@ async function onClick(event) {
     case 'resp-refresh': loadResponses(); break;
     case 'resp-export': exportResponses(); break;
     case 'resp-view': openResponseModal(target.dataset.rid); break;
+    case 'resp-mode':
+      if (!resp) break;
+      resp.mode = target.dataset.mode === 'question' ? 'question' : 'person';
+      document.querySelectorAll('[data-act="resp-mode"]').forEach((button) => {
+        const on = button === target;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+      });
+      renderResponsesBody();
+      break;
+    case 'q-step':
+      if (resp) { resp.qIndex = (resp.qIndex || 0) + Number(target.dataset.step); renderQuestionView(); }
+      break;
     case 'resp-close': closeResponseModal(); break;
     default: break;
   }
@@ -1407,6 +1557,11 @@ function onInput(event) {
 
 function onChange(event) {
   const target = event.target;
+  if (target.id === 'fm-q-pick' && resp) {
+    resp.qIndex = Number(target.value) || 0;
+    renderQuestionView();
+    return;
+  }
   if (target.id === 'fm-log-admin' && logsState) {
     logsState.admin = target.value;
     renderLogs();
@@ -1472,6 +1627,17 @@ function onKeydown(event) {
 }
 
 // ------------------------------------------------------------------ init ----
+function refreshStatusColours() {
+  const signature = forms.map((form) => `${form.id}:${displayState(form).label}`).join('|');
+  if (signature === chipSignature) return;
+  chipSignature = signature;
+  if (ui.view === 'list') renderListBody();
+  else if (ui.view === 'responses' && resp) {
+    const holder = document.querySelector('.fm-bar-title .fm-chip');
+    if (holder) holder.outerHTML = chip(resp.form);
+  }
+}
+
 function startWatching() {
   if (unsubscribe) return;
   unsubscribe = onSnapshot(collection(ctx.db, 'forms'), (snapshot) => {
@@ -1504,6 +1670,13 @@ export function initAdminForms(options) {
     if (modal) {
       $('fm-resp-back-top')?.addEventListener('click', closeResponseModal);
       $('fm-resp-close-x')?.addEventListener('click', closeResponseModal);
+      $('fm-resp-prev')?.addEventListener('click', (event) => { if (event.currentTarget.dataset.rid) openResponseModal(event.currentTarget.dataset.rid); });
+      $('fm-resp-next')?.addEventListener('click', (event) => { if (event.currentTarget.dataset.rid) openResponseModal(event.currentTarget.dataset.rid); });
+      modal.addEventListener('keydown', (event) => {
+        if (event.target.closest('input, textarea, select')) return;
+        if (event.key === 'ArrowLeft') $('fm-resp-prev')?.click();
+        else if (event.key === 'ArrowRight') $('fm-resp-next')?.click();
+      });
       modal.addEventListener('click', (event) => {
         if (event.target.closest('[data-act="resp-close"]')) {
           closeResponseModal();
@@ -1525,5 +1698,6 @@ export function initAdminForms(options) {
     renderListShell();
   }
   startWatching();
+  if (!chipTimer) chipTimer = setInterval(refreshStatusColours, 30000);
   if (ui.view === 'list') renderListBody();
 }
