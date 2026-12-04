@@ -20,6 +20,14 @@
     ],
     "rewrites": [
       {
+        "source": "/forms",
+        "destination": "/forms.html"
+      },
+      {
+        "source": "/forms/**",
+        "destination": "/forms.html"
+      },
+      {
         "source": "/report",
         "destination": "/security_report.html"
       },
@@ -104,6 +112,15 @@
       },
       {
         "source": "/{,index,aboutus,activities,admin,background,disclaimer,feedbacks,financial,info,news,panel,photos,schedule,security_report,welfare}",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/forms{,/**}",
         "headers": [
           {
             "key": "Cache-Control",
