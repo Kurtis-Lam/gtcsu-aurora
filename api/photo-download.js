@@ -128,27 +128,22 @@ export default async function handler(req, res) {
     };
 
     await db.runTransaction(async (transaction) => {
-      const [summarySnap, photoSnap, userSnap] = await Promise.all([
-        transaction.get(summaryRef), transaction.get(photoStatsRef), transaction.get(userStatsRef)
-      ]);
-      const summary = summarySnap.exists ? summarySnap.data() : {};
-      const photoStats = photoSnap.exists ? photoSnap.data() : {};
-      const userStats = userSnap.exists ? userSnap.data() : {};
+      const userSnap = await transaction.get(userStatsRef);
       transaction.create(logRef, log);
       transaction.set(summaryRef, {
-        totalDownloads: Number(summary.totalDownloads || 0) + 1,
-        uniqueAccounts: Number(summary.uniqueAccounts ?? summary.uniquePeople ?? 0) + (userSnap.exists ? 0 : 1),
+        totalDownloads: FieldValue.increment(1),
+        uniqueAccounts: FieldValue.increment(userSnap.exists ? 0 : 1),
         lastDownloadAt: FieldValue.serverTimestamp()
       }, { merge: true });
       transaction.set(photoStatsRef, {
         photoDocId: image.id,
         photoTitle: log.photoTitle,
         folderPath: log.folderPath,
-        totalDownloads: Number(photoStats.totalDownloads || 0) + 1,
+        totalDownloads: FieldValue.increment(1),
         lastDownloadedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       transaction.set(userStatsRef, {
-        totalDownloads: Number(userStats.totalDownloads || 0) + 1,
+        totalDownloads: FieldValue.increment(1),
         lastDownloadedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     });
