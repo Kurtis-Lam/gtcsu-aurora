@@ -35,6 +35,7 @@ const lightbox = document.getElementById('lightbox');
 const lightboxImg = document.getElementById('lightbox-img');
 const lightboxTitle = document.getElementById('lightbox-title');
 const lightboxMeta = document.getElementById('lightbox-meta');
+const lightboxCounter = document.getElementById('lightbox-counter');
 const lightboxPrev = document.getElementById('lightbox-prev');
 const lightboxNext = document.getElementById('lightbox-next');
 const lightboxDownloadBtn = document.getElementById('lightbox-download-btn');
@@ -52,6 +53,10 @@ let lastMessage = null;
 let lastStatus = null;
 let pendingDownload = null;
 let lightboxImage = null;
+let lightboxList = [];
+const viewCache = new Map();
+const VIEW_CACHE_MAX = 8;
+const DOWNLOAD_CONCURRENCY = 4;
 
 const T = {
   en: {
@@ -191,6 +196,8 @@ AuroraAuth.onChange((user) => {
     selectedImageIds.clear();
     pendingDownload = null;
     lightboxImage = null;
+    lightboxList = [];
+    viewCache.clear();
     lightboxFetchSequence++;
     closeConsent();
     lightbox.classList.remove('active');
@@ -595,7 +602,7 @@ gridEl.addEventListener('click', (e) => {
   const preview = e.target.closest('[data-preview-id]');
   if (preview) {
     const image = allImages.find(img => img.id === preview.dataset.previewId);
-    if (image) openLightbox(image);
+    if (image) openLightbox(image, previewList(image.id));
     return;
   }
   const item = e.target.closest('[data-img-id]');
@@ -611,11 +618,24 @@ gridEl.addEventListener('keydown', (e) => {
   }
 });
 
+function selectionList() {
+  return allImages.filter(img => selectedImageIds.has(img.id)).sort(compareImages);
+}
+
+function previewList(startId) {
+  const selected = selectionList();
+  if (selected.length > 0 && (!startId || selectedImageIds.has(startId))) return selected;
+  return visibleImages();
+}
+
 function previewTarget() {
+  const selected = selectionList();
+  if (selected.length > 0) {
+    return (currentImageId && selectedImageIds.has(currentImageId)) ? currentImageId : selected[0].id;
+  }
   const visible = visibleImages();
   if (currentImageId && visible.some(img => img.id === currentImageId)) return currentImageId;
-  const firstSelected = visible.find(img => selectedImageIds.has(img.id));
-  return firstSelected ? firstSelected.id : null;
+  return null;
 }
 
 function syncViewControls() {
@@ -671,14 +691,38 @@ clearBtn.addEventListener('click', () => {
 previewBtn.addEventListener('click', () => {
   const id = previewTarget();
   const img = id && allImages.find(x => x.id === id);
-  if (img) openLightbox(img);
+  if (img) openLightbox(img, previewList(id));
 });
 
-async function openLightbox(img) {
+function rememberView(id, blob) {
+  viewCache.delete(id);
+  viewCache.set(id, blob);
+  while (viewCache.size > VIEW_CACHE_MAX) viewCache.delete(viewCache.keys().next().value);
+}
+
+function loadViewBlob(img, user, options = {}) {
+  const hit = viewCache.get(img.id);
+  if (hit) return Promise.resolve(hit);
+  return fetchProtectedImage(img.id, 'view', user, options).then(blob => { rememberView(img.id, blob); return blob; });
+}
+
+function prefetchNeighbours(index, sequence, user, generation) {
+  [1, -1, 2].forEach(offset => {
+    const next = lightboxList[index + offset];
+    if (!next || viewCache.has(next.id)) return;
+    loadViewBlob(next, user, {
+      isCancelled: () => sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation)
+    }).catch(() => {});
+  });
+}
+
+async function openLightbox(img, list) {
   const sequence = ++lightboxFetchSequence;
   const user = AuroraAuth.getUser();
   const generation = getPhotoCacheGeneration();
   if (!isPhotoCacheSessionCurrent(user, generation)) return;
+  if (Array.isArray(list)) lightboxList = list;
+  else if (!lightboxList.some(x => x.id === img.id)) lightboxList = visibleImages();
   lightboxImage = img;
   currentImageId = img.id;
   if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
@@ -686,30 +730,43 @@ async function openLightbox(img) {
   lightboxImg.removeAttribute('src');
   lightboxImg.alt = imageLabel(img);
   lightboxTitle.textContent = img.title || img.name || '';
-  const visible = visibleImages();
-  const index = visible.findIndex(x => x.id === img.id);
+  const index = lightboxList.findIndex(x => x.id === img.id);
   const size = formatBytes(img.bytes);
-  lightboxMeta.textContent = [index >= 0 ? `${index + 1} / ${visible.length}` : '', size !== '—' ? size : ''].filter(Boolean).join(' · ');
+  lightboxMeta.textContent = size !== '—' ? size : '';
+  lightboxCounter.textContent = index >= 0 ? `${index + 1} / ${lightboxList.length}` : '';
   lightboxPrev.disabled = index <= 0;
-  lightboxNext.disabled = index < 0 || index >= visible.length - 1;
+  lightboxNext.disabled = index < 0 || index >= lightboxList.length - 1;
   lightbox.classList.add('active');
   updateToolbar();
+
+  const knownThumb = thumbUrls.get(img.id);
+  const cachedView = viewCache.get(img.id);
+  if (cachedView) {
+    lightboxObjectUrl = URL.createObjectURL(cachedView);
+    lightboxImg.src = lightboxObjectUrl;
+    prefetchNeighbours(index, sequence, user, generation);
+    return;
+  }
+  if (knownThumb) lightboxImg.src = knownThumb;
+
+  const cancelled = () => sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation);
+  const viewPromise = loadViewBlob(img, user, { priority: true, isCancelled: cancelled });
   try {
-    const cachedThumb = await readCachedThumb(img.id, user.uid);
-    if (sequence !== lightboxFetchSequence) return;
-    if (cachedThumb) {
-      lightboxObjectUrl = URL.createObjectURL(cachedThumb);
-      lightboxImg.src = lightboxObjectUrl;
+    if (!knownThumb) {
+      const cachedThumb = await readCachedThumb(img.id, user.uid);
+      if (cancelled()) return;
+      if (cachedThumb && !lightboxImg.getAttribute('src')) {
+        lightboxObjectUrl = URL.createObjectURL(cachedThumb);
+        lightboxImg.src = lightboxObjectUrl;
+      }
     }
-    const blob = await fetchProtectedImage(img.id, 'view', user, {
-      priority: true,
-      isCancelled: () => sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation)
-    });
-    if (sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation)) return;
+    const blob = await viewPromise;
+    if (cancelled()) return;
     const nextUrl = URL.createObjectURL(blob);
     if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
     lightboxObjectUrl = nextUrl;
     lightboxImg.src = nextUrl;
+    prefetchNeighbours(index, sequence, user, generation);
   } catch {
     if (sequence === lightboxFetchSequence && !lightboxImg.getAttribute('src')) {
       lightboxTitle.textContent = `${img.title || img.name || t().photo} — ${t().unavailable}`;
@@ -719,16 +776,16 @@ async function openLightbox(img) {
 
 function stepLightbox(offset) {
   if (!lightboxImage) return;
-  const visible = visibleImages();
-  const index = visible.findIndex(x => x.id === lightboxImage.id);
-  const next = visible[index + offset];
+  const index = lightboxList.findIndex(x => x.id === lightboxImage.id);
+  const next = lightboxList[index + offset];
   if (index < 0 || !next) return;
-  openLightbox(next);
+  openLightbox(next, lightboxList);
 }
 
 const closeLightbox = () => {
   lightboxFetchSequence++;
   lightboxImage = null;
+  lightboxList = [];
   lightbox.classList.remove('active');
   if (lightboxObjectUrl) URL.revokeObjectURL(lightboxObjectUrl);
   lightboxObjectUrl = null;
@@ -856,16 +913,35 @@ async function runDownload(images) {
     const zip = images.length > 1 ? new JSZip() : null;
     let singleBlob = null;
 
-    for (let i = 0; i < images.length; i++) {
-      showProgress(t().progress(i, images.length), i / images.length);
-      const blob = await fetchProtectedDownload(images[i], batchId);
+    let completed = 0;
+    let cursor = 0;
+    let failure = null;
+    const results = new Array(images.length);
+    const worker = async () => {
+      while (!failure) {
+        const i = cursor++;
+        if (i >= images.length) return;
+        try {
+          results[i] = await fetchProtectedDownload(images[i], batchId);
+        } catch (err) {
+          failure = failure || err;
+          return;
+        }
+        completed += 1;
+        showProgress(t().progress(completed, images.length), completed / images.length * 0.95);
+      }
+    };
+    showProgress(t().progress(0, images.length), 0);
+    await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, images.length) }, worker));
+    if (failure) throw failure;
+    results.forEach((blob, i) => {
       if (zip) zip.file(`${String(i + 1).padStart(3, '0')}-${safeBaseName(images[i].name)}-aurora.jpg`, blob);
       else singleBlob = blob;
-    }
+    });
 
     if (zip) {
       showProgress(t().packaging, 0.97);
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true });
       saveBlob(zipBlob, 'aurora-photos.zip');
     } else {
       saveBlob(singleBlob, `${safeBaseName(images[0].name)}-aurora.jpg`);
