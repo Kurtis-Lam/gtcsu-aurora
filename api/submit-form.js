@@ -1,0 +1,218 @@
+import { verifyRequestAppCheck } from './_lib/app-check.js';
+import { FieldValue } from 'firebase-admin/firestore';
+import { getServices, withTimeout } from './_lib/firebase.js';
+import { guard, body, bearerToken } from './_lib/http.js';
+import { verifySchoolUser } from './_lib/auth.js';
+import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
+import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
+
+export const config = { maxDuration: 30 };
+
+const FORM_ID = /^[a-z0-9]{12}$/;
+const FIELD_ID = /^[A-Za-z0-9_-]{1,32}$/;
+const MAX_SHORT = 500;
+const MAX_PARAGRAPH = 3000;
+
+class FormError extends Error {
+  constructor(status, code, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.extra = extra;
+  }
+}
+
+const isPlainObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
+
+function validDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+// Checks the submitted answers against the form as it is stored right now.
+// Returns the normalised answers to store, or a map of fieldId -> problem.
+function checkAnswers(fields, submitted) {
+  const answers = [];
+  const errors = {};
+  const source = isPlainObject(submitted) ? submitted : {};
+
+  for (const field of Array.isArray(fields) ? fields : []) {
+    if (!isPlainObject(field) || typeof field.id !== 'string' || !FIELD_ID.test(field.id)) continue;
+    if (field.type === 'section') continue;
+
+    const required = field.required === true;
+    const options = Array.isArray(field.options) ? field.options.map(String) : [];
+    const raw = source[field.id];
+    let value;
+
+    switch (field.type) {
+      case 'short':
+      case 'paragraph': {
+        const limit = field.type === 'short' ? MAX_SHORT : MAX_PARAGRAPH;
+        value = typeof raw === 'string' ? raw.trim() : '';
+        if (typeof raw !== 'undefined' && typeof raw !== 'string') errors[field.id] = 'invalid';
+        else if (value.length > limit) errors[field.id] = 'too_long';
+        else if (required && !value) errors[field.id] = 'required';
+        break;
+      }
+      case 'radio':
+      case 'dropdown': {
+        value = typeof raw === 'string' ? raw : '';
+        if (value && !options.includes(value)) errors[field.id] = 'invalid';
+        else if (required && !value) errors[field.id] = 'required';
+        break;
+      }
+      case 'checkbox': {
+        value = Array.isArray(raw) ? raw : [];
+        if (value.some((item) => typeof item !== 'string' || !options.includes(item)) || new Set(value).size !== value.length) {
+          errors[field.id] = 'invalid';
+        } else if (required && value.length === 0) {
+          errors[field.id] = 'required';
+        }
+        break;
+      }
+      case 'scale': {
+        const min = Number.isInteger(field.min) ? field.min : 1;
+        const max = Number.isInteger(field.max) ? field.max : 5;
+        const number = typeof raw === 'string' && raw !== '' ? Number(raw) : (typeof raw === 'number' ? raw : null);
+        if (number === null) {
+          value = '';
+          if (required) errors[field.id] = 'required';
+        } else if (!Number.isInteger(number) || number < min || number > max) {
+          value = '';
+          errors[field.id] = 'invalid';
+        } else {
+          value = number;
+        }
+        break;
+      }
+      case 'date': {
+        value = typeof raw === 'string' ? raw : '';
+        if (value && !validDate(value)) errors[field.id] = 'invalid';
+        else if (required && !value) errors[field.id] = 'required';
+        break;
+      }
+      default:
+        continue;
+    }
+
+    answers.push({
+      id: field.id,
+      type: field.type,
+      label: String(field.label || '').slice(0, 300),
+      value: Array.isArray(value) ? value : (value ?? '')
+    });
+  }
+
+  return { answers, errors };
+}
+
+function describeClosed(form, now) {
+  if (form.status === 'closed') return 'closed';
+  const deadline = form.deadline?.toMillis?.();
+  if (typeof deadline === 'number' && now >= deadline) return 'deadline';
+  return 'full';
+}
+
+export default async function handler(req, res) {
+  if (!guard(req, res, 'POST')) return;
+  if (!(await verifyRequestAppCheck(req, res))) return;
+
+  try {
+    const user = await verifySchoolUser(bearerToken(req));
+    if (!user) {
+      return res.status(403).json({ error: 'Please log in with your school email.', code: 'NOT_SCHOOL_EMAIL' });
+    }
+
+    const { db } = getServices();
+    const quota = await takeRateLimit(db, RATE_LIMITS.submitForm, String(user.uid));
+    if (!quota.allowed) {
+      res.setHeader('Retry-After', String(quota.retryAfterSeconds));
+      return res.status(429).json({ error: 'Too many attempts. Please wait a moment and try again.', code: 'RATE_LIMITED', retryAfterSeconds: quota.retryAfterSeconds });
+    }
+
+    const { formId, answers: submitted, revision: seenRevision, language } = body(req);
+    if (typeof formId !== 'string' || !FORM_ID.test(formId)) {
+      return res.status(400).json({ error: 'This form link is not valid.', code: 'INVALID_INPUT' });
+    }
+
+    const formRef = db.collection('forms').doc(formId);
+    const responseRef = formRef.collection('responses').doc(user.uid);
+    const subscriptionRef = db.collection('newsSubscriptions').doc(user.uid);
+
+    const result = await withTimeout(db.runTransaction(async (transaction) => {
+      const [formSnap, responseSnap, subscriptionSnap] = await transaction.getAll(formRef, responseRef, subscriptionRef);
+
+      if (!formSnap.exists || formSnap.data().status === 'draft') {
+        throw new FormError(404, 'FORM_NOT_FOUND', 'This form is not available.');
+      }
+      const form = formSnap.data();
+      if (responseSnap.exists) {
+        throw new FormError(409, 'ALREADY_SUBMITTED', 'You have already submitted this form. Each person can submit once.');
+      }
+
+      const now = Date.now();
+      const deadline = form.deadline?.toMillis?.();
+      const limit = Number.isInteger(form.maxResponses) ? form.maxResponses : null;
+      const count = Number(form.responseCount) || 0;
+      const isOpen = form.status === 'published'
+        && !(typeof deadline === 'number' && now >= deadline)
+        && !(limit !== null && count >= limit);
+      if (!isOpen) {
+        const reason = describeClosed(form, now);
+        throw new FormError(409, reason === 'full' ? 'FORM_FULL' : 'FORM_CLOSED', 'This form is no longer accepting responses.', { reason });
+      }
+
+      const { answers, errors } = checkAnswers(form.fields, submitted);
+      if (Object.keys(errors).length) {
+        const stale = Number.isInteger(seenRevision) && seenRevision !== form.revision;
+        throw new FormError(stale ? 409 : 400, stale ? 'FORM_UPDATED' : 'INVALID_INPUT',
+          stale ? 'This form was updated while you were filling it in. Please reload the page.' : 'Please check your answers.',
+          { errors });
+      }
+
+      transaction.create(responseRef, {
+        uid: user.uid,
+        email: user.email,
+        name: String(user.name || user.email).slice(0, 200),
+        formRevision: Number(form.revision) || 1,
+        answers,
+        submittedAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(formRef, { responseCount: count + 1 });
+
+      // Filling in a form also signs the student up for news emails. An earlier
+      // explicit unsubscribe is respected: only a missing record is created.
+      let subscribed = false;
+      if (!subscriptionSnap.exists) {
+        transaction.create(subscriptionRef, {
+          uid: user.uid,
+          email: user.email,
+          language: language === 'zh' ? 'zh' : 'en',
+          subscribed: true,
+          createdAt: FieldValue.serverTimestamp()
+        });
+        subscribed = true;
+      } else {
+        subscribed = subscriptionSnap.data().subscribed === true;
+      }
+
+      return { subscribed, spotsLeft: limit === null ? null : Math.max(0, limit - count - 1) };
+    }, { maxAttempts: 8 }), 20000, 'form submission');
+
+    return res.status(200).json({ ok: true, ...result, submittedAt: Date.now() });
+  } catch (error) {
+    if (error instanceof FormError) {
+      return res.status(error.status).json({ error: error.message, code: error.code, ...error.extra });
+    }
+    if (isQuotaError(error)) return sendQuotaUnavailable(res, 'Your response could not be saved.');
+    if (error?.code === 10 || error?.code === 'aborted' || /ABORTED|too much contention/i.test(String(error?.message))) {
+      res.setHeader('Retry-After', '3');
+      return res.status(503).json({ error: 'Many people are submitting right now. Please try again in a few seconds.', code: 'BUSY' });
+    }
+    console.error('Form submission failed:', error);
+    return res.status(500).json({ error: 'Something went wrong. Your response was not saved, please try again.', code: 'SERVER_ERROR' });
+  }
+}
