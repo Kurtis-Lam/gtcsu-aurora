@@ -36,6 +36,25 @@ service cloud.firestore {
         && (!('details' in d) || d.details is map);
     }
 
+    function validFormDoc(d) {
+      return d.keys().hasOnly([
+          'title', 'description', 'confirmation', 'status', 'fields', 'maxResponses', 'deadline',
+          'responseCount', 'revision', 'createdAt', 'createdByName', 'updatedAt', 'updatedByName', 'publishedAt'
+        ])
+        && d.keys().hasAll(['title', 'status', 'fields', 'responseCount', 'revision', 'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && isValidString(d.get('description', ''), 2000)
+        && isValidString(d.get('confirmation', ''), 1000)
+        && d.status in ['draft', 'published', 'closed']
+        && d.fields is list && d.fields.size() <= 60
+        && (d.get('maxResponses', null) == null
+            || (d.maxResponses is int && d.maxResponses >= 1 && d.maxResponses <= 100000))
+        && (d.get('deadline', null) == null || d.deadline is timestamp)
+        && d.responseCount is int && d.responseCount >= 0
+        && d.revision is int && d.revision >= 1
+        && (d.status != 'draft' || d.responseCount == 0);
+    }
+
     match /adminCheck/{id} {
       allow read: if isAdmin();
       allow write: if false;
@@ -135,6 +154,55 @@ service cloud.firestore {
 
     match /analyticsRateLimits/{id} {
       allow read, write: if false;
+    }
+
+    // Forms. Students (verified school accounts) may read published or closed
+    // forms by ID and their own response. All responses are written by
+    // api/submit-form.js (Admin SDK), which enforces the one-response-per-account
+    // rule, the response limit and the deadline inside a transaction.
+    match /forms/{formId} {
+      allow get: if isAdmin()
+        || (isSchoolUser() && resource.data.status in ['published', 'closed']);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && formId.matches('^[a-z0-9]{12}$')
+        && validFormDoc(request.resource.data)
+        && request.resource.data.status == 'draft'
+        && request.resource.data.responseCount == 0
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && validFormDoc(request.resource.data)
+        && request.resource.data.responseCount == resource.data.responseCount
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin()
+        && resource.data.status == 'draft'
+        && resource.data.responseCount == 0;
+
+      match /responses/{uid} {
+        allow get: if isAdmin() || (isSchoolUser() && request.auth.uid == uid);
+        allow list: if isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /formAdminLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isValidAdminLog([
+        'form.create', 'form.update', 'form.publish', 'form.unpublish',
+        'form.close', 'form.reopen', 'form.delete',
+        'form.responses.view', 'form.responses.export'
+      ]);
+      allow update, delete: if false;
+    }
+
+    // Who sent which news email and when. Written only by api/publish-news.js.
+    match /newsEmailStatus/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /newsDeliveries/{id} {
