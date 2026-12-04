@@ -112,6 +112,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
             <span>Supporters</span>
           </button>
+          <button class="tab-btn" id="tab-students-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="8" r="4"/><path d="M3 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M19 8l2 2-2 2"/></svg>
+            <span>Student Lookup</span>
+          </button>
 
           <div class="nav-label">Content</div>
           <button class="tab-btn" id="tab-news-btn" type="button">
@@ -471,6 +475,7 @@
               <thead>
                 <tr>
                   <th>Supporter (Account / Device)</th>
+                  <th>Student</th>
                   <th>Votes Cast</th>
                   <th>Last Vote</th>
                   <th>Cooldown Status</th>
@@ -500,7 +505,7 @@
             <div class="sl-table-wrap">
               <table class="sl-table">
                 <thead>
-                  <tr><th>Time</th><th>Account</th><th>IP address</th><th>Device</th><th>Retention</th></tr>
+                  <tr><th>Time</th><th>Account</th><th>Student</th><th>IP address</th><th>Device</th><th>Retention</th></tr>
                 </thead>
                 <tbody id="sl-body">
                   <tr><td colspan="5" class="sl-empty">Open this tab to load support logs.</td></tr>
@@ -526,6 +531,26 @@
             <p id="admins-status" class="chart-sub">Loading…</p>
             <div class="audit-table-wrap"><table class="audit-table" style="min-width:760px;font-size:0.84rem;"><thead><tr><th>Account</th><th>Name</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>UID</th></tr></thead><tbody id="admins-table-body"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody></table></div>
             <p class="log-note">To add or remove an admin, run <code>node scripts/set-admin-claims.js &lt;email&gt;</code> (add <code>--revoke</code> to remove). The person must sign out and back in afterwards.</p>
+          </div>
+        </section>
+
+        <!-- ================  Student Lookup  ================ -->
+        <section id="students-section" class="view hidden">
+          <div class="card">
+            <div class="news-admin-toolbar">
+              <div>
+                <h3 class="chart-title">Student lookup</h3>
+                <p class="chart-sub">Search by student ID, name, nickname, class, class teacher or classroom. Every word you type must match.</p>
+              </div>
+              <button class="nav-btn" id="stu-refresh-btn" type="button">Refresh</button>
+            </div>
+            <div class="search-wrap" style="max-width:none;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input id="stu-search" class="input-text" type="search" placeholder="e.g. 201095, Jasper, 7A, Doris Cheung, Room 302" autocomplete="off" aria-label="Search students">
+            </div>
+            <p id="stu-count" class="chart-sub" aria-live="polite"></p>
+            <div class="audit-table-wrap"><table class="audit-table stu-table" style="min-width:760px;font-size:0.84rem;"><thead><tr><th>Student ID</th><th>Name</th><th>Nickname</th><th>Class · No.</th><th>Gender</th><th>Class Teacher(s)</th><th>Classroom</th></tr></thead><tbody id="stu-body"><tr><td colspan="7" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <p class="log-note">The roster is stored in Firestore and only admins can read it. To update it, export the sheet as CSV and run <code>node scripts/upload-students.mjs &lt;roster.csv&gt;</code>.</p>
           </div>
         </section>
 
@@ -557,7 +582,7 @@
           <div class="chart-card">
             <h3 class="chart-title">Download history</h3>
             <p class="chart-sub" style="margin:4px 0 16px;">Network addresses are not stored in raw form. When IP_HASH_SECRET is configured, the record contains a keyed, non-reversible IP hash to correlate repeated requests. Device and browser are broad classifications derived from the user-agent string.</p>
-            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>UID</th><th>Photo / folder</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th>Output</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>Student</th><th>UID</th><th>Photo / folder</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th>Output</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
             <p id="photo-audit-caption" class="log-note" style="margin-top:12px;"></p>
           </div>
         </section>
@@ -727,6 +752,7 @@
               <th>Page</th>
               <th>Action</th>
               <th>User / Account</th>
+              <th>Student</th>
               <th>Hong Kong Time (HKT)</th>
               <th>Time Ago</th>
             </tr>
