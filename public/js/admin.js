@@ -27,6 +27,8 @@ import { fetchPhotoBlob, formatBytes as formatPhotoBytes } from './photo-loader.
 import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
+import { initAdminStudents } from './admin-students.js';
+import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, studentNameHtml, studentLabelText } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
@@ -187,6 +189,7 @@ const tabPhotoAuditBtn = document.getElementById('tab-photo-audit-btn');
 const tabAdminsBtn = document.getElementById('tab-admins-btn');
 const tabNewsBtn = document.getElementById('tab-news-btn');
 const tabFormsBtn = document.getElementById('tab-forms-btn');
+const tabStudentsBtn = document.getElementById('tab-students-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
@@ -196,6 +199,7 @@ const photoAuditSection = document.getElementById('photo-audit-section');
 const adminsSection = document.getElementById('admins-section');
 const newsSection = document.getElementById('news-section');
 const formsSection = document.getElementById('forms-section');
+const studentsSection = document.getElementById('students-section');
 
 const ALL_TABS = [
   { btn: tabAnalyticsBtn, section: analyticsSection, onShow: null,
@@ -213,7 +217,9 @@ const ALL_TABS = [
   { btn: tabNewsBtn, section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
     title: 'News', sub: 'Write, publish and email announcements' },
   { btn: tabFormsBtn, section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE }),
-    title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses' }
+    title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses' },
+  { btn: tabStudentsBtn, section: studentsSection, onShow: () => initAdminStudents(),
+    title: 'Student Lookup', sub: 'Find a student by ID, name, nickname, class teacher or classroom' }
 ];
 const TAB_PHOTOS = ALL_TABS[3];
 
@@ -366,6 +372,7 @@ function stopListeners() {
   analyticsSyncedAt = 0;
   analyticsFullAt = 0;
   supportersLoadedAt = 0;
+  clearStudentRoster();
   if (analyticsRenderTimer) { clearTimeout(analyticsRenderTimer); analyticsRenderTimer = null; }
   analyticsPendingSnapshot = null;
   analyticsRenderedOnce = false;
@@ -457,6 +464,7 @@ onAuthStateChanged(auth, async (user) => {
   loadAnalyticsData();
   loadAdminFeedbacks();
   loadSupportersData();
+  loadStudentRoster().catch(() => {});
 
   const keys = ['analytics', 'feedback', 'supporters'];
   let finished = 0;
@@ -667,10 +675,10 @@ function renderAnalyticsSnapshot(querySnapshot) {
       }
 
       if (openDate && !isNaN(openDate.getTime())) {
-        allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel });
+        allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel, email: data.userEmail || '' });
       }
       if (closeDate && !isNaN(closeDate.getTime())) {
-        allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel });
+        allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel, email: data.userEmail || '' });
       }
     });
 
@@ -928,6 +936,7 @@ function renderLogPreview() {
           <span class="page-pill" style="background-color: ${pColor};">${escapeHtml(log.path)}</span>
           <span class="event-tag ${isOpened ? 'opened' : 'closed'}">${log.event.toUpperCase()}</span>
           ${userInfo}
+          ${log.email && studentLabelText(log.email) ? `<span class="log-user-tag">${escapeHtml(studentLabelText(log.email))}</span>` : ''}
         </div>
         <div style="text-align: right;">
           <div class="log-time-ago">${relativeAgo}</div>
@@ -952,7 +961,7 @@ function renderLogsModal() {
   const pageLogs = allActivityLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
 
   if (!pageLogs.length) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No logs available</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No logs available</td></tr>`;
   } else {
     let rows = '';
     pageLogs.forEach(log => {
@@ -966,6 +975,7 @@ function renderLogsModal() {
           <td><span class="page-pill" style="background-color: ${pColor};">${escapeHtml(log.path)}</span></td>
           <td><span class="event-tag ${isOpened ? 'opened' : 'closed'}">${log.event.toUpperCase()}</span></td>
           <td>${userText}</td>
+          <td>${studentNameHtml(log.email)}</td>
           <td style="font-family: monospace;">${formatHKTTime(log.date)}</td>
           <td><strong style="color: var(--aurora-cyan);">${getRelativeTimeAgo(log.date)}</strong></td>
         </tr>
@@ -1143,6 +1153,7 @@ function renderFeedbackList() {
             <span class="embed-who">
               <span class="embed-name">${escapeHtml(name)}</span>
               ${named && item.userName && item.userEmail ? `<span class="embed-email">${escapeHtml(item.userEmail)}</span>` : ''}
+              ${named && item.userEmail && studentLabelText(item.userEmail) ? `<span class="embed-email">Student: ${escapeHtml(studentLabelText(item.userEmail))}</span>` : ''}
             </span>
             <span class="embed-time" title="${escapeHtml(submitted)}">${escapeHtml(ago)}</span>
           </div>
@@ -1245,7 +1256,7 @@ async function loadSupporterList() {
     renderSupportersTable();
   } catch (err) {
     console.error('Could not load supporters:', err);
-    $id('supporters-table-body').innerHTML = `<tr><td colspan="5" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
+    $id('supporters-table-body').innerHTML = `<tr><td colspan="6" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
   } finally {
     loads?.supporters.resolve();
   }
@@ -1283,7 +1294,7 @@ function renderSupportersTable() {
   document.getElementById('kpi-unique-supporters').textContent = latestSupporterDocs.filter(s => supporterKind(s) !== 'account').length.toLocaleString();
 
   if (!latestSupporterDocs.length) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No supporters yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No supporters yet.</td></tr>`;
     document.getElementById('kpi-last-support').textContent = 'None yet';
     return;
   }
@@ -1317,6 +1328,7 @@ function renderSupportersTable() {
     rows += `
       <tr class="clickable-row" data-id="${escapeHtml(s.id)}">
         <td title="Click to view details">${supporterCellHtml(s)}</td>
+        <td>${studentNameHtml(supporterEmail(s))}</td>
         <td>${supporterClicks(s).toLocaleString()}</td>
         <td><strong style="color: var(--support-blue);">${lastClickDate ? getRelativeTimeAgo(lastClickDate) : 'N/A'}</strong></td>
         <td>${cooldownLabel}</td>
@@ -1390,13 +1402,14 @@ function renderPhotoDownloadAudit() {
     <tr>
       <td>${auditEsc(auditHkt(item.eventTime || item.downloadedAt))}</td>
       <td>${auditEsc(item.email || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.displayName || '')}</span></td>
+      <td>${studentNameHtml(item.email)}</td>
       <td title="${auditEsc(item.uid || '')}">${auditEsc(item.uid || '—')}</td>
       <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.folderPath || 'Uncategorized')}</span></td>
       <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br><span style="color:rgba(223,246,242,.5);">Batch: ${auditEsc(item.batchId || 'single')}</span></td>
       <td>${auditEsc(item.device || 'Unknown')} / ${auditEsc(item.browser || 'Unknown')}</td>
       <td title="Keyed IP hash; not a raw IP">${auditEsc(item.networkHash || 'Not configured')}</td>
       <td>${auditEsc(item.outputFormat || 'jpg')}<br>${Number(item.outputBytes || 0).toLocaleString()} bytes</td>
-    </tr>`).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+    </tr>`).join('') : '<tr><td colspan="9">No matching download records.</td></tr>';
 
   const popularBody = document.getElementById('photo-audit-popular-body');
   const popular = photoAuditPhotoStats.filter(item => item.photoDocId).sort((a, b) => Number(b.totalDownloads || 0) - Number(a.totalDownloads || 0)).slice(0, 20);
@@ -2853,4 +2866,11 @@ $id('plog-filters').addEventListener('click', e => {
   if (!btn) return;
   $id('plog-filters').querySelectorAll('.dest-btn').forEach(b => b.classList.toggle('active', b === btn));
   photoLogView.setGroup(btn.getAttribute('data-pa'));
+});
+
+onStudentRosterChange(() => {
+  if (latestSupporterDocs.length) renderSupportersTable();
+  if (photoAuditLogs.length) renderPhotoDownloadAudit();
+  if (allActivityLogs.length) { renderLogPreview(); renderLogsModal(); }
+  if (feedbackItems.length) renderFeedbackList();
 });
