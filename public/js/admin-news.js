@@ -38,16 +38,15 @@ const messages = {
     draft:'Draft', edit:'Edit', remove:'Delete', restore:'Restore', logs:'Activity log',
     save:'Saving draft…', saved:'Draft saved automatically.', saveFailed:'Draft could not be saved.',
     publishing:'Publishing…', confirmPublish:'Publish this announcement? Students will be able to read it immediately.',
+    confirmPublishEdit:'Publish the edited announcement? The old version will be permanently deleted and the new version will be published and emailed to subscribers as a new announcement.',
+    confirmPublishTitle:'Publish announcement', confirmDeleteTitle:'Delete announcement', confirmRestoreTitle:'Restore announcement',
+    confirmDraftTitle:'Delete draft', confirmDraft:'Permanently delete this draft?', notice:'Notice', publish:'Publish',
     missing:'Complete both language titles and announcement texts before publishing.',
-    missingEnglish:'Enter an English title and announcement before continuing.',
-    missingChinese:'Enter a Traditional Chinese title and announcement before reviewing.',
     confirmDelete:'Move this announcement to deleted items?', confirmRestore:'Restore and republish this announcement?',
-    close:'Close', translationEmpty:'Enter the source text before translating.',
-    translating:'Translating…', translateFailed:'Translation failed. Check the server translation configuration and try again.',
+    ok:'OK', cancel:'Cancel',
     pastNews:'Past news', sendEmails:'Send / retry subscriber emails',
     emailResult:(sent,failed,skipped) => `Email delivery: ${sent} sent, ${failed} failed, ${skipped} already sent.`,
     emailFailed:'Could not send news emails. The announcement is published; use Send / retry subscriber emails to try again.',
-    eta:(seconds) => `Estimated time left: about ${seconds} seconds`,
     noLogs:'No activity has been recorded.', saveFirst:'Start typing to create an auto-saved draft.',
     subscribers:'News subscribers', subActive:'active', subLoading:'Loading subscribers…',
     subFailed:'Could not load subscribers.', subSearch:'Search by email…', subRefresh:'Refresh',
@@ -56,49 +55,12 @@ const messages = {
     subEmail:'Email', subLanguage:'Language', subStatus:'Status', subSince:'Subscribed on', subUntil:'Unsubscribed on',
     subStatusActive:'Subscribed', subStatusOff:'Unsubscribed', subEmpty:'No subscribers match.',
     subShowing:(shown,total) => `Showing ${shown} of ${total}`
-  },
-  zh: {
-    loading:'正在載入公告……', loadFailed:'無法載入公告。',
-    empty:'尚未有公告或草稿。', published:'已發布', deleted:'已刪除',
-    draft:'草稿', edit:'編輯', remove:'刪除', restore:'還原', logs:'操作紀錄',
-    save:'正在儲存草稿……', saved:'草稿已自動儲存。', saveFailed:'無法儲存草稿。',
-    publishing:'正在發布……', confirmPublish:'要發布此公告嗎？學生將可立即閱讀。',
-    missing:'發布前請填寫中英文標題及公告內容。',
-    missingEnglish:'請先填寫英文標題及公告內容。',
-    missingChinese:'請填寫繁體中文標題及公告內容以檢查版本。',
-    confirmDelete:'要將此公告移至已刪除項目嗎？', confirmRestore:'要還原並重新發布此公告嗎？',
-    close:'關閉', translationEmpty:'請先輸入要翻譯的內容。',
-    translating:'正在翻譯……', translateFailed:'翻譯失敗。請檢查伺服器翻譯設定後再試。',
-    pastNews:'過往消息', sendEmails:'發送／重試訂閱者電郵',
-    emailResult:(sent,failed,skipped) => `電郵發送：已寄出 ${sent} 封，失敗 ${failed} 封，已發送 ${skipped} 封。`,
-    emailFailed:'無法發送消息電郵。公告已發布；請使用「發送／重試訂閱者電郵」再試。',
-    eta:(seconds) => `預計剩餘時間：約 ${seconds} 秒`,
-    noLogs:'尚未有操作紀錄。', saveFirst:'輸入內容後便會自動建立草稿。',
-    subscribers:'消息訂閱者', subActive:'位訂閱中', subLoading:'正在載入訂閱者……',
-    subFailed:'無法載入訂閱者。', subSearch:'以電郵搜尋……', subRefresh:'重新整理',
-    subFilterActive:'僅顯示訂閱中', subFilterUnsub:'僅顯示已取消', subFilterAll:'全部',
-    subStatActive:'訂閱中', subStatUnsub:'已取消訂閱', subStatTotal:'總登記數',
-    subEmail:'電郵', subLanguage:'語言', subStatus:'狀態', subSince:'訂閱時間', subUntil:'取消訂閱時間',
-    subStatusActive:'訂閱中', subStatusOff:'已取消', subEmpty:'沒有符合的訂閱者。',
-    subShowing:(shown,total) => `顯示 ${shown} / ${total}`
   }
 };
 
-const lang = () => localStorage.getItem('aurora_news_admin_lang') === 'zh' ? 'zh' : 'en';
-const t = () => messages[lang()];
+const t = () => messages.en;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const timeMillis = value => value?.toMillis?.() || 0;
-
-function setLanguage(language) {
-  localStorage.setItem('aurora_news_admin_lang', language);
-  document.querySelectorAll('.news-i18n').forEach(element => {
-    const translated = element.getAttribute(`data-${language}`);
-    if (translated) element.textContent = translated;
-  });
-  $('news-language-btn').textContent = language === 'en' ? '繁體中文' : 'English';
-  renderNewsList();
-  renderSubscribers();
-}
 
 function setEditorStatus(message, isError = false) {
   const status = $('news-editor-status');
@@ -110,6 +72,10 @@ function editorValues() {
   return Object.fromEntries(fields.map(field => [field, $(fieldElements[field]).value.trim()]));
 }
 
+function setModalOpen(open) {
+  document.body.classList.toggle('news-modal-open', open);
+}
+
 async function showEditor(nextEditor, values = {}) {
   if (editor && editorDirty) {
     clearTimeout(saveTimer);
@@ -119,18 +85,11 @@ async function showEditor(nextEditor, values = {}) {
   editor = nextEditor;
   editorDirty = false;
   fields.forEach(field => { $(fieldElements[field]).value = values[field] || ''; });
+  $('news-editor-title').textContent = editor.newsId ? 'Edit announcement' : 'New announcement';
+  setModalOpen(true);
   $('news-editor').showModal();
-  showNewsStep('en');
   setEditorStatus(editor.draftId ? t().saved : t().saveFirst);
   $('news-title-en').focus();
-}
-
-function showNewsStep(step) {
-  ['en', 'zh', 'review'].forEach(name => {
-    $(`news-step-${name}`).classList.toggle('hidden', name !== step);
-  });
-  $('news-back-btn').classList.toggle('hidden', step !== 'zh');
-  $('news-publish-btn').classList.toggle('hidden', step !== 'review');
 }
 
 async function closeEditor(savePending = false) {
@@ -140,9 +99,41 @@ async function closeEditor(savePending = false) {
     if (editorDirty && !(await saveDraft())) return;
   }
   $('news-editor').close();
+  setModalOpen(false);
   editor = null;
   editorDirty = false;
 }
+
+function askConfirm({ title, message, confirmText = t().ok, cancelText = t().cancel, danger = false, hideCancel = false }) {
+  const dialog = $('news-confirm');
+  const ok = $('news-confirm-ok');
+  const cancel = $('news-confirm-cancel');
+  $('news-confirm-title').textContent = title;
+  $('news-confirm-message').textContent = message;
+  ok.textContent = confirmText;
+  cancel.textContent = cancelText;
+  cancel.classList.toggle('hidden', hideCancel);
+  ok.classList.toggle('nav-btn-danger', danger);
+  return new Promise(resolve => {
+    const finish = result => {
+      ok.removeEventListener('click', onOk);
+      cancel.removeEventListener('click', onCancel);
+      dialog.removeEventListener('cancel', onEsc);
+      dialog.close();
+      resolve(result);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onEsc = event => { event.preventDefault(); finish(false); };
+    ok.addEventListener('click', onOk);
+    cancel.addEventListener('click', onCancel);
+    dialog.addEventListener('cancel', onEsc);
+    dialog.showModal();
+    (hideCancel ? ok : cancel).focus();
+  });
+}
+
+const showNotice = message => askConfirm({ title:t().notice, message, hideCancel:true });
 
 function scheduleSave() {
   if (!editor) return;
@@ -226,7 +217,7 @@ async function loadNewsData() {
 const formatDate = value => {
   const ms = timeMillis(value);
   if (!ms) return '—';
-  return new Date(ms).toLocaleString(lang() === 'zh' ? 'zh-HK' : 'en-HK', { dateStyle:'medium', timeStyle:'short' });
+  return new Date(ms).toLocaleString('en-HK', { dateStyle:'medium', timeStyle:'short' });
 };
 
 async function loadSubscribers() {
@@ -320,8 +311,8 @@ function renderNewsList() {
   const draftCards = sortedDrafts.map(draft => `
     <article class="news-admin-card">
       <strong>${escapeHtml(t().draft)}</strong>
-      <h3>${escapeHtml(draft.titleEn || draft.titleZh || (lang() === 'zh' ? '未命名草稿' : 'Untitled draft'))}</h3>
-      <div>${escapeHtml(draft.newsId ? (lang() === 'zh' ? '編輯中的公告' : 'Editing an announcement') : (lang() === 'zh' ? '新公告草稿' : 'New announcement draft'))}</div>
+      <h3>${escapeHtml(draft.titleEn || draft.titleZh || 'Untitled draft')}</h3>
+      <div>${escapeHtml(draft.newsId ? 'Editing an announcement' : 'New announcement draft')}</div>
       <div class="news-admin-actions"><button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button><button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button></div>
     </article>`).join('');
 
@@ -355,29 +346,6 @@ function startNewDraft() {
   showEditor({ newsId:null, draftId:null });
 }
 
-function continueToChinese() {
-  const values = editorValues();
-  if (!values.titleEn || !values.bodyEn) {
-    setEditorStatus(t().missingEnglish, true);
-    return;
-  }
-  showNewsStep('zh');
-  $('news-title-zh').focus();
-}
-
-function reviewDraft() {
-  const values = editorValues();
-  if (!values.titleZh || !values.bodyZh) {
-    setEditorStatus(t().missingChinese, true);
-    return;
-  }
-  $('news-review-title-en').textContent = values.titleEn;
-  $('news-review-body-en').textContent = values.bodyEn;
-  $('news-review-title-zh').textContent = values.titleZh;
-  $('news-review-body-zh').textContent = values.bodyZh;
-  showNewsStep('review');
-}
-
 function editDraft(draftId) {
   const draft = drafts.find(item => item.id === draftId);
   if (draft) showEditor({ newsId:draft.newsId || null, draftId:draft.id }, draft);
@@ -405,40 +373,50 @@ async function publishDraft() {
     setEditorStatus(t().missing, true);
     return;
   }
-  if (!window.confirm(t().confirmPublish)) return;
+  const oldId = editor.newsId || null;
+  const confirmed = await askConfirm({
+    title:t().confirmPublishTitle,
+    message:oldId ? t().confirmPublishEdit : t().confirmPublish,
+    confirmText:t().publish
+  });
+  if (!confirmed) return;
   $('news-publish-btn').disabled = true;
   setEditorStatus(t().publishing);
   try {
     if (!(await saveDraft())) throw new Error(t().saveFailed);
     const { actorName, actorEmail } = await actorDetails();
+    const articleRef = doc(collection(services.db, 'news'));
     const batch = writeBatch(services.db);
-    const articleRef = editor.newsId ? doc(services.db, 'news', editor.newsId) : doc(collection(services.db, 'news'));
-    const existing = editor.newsId ? newsItems.find(item => item.id === editor.newsId) : null;
-    const content = {
+    batch.set(articleRef, {
       ...values,
       status:'published',
       deleted:false,
-      revision:(Number(existing?.revision) || 0) + 1,
+      revision:1,
       updatedAt:serverTimestamp(),
-      ...(existing ? {} : { createdAt:serverTimestamp(), publishedAt:serverTimestamp() })
-    };
-    if (existing) batch.update(articleRef, content);
-    else batch.set(articleRef, content);
-    const logRef = doc(collection(articleRef, 'logs'));
-    batch.set(logRef, {
-      action:existing ? 'edited' : 'announced',
+      createdAt:serverTimestamp(),
+      publishedAt:serverTimestamp()
+    });
+    batch.set(doc(collection(articleRef, 'logs')), {
+      action:oldId ? 'edited' : 'announced',
       actorName,
       actorEmail,
       timestamp:serverTimestamp()
     });
+    if (oldId) {
+      const oldRef = doc(services.db, 'news', oldId);
+      const oldLogs = await getDocs(collection(oldRef, 'logs'));
+      oldLogs.docs.forEach(item => batch.delete(item.ref));
+      batch.delete(oldRef);
+      drafts.filter(item => item.newsId === oldId).forEach(item => batch.delete(doc(services.db, 'newsDrafts', item.id)));
+    }
     if (editor.draftId) batch.delete(doc(services.db, 'newsDrafts', editor.draftId));
     await batch.commit();
     try {
       const delivery = await sendNewsEmails(articleRef.id, false);
-      if (delivery.failed) window.alert(t().emailResult(delivery.sent, delivery.failed, delivery.skipped));
+      if (delivery.failed) await showNotice(t().emailResult(delivery.sent, delivery.failed, delivery.skipped));
     } catch (error) {
       console.error('Announcement published, but subscriber emails could not be delivered:', error);
-      window.alert(t().emailFailed);
+      await showNotice(t().emailFailed);
     }
     await closeEditor();
     await loadNewsData();
@@ -451,8 +429,7 @@ async function publishDraft() {
 }
 
 async function removeDraft(draftId) {
-  const question = lang() === 'zh' ? '要永久刪除此草稿嗎？' : 'Permanently delete this draft?';
-  if (!window.confirm(question)) return;
+  if (!(await askConfirm({ title:t().confirmDraftTitle, message:t().confirmDraft, confirmText:t().remove, danger:true }))) return;
   try {
     await deleteDoc(doc(services.db, 'newsDrafts', draftId));
     drafts = drafts.filter(item => item.id !== draftId);
@@ -460,13 +437,18 @@ async function removeDraft(draftId) {
     renderNewsList();
   } catch (error) {
     console.error('Could not delete draft:', error);
-    window.alert(error.message);
+    await showNotice(error.message);
   }
 }
 
 async function setDeleted(newsId, deleted) {
-  const prompt = deleted ? t().confirmDelete : t().confirmRestore;
-  if (!window.confirm(prompt)) return;
+  const accepted = await askConfirm({
+    title:deleted ? t().confirmDeleteTitle : t().confirmRestoreTitle,
+    message:deleted ? t().confirmDelete : t().confirmRestore,
+    confirmText:deleted ? t().remove : t().restore,
+    danger:deleted
+  });
+  if (!accepted) return;
   try {
     const { actorName, actorEmail } = await actorDetails();
     const articleRef = doc(services.db, 'news', newsId);
@@ -483,7 +465,7 @@ async function setDeleted(newsId, deleted) {
     await loadNewsData();
   } catch (error) {
     console.error('Could not update news visibility:', error);
-    window.alert(error.message);
+    await showNotice(error.message);
   }
 }
 
@@ -500,67 +482,14 @@ async function showLogs(newsId) {
     const snapshot = await getDocs(collection(services.db, 'news', newsId, 'logs'));
     const logs = snapshot.docs.map(item => item.data()).sort((a,b) => timeMillis(b.timestamp) - timeMillis(a.timestamp));
     logList.innerHTML = logs.length ? logs.map(entry => {
-      const action = ({ announced:{en:'announced',zh:'發布'}, edited:{en:'edited',zh:'編輯'}, deleted:{en:'deleted',zh:'刪除'}, restored:{en:'restored',zh:'還原'} })[entry.action]?.[lang()] || entry.action;
+      const action = entry.action;
       const date = entry.timestamp?.toDate?.();
-      const dateText = date ? new Intl.DateTimeFormat(lang() === 'zh' ? 'zh-HK' : 'en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' }).format(date) : '';
+      const dateText = date ? new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' }).format(date) : '';
       return `<li>${escapeHtml(action)} — ${escapeHtml(entry.actorName || entry.actorEmail)} ${entry.actorEmail ? `(${escapeHtml(entry.actorEmail)})` : ''} ${dateText ? `· ${escapeHtml(dateText)} HKT` : ''}</li>`;
     }).join('') : `<li>${escapeHtml(t().noLogs)}</li>`;
   } catch (error) {
     console.error('Could not load news audit log:', error);
     logList.textContent = error.message;
-  }
-}
-
-async function translateText(text) {
-  const token = await services.auth.currentUser.getIdToken();
-  const response = await apiFetch(`${services.apiBase}/api/translate-news`, {
-    method:'POST',
-    headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
-    body:JSON.stringify({ text, targetLanguage:'zh' })
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.translation) throw new Error(result.error || t().translateFailed);
-  return result.translation;
-}
-
-async function translateChinese() {
-  const title = $('news-title-en').value.trim();
-  const body = $('news-body-en').value.trim();
-  if (!title || !body) {
-    setEditorStatus(t().translationEmpty, true);
-    return;
-  }
-  const button = $('news-translate-zh-btn');
-  const dialog = $('news-translation-dialog');
-  const status = $('news-translation-status');
-  const progress = $('news-translation-progress');
-  const duration = 12;
-  let seconds = duration;
-  button.disabled = true;
-  setEditorStatus(t().translating);
-  status.textContent = t().eta(seconds);
-  progress.value = 0;
-  dialog.showModal();
-  const timer = setInterval(() => {
-    seconds = Math.max(1, seconds - 1);
-    status.textContent = t().eta(seconds);
-    progress.value = duration - seconds;
-  }, 1000);
-  try {
-    const [translatedTitle, translatedBody] = await Promise.all([
-      translateText(title),
-      translateText(body)
-    ]);
-    $('news-title-zh').value = translatedTitle;
-    $('news-body-zh').value = translatedBody;
-    scheduleSave();
-  } catch (error) {
-    console.error('Could not translate news:', error);
-    setEditorStatus(error.message || t().translateFailed, true);
-  } finally {
-    clearInterval(timer);
-    dialog.close();
-    button.disabled = false;
   }
 }
 
@@ -574,7 +503,7 @@ async function sendNewsEmails(newsId, report = true) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || t().emailFailed);
   if (report) {
-    window.alert(t().emailResult(result.sent || 0, result.failed || 0, result.skipped || 0));
+    await showNotice(t().emailResult(result.sent || 0, result.failed || 0, result.skipped || 0));
   }
   return result;
 }
@@ -585,7 +514,7 @@ async function retryNewsEmails(button) {
     await sendNewsEmails(button.dataset.emailNews, true);
   } catch (error) {
     console.error('Could not retry news email delivery:', error);
-    window.alert(error.message || t().emailFailed);
+    await showNotice(error.message || t().emailFailed);
   } finally {
     button.disabled = false;
   }
@@ -595,23 +524,18 @@ export function initAdminNews(options) {
   services = options;
   if (!initialized) {
     initialized = true;
-    setLanguage(lang());
-    $('news-language-btn').addEventListener('click', () => setLanguage(lang() === 'en' ? 'zh' : 'en'));
     $('news-new-btn').addEventListener('click', startNewDraft);
     $('news-cancel-btn').addEventListener('click', () => closeEditor(true));
     $('news-editor').addEventListener('cancel', event => {
       event.preventDefault();
-      closeEditor(true);
+      if (!$('news-confirm').open) closeEditor(true);
     });
     $('news-publish-btn').addEventListener('click', publishDraft);
-    $('news-next-btn').addEventListener('click', continueToChinese);
-    $('news-back-btn').addEventListener('click', () => showNewsStep('en'));
-    $('news-review-btn').addEventListener('click', reviewDraft);
-    $('news-review-back-btn').addEventListener('click', () => showNewsStep('zh'));
-    $('news-translate-zh-btn').addEventListener('click', translateChinese);
     $('news-sub-search').addEventListener('input', renderSubscribers);
     $('news-sub-filter').addEventListener('change', renderSubscribers);
     $('news-sub-refresh').addEventListener('click', loadSubscribers);
+    renderNewsList();
+    renderSubscribers();
     fields.forEach(field => $(fieldElements[field]).addEventListener('input', scheduleSave));
   }
   return loadNewsData();
