@@ -1,0 +1,65 @@
+/* Question rendering shared by the student page (forms.css) and the admin
+   preview (admin.css). Everything lives inside .form-fields. */
+.form-fields {
+  --teal: #2fe6b8;
+  --cyan: #7fe9f0;
+  --violet: #9a97f5;
+  --red: #ff8080;
+  --card: #0a1a20;
+  --muted: rgba(223, 246, 242, 0.68);
+  --faint: rgba(223, 246, 242, 0.46);
+  --line: rgba(127, 233, 240, 0.2);
+  --line-strong: rgba(127, 233, 240, 0.4);
+  --radius: 18px;
+  color: #dff6f2;
+  line-height: 1.6;
+}
+.form-fields *, .form-fields *::before, .form-fields *::after { box-sizing: border-box; }
+
+.q { margin: 16px 0 0; padding: 22px 24px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); transition: border-color 0.15s ease; }
+.q:focus-within { border-color: var(--line-strong); }
+.q legend { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 0; margin-bottom: 4px; float: left; }
+.q legend + * { clear: both; }
+.q-num { flex: none; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 0.8rem; font-weight: 800; color: #04120e; background: var(--teal); }
+.q-label { font-weight: 700; font-size: 1.02rem; line-height: 1.45; padding-top: 2px; overflow-wrap: anywhere; }
+.req { color: var(--red); margin-left: 4px; }
+.q-help { margin: 8px 0 0 40px; font-size: 0.86rem; color: var(--faint); white-space: pre-wrap; overflow-wrap: anywhere; }
+.q > .in, .q > .opts, .q > .scale { margin-top: 14px; margin-left: 40px; width: calc(100% - 40px); }
+.q-err { margin: 10px 0 0 40px; color: var(--red); font-size: 0.84rem; font-weight: 600; }
+.q.has-error { border-color: rgba(255, 128, 128, 0.7); }
+.q-section { border-left: 5px solid var(--violet); }
+.q-section h2 { margin: 0; font-size: 1.2rem; color: #fff; overflow-wrap: anywhere; }
+.q-section p { margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.in {
+  display: block; width: 100%; padding: 12px 14px; min-height: 46px; border-radius: 12px;
+  background: rgba(4, 10, 15, 0.7); border: 1px solid var(--line); color: #fff;
+}
+.in:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(47, 230, 184, 0.16); }
+textarea.in { resize: vertical; min-height: 110px; }
+.in-select { appearance: none; cursor: pointer; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237fe9f0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+.in-select option { background: #0b1b23; }
+.in-date { max-width: 260px; color-scheme: dark; }
+.in:disabled { opacity: 0.7; }
+
+.opts { display: grid; gap: 8px; }
+.opt { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; background: rgba(255, 255, 255, 0.03); }
+.opt:hover { background: rgba(127, 233, 240, 0.08); }
+.opt input { flex: none; width: 19px; height: 19px; margin: 2px 0 0; accent-color: var(--teal); cursor: pointer; }
+.opt span { overflow-wrap: anywhere; }
+.opt:has(input:checked) { border-color: rgba(47, 230, 184, 0.5); background: rgba(47, 230, 184, 0.1); }
+
+.scale-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.scale-cell { cursor: pointer; }
+.scale-cell input { position: absolute; opacity: 0; pointer-events: none; }
+.scale-cell span { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0 8px; border-radius: 12px; font-weight: 700; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); }
+.scale-cell:hover span { background: rgba(127, 233, 240, 0.1); }
+.scale-cell input:checked + span { color: #04120e; background: var(--teal); border-color: var(--teal); }
+.scale-cell input:focus-visible + span { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.scale-labels { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 0.8rem; color: var(--faint); }
+
+
+@media (max-width: 560px) {
+  .q { padding: 18px 16px; }
+  .q > .in, .q > .opts, .q > .scale, .q-help, .q-err { margin-left: 0; width: 100%; }
+}
