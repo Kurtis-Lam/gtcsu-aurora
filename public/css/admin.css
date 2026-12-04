@@ -263,6 +263,9 @@ section.view { animation: rise .35s var(--ease); }
 .search-wrap { position: relative; flex: 1 1 240px; max-width: 360px; min-width: 0; }
 .search-wrap svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--faint); pointer-events: none; }
 .search-wrap .input-text { padding-left: 38px; }
+.card > .search-wrap, .chart-card > .search-wrap { flex: 0 0 auto; width: 100%; align-self: stretch; }
+.chart-card > .kpi-grid + .search-wrap { margin-top: 4px; }
+.search-wrap .input-text { height: 40px; }
 
 .dest-btn {
   background: var(--surface-2); border: 1px solid var(--line); color: var(--muted);
