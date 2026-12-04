@@ -562,8 +562,19 @@ section.view { animation: rise .35s var(--ease); }
 .news-admin-card h3 { margin-bottom: 8px; color: var(--aurora-teal); }
 .news-admin-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .news-editor:not([open]) { display: none; }
-.news-editor { position: fixed; z-index: 1100; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(900px, 94vw); max-height: 90vh; overflow: auto; display: grid; gap: 14px; margin: 0; padding: 26px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 20px; background: #08151d; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65); }
-.news-editor::backdrop { background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(5px); }
+.news-editor { position: fixed; z-index: 1100; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(1280px, 96vw); height: min(860px, 94vh); overflow: hidden; display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 28px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 20px; background: #08151d; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65); }
+.news-editor::backdrop, .news-confirm::backdrop { background: rgba(2, 6, 10, 0.96); }
+body.news-modal-open * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.news-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.news-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card-bg); }
+.news-pane-title { margin: 0; color: var(--aurora-cyan); }
+.news-field-grow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.news-field-grow textarea.input-text { flex: 1 1 auto; min-height: 0; resize: none; }
+.news-confirm:not([open]) { display: none; }
+.news-confirm { position: fixed; z-index: 1200; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(440px, 92vw); margin: 0; padding: 26px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 20px; background: #08151d; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65); }
+.news-confirm p { margin: 12px 0 22px; line-height: 1.6; color: rgba(228, 247, 243, 0.82); overflow-wrap: anywhere; }
+.news-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.news-confirm-actions .hidden { display: none; }
 .news-field label { display: block; margin-bottom: 6px; font-size: 0.86rem; font-weight: 600; color: rgba(228, 247, 243, 0.8); }
 .news-field .input-text { width: 100%; }
 .news-field textarea.input-text { min-height: 120px; resize: vertical; }
@@ -587,13 +598,6 @@ section.view { animation: rise .35s var(--ease); }
 .news-sub-badge.on { color: var(--aurora-teal); background: rgba(47, 230, 184, 0.14); }
 .news-sub-badge.off { color: var(--muted); background: rgba(228, 247, 243, 0.08); }
 .news-sub-empty { padding: 18px; text-align: center; color: var(--muted); }
-.news-review { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.news-review-language { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card-bg); }
-.news-review-language h4 { margin: 0 0 12px; color: var(--aurora-cyan); }
-.news-review-language h5 { margin: 12px 0 6px; color: var(--aurora-teal); }
-.news-review-language p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
-.news-translation-dialog { width: min(420px, 90vw); margin: auto; padding: 26px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 20px; background: #08151d; text-align: center; }
-.news-translation-dialog::backdrop { background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(6px); }
 
 /* =============================================================================
    Supporter logs (js/admin-support-logs.js)
@@ -643,8 +647,7 @@ section.view { animation: rise .35s var(--ease); }
   .clock-pill { display: none; }
   .page-title h1 { font-size: 1.3rem; }
   .range-row { align-items: flex-start; }
-  .news-review { grid-template-columns: 1fr; }
-  .news-editor { padding: 18px; max-height: 94vh; }
+    .news-editor { padding: 18px; max-height: 94vh; }
   #admin-container.admin-grid { grid-template-columns: minmax(0, 1fr); }
   .boot-pct { font-size: 3rem; }
 }
