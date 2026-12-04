@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Aurora Forms</title>
+<link rel="icon" type="image/png" href="/assets/aurora-logo.png">
+
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js">
+<link rel="modulepreload" href="/js/firebase-config.js">
+<link rel="modulepreload" href="/js/forms-core.js">
+
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/forms-fields.css">
+<link rel="stylesheet" href="/css/forms.css">
+<script type="module" src="/js/forms-page.js"></script>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="/assets/aurora-logo.png" alt="" width="36" height="36">
+      <span>Aurora Forms</span>
+    </a>
+    <div class="top-right">
+      <div class="user hidden" id="user-chip">
+        <span class="user-email" id="user-email"></span>
+        <button class="link-btn" id="signout-btn" type="button"></button>
+      </div>
+      <button class="chip-btn" id="lang-btn" type="button">繁體中文</button>
+    </div>
+  </header>
+
+  <main class="wrap" id="app" aria-live="polite">
+    <div class="card skeleton" aria-hidden="true">
+      <div class="sk sk-title"></div>
+      <div class="sk sk-line"></div>
+      <div class="sk sk-line short"></div>
+      <div class="sk sk-block"></div>
+    </div>
+  </main>
+
+  <dialog id="confirm" class="dlg" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-body"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-ghost" id="confirm-cancel" type="button"></button>
+      <button class="btn btn-main" id="confirm-ok" type="button"></button>
+    </div>
+  </dialog>
+</body>
+</html>
