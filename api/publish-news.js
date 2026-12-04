@@ -6,9 +6,12 @@ export const config = { maxDuration: 60 };
 
 // Stop starting new deliveries after this long so the function returns a normal
 // JSON response (with CORS headers) instead of being killed at maxDuration.
-// Remaining subscribers are reported as `deferred`; clicking retry resumes them
-// because already-sent deliveries are skipped.
+// Remaining subscribers are reported as `deferred`; the admin can resume the
+// same send because already-delivered recipients are skipped.
 const TIME_BUDGET_MS = 45 * 1000;
+const SENDING_LOCK_MS = 10 * 60 * 1000;
+const FORM_ID = /^[a-z0-9]{12}$/;
+const SITE = 'https://gtcsu-aurora.web.app';
 
 // Heavy / fragile modules are loaded lazily inside the handler. If one of them
 // fails to load (missing dependency, bad env, broken import), the function still
@@ -66,6 +69,16 @@ function makeEmail(article, unsubscribeLink) {
       dateStyle: 'long', timeZone: 'Asia/Hong_Kong'
     }).format(date) + ' (HKT)'
     : '';
+  const formId = typeof article.formId === 'string' && FORM_ID.test(article.formId) ? article.formId : null;
+  const formUrl = formId ? `${SITE}/forms/${formId}` : '';
+  const formTitle = escapeHtml(article.formTitle || '');
+  const formBlock = formId ? `
+        <div style="margin:28px 0 0;padding:18px 20px;border:1px solid #28505a;border-radius:14px;background:#0d242b">
+          <p style="margin:0 0 4px;color:#7fe9f0;font-size:12px;letter-spacing:2px;text-transform:uppercase">Form · 表格</p>
+          ${formTitle ? `<p style="margin:0 0 12px;color:#fff;font-size:16px;font-weight:bold">${formTitle}</p>` : ''}
+          <p style="margin:0 0 14px;color:#b9d2d0;font-size:13px;line-height:1.6">Sign in with your school email (@gtcollege.edu.hk) to fill it in. 請使用學校電郵登入填寫。</p>
+          <a href="${escapeHtml(formUrl)}" style="display:inline-block;padding:11px 18px;border-radius:999px;background:#7fe9f0;color:#04121c;text-decoration:none;font-weight:bold">Open the form · 開啟表格</a>
+        </div>` : '';
   const subject = `[Aurora] ${article.titleEn || article.titleZh || 'Latest news'}`.slice(0, 250);
   const html = `<!doctype html><html><body style="margin:0;background:#050b12;color:#dff6f2;font-family:Arial,sans-serif;padding:28px 12px">
     <div style="max-width:620px;margin:0 auto;background:#0a1a20;border:1px solid #28505a;border-radius:18px;overflow:hidden">
@@ -79,7 +92,7 @@ function makeEmail(article, unsubscribeLink) {
         <p style="margin:0;line-height:1.75;white-space:normal">${paragraphs(bodyEn)}</p>
         <hr style="border:0;border-top:1px solid #28505a;margin:26px 0">
         <h2 lang="zh-Hant" style="margin:0 0 10px;color:#7fe9f0;font-size:22px">${titleZh}</h2>
-        <p lang="zh-Hant" style="margin:0;line-height:1.85;white-space:normal">${paragraphs(bodyZh)}</p>
+        <p lang="zh-Hant" style="margin:0;line-height:1.85;white-space:normal">${paragraphs(bodyZh)}</p>${formBlock}
         <p style="margin:28px 0 0"><a href="https://gtcsu-aurora.web.app/news.html" style="display:inline-block;padding:11px 18px;border-radius:999px;background:#2fe6b8;color:#04121c;text-decoration:none;font-weight:bold">View Latest News</a></p>
       </div>
       <div style="padding:18px 28px;border-top:1px solid #28505a;color:#91aaa8;font-size:12px;line-height:1.6">
@@ -97,6 +110,7 @@ function makeEmail(article, unsubscribeLink) {
     article.titleZh,
     article.bodyZh,
     '',
+    ...(formId ? [`Form${article.formTitle ? ` (${article.formTitle})` : ''}: ${formUrl}`, ''] : []),
     'View: https://gtcsu-aurora.web.app/news.html',
     `Unsubscribe: ${unsubscribeLink}`
   ].join('\n');
@@ -120,6 +134,52 @@ async function claimDelivery(db, deliveryRef, details) {
   });
 }
 
+function publicStatus(data) {
+  const ms = (value) => value?.toMillis?.() || (value instanceof Date ? value.getTime() : null);
+  return {
+    status: data.status,
+    sentByName: data.startedByName || data.startedByEmail || 'An admin',
+    sentByEmail: data.startedByEmail || '',
+    sentAt: ms(data.startedAt),
+    completedAt: ms(data.completedAt),
+    delivered: Number.isFinite(data.delivered) ? data.delivered : null,
+    failed: Number.isFinite(data.failed) ? data.failed : null,
+    remaining: Number.isFinite(data.remaining) ? data.remaining : null
+  };
+}
+
+// Only one admin can start (or resume) a send at a time, and a finished send
+// can never be started again. The transaction is what makes that safe when two
+// admins press the button together.
+async function claimSend(db, statusRef, admin, newsId, revision) {
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(statusRef);
+    const data = snapshot.exists ? snapshot.data() : null;
+    if (data?.status === 'sent') return { ok: false, code: 'ALREADY_SENT', status: publicStatus(data) };
+    if (data?.status === 'sending' && Date.now() - (data.claimedAt?.toMillis?.() || 0) < SENDING_LOCK_MS) {
+      return { ok: false, code: 'IN_PROGRESS', status: publicStatus(data) };
+    }
+    const now = new Date();
+    const resume = data && (data.status === 'partial' || data.status === 'sending');
+    const start = {
+      startedAt: resume ? data.startedAt : now,
+      startedByUid: resume ? data.startedByUid : admin.uid,
+      startedByEmail: resume ? data.startedByEmail : (admin.email || ''),
+      startedByName: resume ? data.startedByName : (admin.name || admin.email || 'Admin')
+    };
+    transaction.set(statusRef, {
+      newsId,
+      revision,
+      status: 'sending',
+      claimedAt: now,
+      claimedByUid: admin.uid,
+      completedAt: null,
+      ...start
+    });
+    return { ok: true, start };
+  });
+}
+
 export default async function handler(req, res) {
   // Handles the CORS preflight and sets CORS headers before anything can fail.
   if (!guard(req, res, 'POST')) return;
@@ -133,6 +193,10 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Server failed to start. Check the Vercel function logs.' });
   }
   const { nodemailer, getServices, verifiedAdmin, takeRateLimit, RATE_LIMITS } = services;
+
+  let claimed = false;
+  let finalised = false;
+  let statusRef = null;
 
   try {
     const admin = await verifiedAdmin(bearerToken(req));
@@ -172,6 +236,19 @@ export default async function handler(req, res) {
     if (!gmailUser || !appPassword || Buffer.byteLength(process.env.NEWS_UNSUBSCRIBE_SECRET || '', 'utf8') < 32) {
       return res.status(503).json({ error: 'Gmail delivery is not configured. Set GMAIL_USER, GMAIL_APP_PASSWORD, and NEWS_UNSUBSCRIBE_SECRET.' });
     }
+
+    statusRef = db.collection('newsEmailStatus').doc(newsId);
+    const claim = await claimSend(db, statusRef, admin, newsId, Number(article.revision) || 1);
+    if (!claim.ok) {
+      return res.status(409).json({
+        error: claim.code === 'ALREADY_SENT'
+          ? 'These emails were already sent and cannot be sent again.'
+          : 'Another admin is sending these emails right now.',
+        code: claim.code,
+        status: claim.status
+      });
+    }
+    claimed = true;
 
     const transporter = nodemailer.createTransport({
       service: 'gmail',
@@ -244,9 +321,57 @@ export default async function handler(req, res) {
       try { transporter.close(); } catch { /* ignore */ }
     }
 
-    return res.status(200).json(counters);
+    const delivered = counters.sent + counters.skipped;
+    let finalStatus = 'sent';
+    if (counters.deferred > 0) finalStatus = 'partial';
+    else if (delivered === 0 && counters.failed > 0) finalStatus = 'failed';
+
+    const completedAt = finalStatus === 'sent' ? new Date() : null;
+    await statusRef.set({
+      status: finalStatus,
+      completedAt,
+      delivered,
+      failed: counters.failed,
+      remaining: counters.deferred,
+      total: counters.total,
+      updatedAt: new Date()
+    }, { merge: true });
+    finalised = true;
+
+    try {
+      await articleRef.collection('logs').add({
+        action: finalStatus === 'sent' ? 'emailed' : (finalStatus === 'partial' ? 'email partly sent' : 'email failed'),
+        actorName: admin.name || admin.email || 'Admin',
+        actorEmail: admin.email || '',
+        timestamp: new Date()
+      });
+    } catch (logError) {
+      console.error('Could not write the news email log:', logError);
+    }
+
+    return res.status(200).json({
+      ...counters,
+      status: finalStatus,
+      info: publicStatus({
+        status: finalStatus,
+        startedAt: claim.start.startedAt,
+        startedByName: claim.start.startedByName,
+        startedByEmail: claim.start.startedByEmail,
+        completedAt,
+        delivered,
+        failed: counters.failed,
+        remaining: counters.deferred
+      })
+    });
   } catch (error) {
     console.error('News email delivery failed:', error);
-    return res.status(500).json({ error: 'News was published, but subscriber email delivery failed.' });
+    if (claimed && !finalised && statusRef) {
+      try {
+        await statusRef.set({ status: 'failed', completedAt: null, updatedAt: new Date(), error: String(error?.message || '').slice(0, 300) }, { merge: true });
+      } catch (releaseError) {
+        console.error('Could not release the news email lock:', releaseError);
+      }
+    }
+    return res.status(500).json({ error: 'Subscriber email delivery failed. Nothing was marked as sent, so you can try again.' });
   }
 }
