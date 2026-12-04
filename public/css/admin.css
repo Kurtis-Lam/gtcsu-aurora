@@ -1095,3 +1095,8 @@ body.news-modal-open *, body.fm-modal-open * { backdrop-filter: none !important;
   .fm-resp-empty-note, .fm-resp-recorded { margin-left: 0; }
   .fm-resp-return-btn { width: 100%; }
 }
+
+/* Student Lookup panel */
+.stu-sub { color: var(--faint); font-size: 0.78rem; margin-top: 2px; }
+.stu-name { font-weight: 600; }
+.stu-muted { color: var(--faint); font-size: 0.82rem; }
