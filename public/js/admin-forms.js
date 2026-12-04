@@ -872,8 +872,9 @@ async function openResponses(id) {
   const form = forms.find((item) => item.id === id);
   if (!form) return;
   if (ui.view === 'editor' && !(await leaveEditor())) return;
+  closeResponseModal();
   ui.view = 'responses';
-  resp = { formId: id, form, rows: null, error: '', search: '', openRows: new Set() };
+  resp = { formId: id, form, rows: null, error: '', search: '' };
   renderResponsesShell();
   addDoc(collection(ctx.db, 'formAdminLogs'), logEntry('form.responses.view', id, { title: String(form.title || '').slice(0, 200) }))
     .catch((error) => console.error('Could not log the responses view:', error));
@@ -930,7 +931,7 @@ function renderResponsesShell() {
       <span class="fm-count" id="fm-resp-count-text"></span>
     </div>
     <div class="fm-table-wrap"><table class="fm-table"><thead id="fm-resp-head"></thead><tbody id="fm-resp-body"></tbody></table></div>
-    <p class="log-note">Responses are read-only: students cannot edit them and admins cannot change them. Opening and exporting this list is recorded in the activity log.</p>`;
+    <p class="log-note">Click a respondent to view their full form response. Responses are read-only: students cannot edit them and admins cannot change them. Opening and exporting this list is recorded in the activity log.</p>`;
   renderResponsesBody();
 }
 
@@ -961,8 +962,7 @@ function renderResponsesBody() {
     return;
   }
 
-  const columns = responseColumns();
-  head.innerHTML = `<tr><th>#</th><th>Name</th><th>Email</th><th>Submitted (HKT)</th>${columns.map((column) => `<th>${esc(shorten(column.label, 60))}</th>`).join('')}</tr>`;
+  head.innerHTML = '<tr><th>#</th><th>Name</th><th>Email</th><th>Submitted (HKT)</th><th></th></tr>';
 
   const needle = (resp.search || '').trim().toLowerCase();
   const visible = rows.map((row, index) => ({ row, index }))
@@ -973,19 +973,136 @@ function renderResponsesBody() {
     : `${visible.length} of ${rows.length} shown`;
 
   if (!visible.length) {
-    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="${columns.length + 4}">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
+    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="5">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
     return;
   }
-  body.innerHTML = visible.map(({ row, index }) => {
-    const answers = new Map((row.answers || []).map((answer) => [answer.id, answer]));
-    return `<tr class="fm-trow${resp.openRows.has(row.id) ? ' open' : ''}" data-rid="${esc(row.id)}">
-      <td>${index + 1}</td><td><div class="fm-cell">${esc(row.name || '—')}</div></td><td><div class="fm-cell">${esc(row.email || '—')}</div></td><td>${esc(formatHkt(row.submittedAt))}</td>
-      ${columns.map((column) => {
-        const text = formatAnswer(answers.get(column.id)?.value);
-        return `<td><div class="fm-cell" title="${esc(text)}">${text ? esc(text) : '<span class="fm-none">—</span>'}</div></td>`;
-      }).join('')}
-    </tr>`;
+  body.innerHTML = visible.map(({ row, index }) => `<tr class="fm-trow" data-rid="${esc(row.id)}">
+    <td>${index + 1}</td>
+    <td><div class="fm-resp-user">${esc(row.name || '—')}</div></td>
+    <td><div class="fm-resp-email">${esc(row.email || '—')}</div></td>
+    <td class="fm-resp-time">${esc(formatHkt(row.submittedAt))}</td>
+    <td class="fm-resp-act"><button class="nav-btn sm" type="button" data-act="resp-view" data-rid="${esc(row.id)}">View</button></td>
+  </tr>`).join('');
+}
+
+function appendRecordedNote(box, label, valueText) {
+  const note = document.createElement('p');
+  note.className = 'fm-resp-recorded';
+  const strong = document.createElement('strong');
+  strong.textContent = valueText;
+  note.append(document.createTextNode(`${label}: `), strong);
+  box.appendChild(note);
+}
+
+function appendEmptyNote(box) {
+  const note = document.createElement('p');
+  note.className = 'fm-resp-empty-note';
+  note.textContent = 'No answer';
+  box.appendChild(note);
+}
+
+function openResponseModal(rowId) {
+  if (!resp?.rows) return;
+  const index = resp.rows.findIndex((item) => item.id === rowId);
+  if (index < 0) return;
+
+  const row = resp.rows[index];
+  const form = resp.form;
+  const dialog = $('forms-response-modal');
+  const body = $('fm-resp-dlg-body');
+  if (!dialog || !body) return;
+
+  const whoName = row.name || row.email || 'Respondent';
+  $('fm-resp-dlg-title').textContent = `${whoName} · Response #${index + 1}`;
+  $('fm-resp-dlg-sub').textContent = [row.email, formatHkt(row.submittedAt)].filter(Boolean).join(' · ');
+
+  const answerMap = new Map((row.answers || []).map((answer) => [answer.id, answer]));
+  const values = Object.fromEntries((row.answers || []).map((answer) => [answer.id, answer.value]));
+  const fieldIds = new Set((form.fields || []).map((field) => field.id));
+  const removedAnswers = (row.answers || []).filter((answer) => !fieldIds.has(answer.id));
+
+  const pills = [
+    `<span class="fm-pill">Response #${index + 1}</span>`,
+    `<span class="fm-pill">Submitted ${esc(formatHkt(row.submittedAt))}</span>`
+  ];
+  if (Number.isInteger(row.formRevision) && Number.isInteger(form.revision) && row.formRevision !== form.revision) {
+    pills.push(`<span class="fm-pill warn">Submitted on revision ${row.formRevision} (current: ${form.revision})</span>`);
+  }
+
+  const removedHtml = removedAnswers.map((answer) => {
+    const text = formatAnswer(answer.value);
+    return `<fieldset class="q is-answered fm-resp-removed">
+      <legend><span class="q-num">×</span><span class="q-label">${esc(answer.label || 'Removed question')}<span class="fm-resp-removed-tag">Removed from form</span></span></legend>
+      ${text ? `<p class="fm-resp-recorded"><strong>${esc(text)}</strong></p>` : '<p class="fm-resp-empty-note">No answer</p>'}
+    </fieldset>`;
   }).join('');
+
+  body.innerHTML = `<div class="fm-resp-wrap">
+    <section class="fm-form-head">
+      <h1>${esc(form.title || 'Untitled form')}</h1>
+      ${form.description ? `<p class="fm-form-desc">${esc(form.description)}</p>` : ''}
+      <div class="fm-pills">${pills.join('')}</div>
+      <p class="fm-who">Submitted by <b>${esc(row.name || '—')}</b>${row.email ? ` (${esc(row.email)})` : ''}</p>
+    </section>
+    <form class="fm-resp-form" novalidate>
+      <div class="form-fields fm-resp-view">${renderQuestions(form.fields, { values, disabled: true })}${removedHtml}</div>
+      <div class="fm-resp-actions">
+        <button class="fm-resp-return-btn" type="button" data-act="resp-close">${ico.back}<span>Return to responses</span></button>
+      </div>
+    </form>
+  </div>`;
+
+  body.querySelector('.fm-resp-form')?.addEventListener('submit', (event) => event.preventDefault());
+
+  for (const field of form.fields || []) {
+    if (field.type === 'section') continue;
+    const box = body.querySelector(`.q[data-qid="${CSS.escape(field.id)}"]`);
+    if (!box) continue;
+    const raw = answerMap.get(field.id)?.value;
+    const hasAnswer = Array.isArray(raw) ? raw.length > 0 : String(raw ?? '').trim() !== '';
+    box.classList.toggle('is-answered', hasAnswer);
+    box.classList.toggle('is-empty', !hasAnswer);
+
+    if (!hasAnswer) {
+      if (field.type === 'short' || field.type === 'paragraph') {
+        const control = box.querySelector('input, textarea');
+        if (control) control.placeholder = 'No answer';
+      } else if (field.type === 'dropdown') {
+        const blank = box.querySelector('select option[value=""]');
+        if (blank) blank.textContent = 'No answer';
+      } else {
+        appendEmptyNote(box);
+      }
+      continue;
+    }
+
+    if (field.type === 'radio') {
+      if (!box.querySelector('input:checked')) appendRecordedNote(box, 'Recorded answer (option no longer in form)', String(raw));
+    } else if (field.type === 'dropdown') {
+      const select = box.querySelector('select');
+      if (select && select.value !== String(raw)) appendRecordedNote(box, 'Recorded answer (option no longer in form)', String(raw));
+    } else if (field.type === 'checkbox') {
+      const matched = new Set([...box.querySelectorAll('input:checked')].map((input) => input.value));
+      const missing = (Array.isArray(raw) ? raw : []).filter((item) => !matched.has(item));
+      if (missing.length) appendRecordedNote(box, `Recorded option${missing.length === 1 ? '' : 's'} no longer in form`, missing.join(', '));
+    } else if (field.type === 'scale') {
+      if (!box.querySelector('input:checked')) appendRecordedNote(box, 'Recorded rating', String(raw));
+    }
+  }
+
+  document.body.classList.add('fm-modal-open');
+  if (!dialog.open) dialog.showModal();
+  body.querySelectorAll('textarea.in').forEach((area) => {
+    if (area.scrollHeight > area.clientHeight) area.style.height = `${area.scrollHeight + 4}px`;
+  });
+  body.scrollTop = 0;
+  $('fm-resp-back-top')?.focus();
+}
+
+function closeResponseModal() {
+  const dialog = $('forms-response-modal');
+  if (dialog?.open) dialog.close();
+  document.body.classList.remove('fm-modal-open');
 }
 
 const csvCell = (value) => {
@@ -1092,11 +1209,7 @@ async function onClick(event) {
     const card = event.target.closest('.fm-card');
     if (card && ui.view === 'list') startEdit(card.dataset.id);
     const row = event.target.closest('.fm-trow');
-    if (row && resp) {
-      const id = row.dataset.rid;
-      if (resp.openRows.has(id)) resp.openRows.delete(id); else resp.openRows.add(id);
-      row.classList.toggle('open');
-    }
+    if (row && resp) openResponseModal(row.dataset.rid);
     return;
   }
   const act = target.dataset.act;
@@ -1121,6 +1234,7 @@ async function onClick(event) {
       break;
     case 'back':
       if (ui.view === 'editor') { if (!(await leaveEditor())) return; }
+      closeResponseModal();
       resp = null;
       logsState = null;
       renderListShell();
@@ -1240,6 +1354,8 @@ async function onClick(event) {
     }
     case 'resp-refresh': loadResponses(); break;
     case 'resp-export': exportResponses(); break;
+    case 'resp-view': openResponseModal(target.dataset.rid); break;
+    case 'resp-close': closeResponseModal(); break;
     default: break;
   }
 }
@@ -1384,6 +1500,28 @@ export function initAdminForms(options) {
     window.addEventListener('beforeunload', (event) => {
       if (editor?.dirty) { event.preventDefault(); event.returnValue = ''; }
     });
+    const modal = $('forms-response-modal');
+    if (modal) {
+      $('fm-resp-back-top')?.addEventListener('click', closeResponseModal);
+      $('fm-resp-close-x')?.addEventListener('click', closeResponseModal);
+      modal.addEventListener('click', (event) => {
+        if (event.target.closest('[data-act="resp-close"]')) {
+          closeResponseModal();
+          return;
+        }
+        if (event.target === modal && event.clientX !== 0 && event.clientY !== 0) {
+          const rect = modal.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+            closeResponseModal();
+          }
+        }
+      });
+      modal.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        closeResponseModal();
+      });
+      modal.addEventListener('close', () => document.body.classList.remove('fm-modal-open'));
+    }
     renderListShell();
   }
   startWatching();
