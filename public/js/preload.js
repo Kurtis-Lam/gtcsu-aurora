@@ -49,6 +49,8 @@ export function writeNewsCache(articles) {
       titleZh: article.titleZh ?? '',
       bodyEn: article.bodyEn ?? '',
       bodyZh: article.bodyZh ?? '',
+      formId: typeof article.formId === 'string' ? article.formId : null,
+      formTitle: typeof article.formTitle === 'string' ? article.formTitle : null,
       revision: Number(article.revision) || 1,
       updatedAt: ts(article.updatedAt),
       publishedAt: ts(article.publishedAt)
