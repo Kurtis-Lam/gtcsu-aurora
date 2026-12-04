@@ -16,8 +16,8 @@ let newsUnsubscribers = [];
 const syncState = new Map();
 const revealedIds = new Set();
 const text = {
-  en: { loading:'Loading news…', empty:'There are no announcements yet.', fail:'Could not load news. Please refresh and try again.', mark:'Mark as read', read:'Read', checking:'Checking…', saving:'Saving…', syncPending:'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date:'Published' },
-  zh: { loading:'正在載入消息……', empty:'暫時沒有公告。', fail:'無法載入消息，請重新整理再試。', mark:'標記為已讀', read:'已讀', checking:'檢查中……', saving:'儲存中……', syncPending:'已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date:'發布時間' }
+  en: { loading:'Loading news…', empty:'There are no announcements yet.', fail:'Could not load news. Please refresh and try again.', mark:'Mark as read', read:'Read', checking:'Checking…', saving:'Saving…', syncPending:'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date:'Published', form:'Fill in the form' },
+  zh: { loading:'正在載入消息……', empty:'暫時沒有公告。', fail:'無法載入消息，請重新整理再試。', mark:'標記為已讀', read:'已讀', checking:'檢查中……', saving:'儲存中……', syncPending:'已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date:'發布時間', form:'填寫表格' }
 };
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const millis = value => value?.toMillis?.() || 0;
@@ -69,7 +69,11 @@ function render() {
     const note = activeUser && syncState.get(article.id) === 'failed' && isRead(article)
       ? `<p class="sync-note">${escapeHtml(t.syncPending)}</p>`
       : '';
-    return `<article class="news-card fade-in${seen ? ' is-visible' : ''}"${seen ? '' : ` style="transition-delay:${Math.min(index, 4) * 0.05}s"`}><div class="news-meta">${escapeHtml(t.date)}${date ? ` · ${escapeHtml(date)}` : ''}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(body)}</p>${readButton}${note}</article>`;
+    const formId = typeof article.formId === 'string' && /^[a-z0-9]{12}$/.test(article.formId) ? article.formId : '';
+    const formLink = formId
+      ? `<a class="form-cta" href="/forms/${formId}"><span>${escapeHtml(t.form)}</span>${article.formTitle ? `<small>${escapeHtml(article.formTitle)}</small>` : ''}</a>`
+      : '';
+    return `<article class="news-card fade-in${seen ? ' is-visible' : ''}"${seen ? '' : ` style="transition-delay:${Math.min(index, 4) * 0.05}s"`}><div class="news-meta">${escapeHtml(t.date)}${date ? ` · ${escapeHtml(date)}` : ''}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(body)}</p>${formLink}${readButton}${note}</article>`;
   }).join('');
   content.querySelectorAll('.news-card.fade-in:not(.is-visible)').forEach(card => window.auroraFade?.(card));
   content.querySelectorAll('[data-news-id]:not([disabled])').forEach(button => button.addEventListener('click', () => {
