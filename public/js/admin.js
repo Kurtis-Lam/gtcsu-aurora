@@ -110,7 +110,7 @@ const DESTINATION_LABELS = {
 // the disclaimer page gets its own amber.
 const routeColors = {
   'all': '#2fe6b8',
-  '/admin': '#ffffff',
+  '/admin-1277': '#ffffff',
   '/': '#f4d525',           // Yellow
   '/index': '#f4d525',
   '/aboutus': '#f46025',    // Orange
@@ -557,7 +557,7 @@ const ALLOWED_DESTINATIONS = new Set([
   '/feedbacks',
   '/feedback',
   '/disclaimer',
-  '/admin'
+  '/admin-1277'
 ]);
 
 function showAnalyticsLoadError(error) {
@@ -624,7 +624,7 @@ function renderAnalyticsSnapshot(querySnapshot) {
 
     const metricRoutes = [
       ...DESTINATION_ORDER,
-      ...validRoutes.filter(r => r !== '/admin' && !DESTINATION_ORDER.includes(r))
+      ...validRoutes.filter(r => r !== '/admin-1277' && !DESTINATION_ORDER.includes(r))
     ];
     metricRoutes.forEach(colorForRoute);
 
@@ -659,9 +659,9 @@ function renderAnalyticsSnapshot(querySnapshot) {
       let closeDate = data.closedAt?.toDate ? data.closedAt.toDate() : (data.closedAt ? new Date(data.closedAt) : null);
       let dateStr = openDate ? getHKTDateString(openDate) : data.dateStr;
 
-      const userLabel = data.userEmail || data.userName || (path === '/admin' ? 'Admin (identity not recorded)' : null);
+      const userLabel = data.userEmail || data.userName || (path === '/admin-1277' ? 'Admin (identity not recorded)' : null);
 
-      if (path !== '/admin') {
+      if (path !== '/admin-1277') {
         totalViews++;
         totalTimeSeconds += duration;
         if (pageMetrics[path]) {
