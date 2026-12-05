@@ -565,10 +565,9 @@
               <button class="nav-btn" id="photo-audit-export-btn" type="button">Export CSV</button>
             </div>
             <div class="kpi-grid" style="margin-top:6px;">
-              <div class="kpi-card"><span class="kpi-title">All-time download responses</span><span class="kpi-value" id="photo-audit-total">0</span><span class="kpi-subtitle">One per photo response, including each file in a ZIP</span></div>
-              <div class="kpi-card k-cyan"><span class="kpi-title">Unique accounts</span><span class="kpi-value" id="photo-audit-people">0</span><span class="kpi-subtitle">Distinct verified Firebase accounts ever recorded</span></div>
-              <div class="kpi-card k-violet"><span class="kpi-title">Recent audit records</span><span class="kpi-value" id="photo-audit-recent-count">0</span><span class="kpi-subtitle">Latest 500 records; use CSV export for this loaded window</span></div>
-              <div class="kpi-card k-amber"><span class="kpi-title">Last recorded download</span><span class="kpi-value" id="photo-audit-last" style="font-size:1rem;">None yet</span><span class="kpi-subtitle">Hong Kong time (HKT)</span></div>
+              <div class="kpi-card"><span class="kpi-title">Total photos downloaded</span><span class="kpi-value" id="photo-audit-total">0</span><span class="kpi-subtitle">Every photo file delivered, including each file in a multi-photo download</span></div>
+              <div class="kpi-card k-violet"><span class="kpi-title">Download button presses</span><span class="kpi-value" id="photo-audit-actions">0</span><span class="kpi-subtitle">Selecting 4 photos and pressing download counts as 1</span></div>
+              <div class="kpi-card k-cyan"><span class="kpi-title">Unique downloaders</span><span class="kpi-value" id="photo-audit-people">0</span><span class="kpi-subtitle">Distinct verified accounts ever recorded</span></div>
             </div>
             <div class="search-wrap" style="max-width:520px;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -576,14 +575,14 @@
             </div>
           </div>
           <div class="chart-card" style="margin-bottom:18px;">
-            <h3 class="chart-title" style="margin-bottom:14px;">Most downloaded photos</h3>
-            <div class="audit-table-wrap"><table class="audit-table" style="min-width:560px;font-size:0.84rem;"><thead><tr><th>Photo</th><th>Folder</th><th>Download responses</th><th>Last download (HKT)</th></tr></thead><tbody id="photo-audit-popular-body"><tr><td colspan="4" class="empty-cell">Loading…</td></tr></tbody></table></div>
-          </div>
-          <div class="chart-card">
             <h3 class="chart-title">Download history</h3>
             <p class="chart-sub" style="margin:4px 0 16px;">Network addresses are not stored in raw form. When IP_HASH_SECRET is configured, the record contains a keyed, non-reversible IP hash to correlate repeated requests. Device and browser are broad classifications derived from the user-agent string.</p>
-            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>Student</th><th>UID</th><th>Photo / folder</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th>Output</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>UID</th><th>Photo / folder</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th>Output</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
             <p id="photo-audit-caption" class="log-note" style="margin-top:12px;"></p>
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title" style="margin-bottom:14px;">Most downloaded photos</h3>
+            <div class="audit-table-wrap"><table class="audit-table" style="min-width:560px;font-size:0.84rem;"><thead><tr><th>Photo</th><th>Folder</th><th>Download responses</th><th>Last download (HKT)</th></tr></thead><tbody id="photo-audit-popular-body"><tr><td colspan="4" class="empty-cell">Loading…</td></tr></tbody></table></div>
           </div>
         </section>
 
