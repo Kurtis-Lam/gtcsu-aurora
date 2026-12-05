@@ -7,7 +7,6 @@ const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 export const RATE_LIMITS = {
-  photoDownload: { scope: 'photo-download', limit: 10, windowMs: HOUR_MS },
   feedback: { scope: 'feedback', limit: 3, windowMs: DAY_MS },
   pageviewOpen: { scope: 'pageview-open', limit: 1200, windowMs: 10 * MINUTE_MS, memory: true },
   pageviewWrite: { scope: 'pageview-write', limit: 40, windowMs: MINUTE_MS, memory: true },
