@@ -45,7 +45,7 @@ This is the website for the **G.T. (Ellen Yeung) College 2026–27 Student Union
 public/                        # served by Firebase Hosting
 ├── index.html, aboutus.html, news.html, activities.html,
 │   financial.html, schedule.html, welfare.html, photos.html,
-│   feedbacks.html, admin.html, security_report.html   # pages
+│   feedbacks.html, admin-1277.html, security_report.html   # pages
 ├── panel.html                 # shared navigation bar, Info dropdown, sign-in, language and info buttons
 ├── background.html            # shared video background
 ├── info.html                  # "About this site" popup (version, contributing)
