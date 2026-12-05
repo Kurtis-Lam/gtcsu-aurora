@@ -3,7 +3,6 @@ import crypto from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { guard, body, bearerToken, clientIp, hashIp } from './_lib/http.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
-import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { getServices } from './_lib/firebase.js';
 import { getGalleryImage, fetchDownloadSource } from './_lib/photos.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from './_lib/watermark.js';
@@ -69,15 +68,6 @@ export default async function handler(req, res) {
     const now = new Date();
     const accountHash = crypto.createHmac('sha256', accountHashSecret).update(String(decoded.uid)).digest('hex');
     const { db } = getServices();
-    const quota = await takeRateLimit(db, RATE_LIMITS.photoDownload, accountHash);
-    if (!quota.allowed) {
-      res.setHeader('Retry-After', String(quota.retryAfterSeconds));
-      const minutes = Math.max(1, Math.ceil(quota.retryAfterSeconds / 60));
-      return res.status(429).json({
-        error: `Download limit reached (10 photos per hour). Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`,
-        code: 'RATE_LIMITED'
-      });
-    }
 
     const downloadId = crypto.randomUUID();
     const timeHkt = hongKongTime(now);
