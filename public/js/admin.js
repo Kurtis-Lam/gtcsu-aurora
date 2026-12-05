@@ -75,6 +75,7 @@ let photoAuditUnsubs = [];
 let photoAuditLoaded = false;
 let photoAuditLogs = [];
 let photoAuditPhotoStats = [];
+let photoAuditSummary = {};
 let pageViewsChartInstance = null;
 let timeSpentChartInstance = null;
 let dailyViewsChartInstance = null;
@@ -383,6 +384,7 @@ function stopListeners() {
   photoAuditLoaded = false;
   photoAuditLogs = [];
   photoAuditPhotoStats = [];
+  photoAuditSummary = {};
   closePhotoViewer();
   for (const url of adminPhotoObjectUrls.values()) URL.revokeObjectURL(url);
   adminPhotoObjectUrls.clear();
@@ -1391,25 +1393,32 @@ function auditHkt(value) {
 
 function auditEsc(value) { return escapeHtml(value ?? ''); }
 
+function renderPhotoAuditActions() {
+  const stored = photoAuditSummary && photoAuditSummary.downloadActions;
+  const value = Number.isFinite(Number(stored)) && stored !== undefined && stored !== null
+    ? Number(stored)
+    : new Set(photoAuditLogs.map(item => item.batchId || item.downloadId)).size;
+  document.getElementById('photo-audit-actions').textContent = value.toLocaleString();
+}
+
 function renderPhotoDownloadAudit() {
   const queryText = (document.getElementById('photo-audit-search').value || '').trim().toLowerCase();
   const logs = photoAuditLogs.filter(item => [item.email, item.uid, item.photoTitle, item.folderPath, item.downloadId, item.watermarkRef, item.batchId]
     .some(value => String(value || '').toLowerCase().includes(queryText)));
-  document.getElementById('photo-audit-recent-count').textContent = String(photoAuditLogs.length);
   document.getElementById('photo-audit-caption').textContent = `Showing ${logs.length} matching rows from ${photoAuditLogs.length} recent records. Audit logs are kept permanently.`;
+  renderPhotoAuditActions();
   const logBody = document.getElementById('photo-audit-logs-body');
   logBody.innerHTML = logs.length ? logs.map(item => `
     <tr>
       <td>${auditEsc(auditHkt(item.eventTime || item.downloadedAt))}</td>
       <td>${auditEsc(item.email || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.displayName || '')}</span></td>
-      <td>${studentNameHtml(item.email)}</td>
       <td title="${auditEsc(item.uid || '')}">${auditEsc(item.uid || '—')}</td>
       <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.folderPath || 'Uncategorized')}</span></td>
       <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br><span style="color:rgba(223,246,242,.5);">Batch: ${auditEsc(item.batchId || 'single')}</span></td>
       <td>${auditEsc(item.device || 'Unknown')} / ${auditEsc(item.browser || 'Unknown')}</td>
       <td title="Keyed IP hash; not a raw IP">${auditEsc(item.networkHash || 'Not configured')}</td>
       <td>${auditEsc(item.outputFormat || 'jpg')}<br>${Number(item.outputBytes || 0).toLocaleString()} bytes</td>
-    </tr>`).join('') : '<tr><td colspan="9">No matching download records.</td></tr>';
+    </tr>`).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
 
   const popularBody = document.getElementById('photo-audit-popular-body');
   const popular = photoAuditPhotoStats.filter(item => item.photoDocId).sort((a, b) => Number(b.totalDownloads || 0) - Number(a.totalDownloads || 0)).slice(0, 20);
@@ -1424,7 +1433,8 @@ function loadPhotoDownloadAudit() {
     const data = snap.exists() ? snap.data() : {};
     document.getElementById('photo-audit-total').textContent = Number(data.totalDownloads || 0).toLocaleString();
     document.getElementById('photo-audit-people').textContent = Number(data.uniqueAccounts ?? data.uniquePeople ?? 0).toLocaleString();
-    document.getElementById('photo-audit-last').textContent = auditHkt(data.lastDownloadAt);
+    photoAuditSummary = data;
+    renderPhotoAuditActions();
   }, err => console.error('Could not load download summary:', err)));
   photoAuditUnsubs.push(onSnapshot(query(collection(db, 'photoDownloadLogs'), orderBy('eventTime', 'desc'), limit(500)), snap => {
     photoAuditLogs = snap.docs.map(item => ({ id: item.id, ...item.data() }));
