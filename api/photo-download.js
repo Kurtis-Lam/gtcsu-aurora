@@ -99,6 +99,7 @@ export default async function handler(req, res) {
     const summaryRef = db.collection('photoDownloadStats').doc('summary');
     const photoStatsRef = db.collection('photoDownloadStats').doc(`photo_${image.id}`);
     const userStatsRef = db.collection('photoDownloadUsers').doc(accountHash);
+    const batchRef = typeof batchId === 'string' ? db.collection('photoDownloadBatches').doc(`${accountHash.slice(0, 16)}_${batchId}`) : null;
     const log = {
       downloadId,
       batchId: typeof batchId === 'string' ? batchId : null,
@@ -129,9 +130,13 @@ export default async function handler(req, res) {
 
     await db.runTransaction(async (transaction) => {
       const userSnap = await transaction.get(userStatsRef);
+      const batchSnap = batchRef ? await transaction.get(batchRef) : null;
+      const newAction = !batchSnap || !batchSnap.exists;
+      if (batchRef && newAction) transaction.create(batchRef, { createdAt: FieldValue.serverTimestamp() });
       transaction.create(logRef, log);
       transaction.set(summaryRef, {
         totalDownloads: FieldValue.increment(1),
+        downloadActions: FieldValue.increment(newAction ? 1 : 0),
         uniqueAccounts: FieldValue.increment(userSnap.exists ? 0 : 1),
         lastDownloadAt: FieldValue.serverTimestamp()
       }, { merge: true });
