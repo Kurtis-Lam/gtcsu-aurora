@@ -76,6 +76,8 @@ let photoAuditLoaded = false;
 let photoAuditLogs = [];
 let photoAuditPhotoStats = [];
 let photoAuditSummary = {};
+let photoAuditMode = 'download';
+let photoAuditRowIndex = new Map();
 let pageViewsChartInstance = null;
 let timeSpentChartInstance = null;
 let dailyViewsChartInstance = null;
@@ -384,6 +386,7 @@ function stopListeners() {
   photoAuditLoaded = false;
   photoAuditLogs = [];
   photoAuditPhotoStats = [];
+  if (typeof closeAuditPreview === "function") closeAuditPreview();
   photoAuditSummary = {};
   closePhotoViewer();
   for (const url of adminPhotoObjectUrls.values()) URL.revokeObjectURL(url);
@@ -1401,24 +1404,188 @@ function renderPhotoAuditActions() {
   document.getElementById('photo-audit-actions').textContent = value.toLocaleString();
 }
 
+function groupPhotoDownloads(logs) {
+  const map = new Map();
+  logs.forEach(item => {
+    const key = `${item.uid || ''}|${item.batchId || item.downloadId || item.id}`;
+    let group = map.get(key);
+    if (!group) {
+      group = { key, batchId: item.batchId || '', items: [], time: item.eventTime || item.downloadedAt };
+      map.set(key, group);
+    }
+    group.items.push(item);
+  });
+  const millis = value => (value && value.toMillis ? value.toMillis() : new Date(value || 0).getTime()) || 0;
+  return [...map.values()].map(group => {
+    group.items.sort((a, b) => millis(a.eventTime || a.downloadedAt) - millis(b.eventTime || b.downloadedAt));
+    group.time = group.items[group.items.length - 1].eventTime || group.items[group.items.length - 1].downloadedAt;
+    return group;
+  }).sort((a, b) => millis(b.time) - millis(a.time));
+}
+
+// ---- Download preview (single image, or left/right + arrow-key navigation) ----
+let auditPreviewEl = null;
+let auditPreviewItems = [];
+let auditPreviewIndex = 0;
+let auditPreviewUrl = null;
+let auditPreviewSeq = 0;
+
+function ensureAuditPreview() {
+  if (auditPreviewEl) return auditPreviewEl;
+  auditPreviewEl = document.createElement('div');
+  auditPreviewEl.className = 'modal-overlay hidden';
+  auditPreviewEl.innerHTML = `
+    <div class="modal-content" role="dialog" aria-modal="true" aria-label="Downloaded photo preview" style="max-width:980px;">
+      <div class="modal-header"><span class="modal-title" data-ap-title>Preview</span><button class="modal-close-btn" type="button" data-ap-close aria-label="Close">&times;</button></div>
+      <div class="modal-body" style="display:flex;align-items:center;justify-content:center;gap:12px;min-height:320px;overflow:hidden;">
+        <button class="nav-btn" type="button" data-ap-prev aria-label="Previous photo">&#8249;</button>
+        <div style="flex:1;min-width:0;text-align:center;">
+          <img data-ap-img alt="" style="max-width:100%;max-height:60vh;border-radius:12px;display:none;">
+          <p data-ap-status class="log-note" style="margin:8px 0;"></p>
+        </div>
+        <button class="nav-btn" type="button" data-ap-next aria-label="Next photo">&#8250;</button>
+      </div>
+      <p data-ap-meta class="log-note" style="text-align:center;margin:0;"></p>
+    </div>`;
+  document.body.appendChild(auditPreviewEl);
+  auditPreviewEl.addEventListener('click', event => {
+    if (event.target === auditPreviewEl || event.target.closest('[data-ap-close]')) closeAuditPreview();
+    else if (event.target.closest('[data-ap-prev]')) stepAuditPreview(-1);
+    else if (event.target.closest('[data-ap-next]')) stepAuditPreview(1);
+  });
+  return auditPreviewEl;
+}
+
+async function showAuditPreviewItem() {
+  const el = ensureAuditPreview();
+  const item = auditPreviewItems[auditPreviewIndex];
+  const total = auditPreviewItems.length;
+  const seq = ++auditPreviewSeq;
+  const img = el.querySelector('[data-ap-img]');
+  const status = el.querySelector('[data-ap-status]');
+  el.querySelector('[data-ap-title]').textContent = total > 1 ? `Photo ${auditPreviewIndex + 1} of ${total}` : 'Downloaded photo';
+  el.querySelector('[data-ap-meta]').textContent = `${item.photoTitle || item.photoDocId || 'Untitled'} · ${item.folderPath || 'Uncategorized'} · ${item.email || ''}`;
+  el.querySelector('[data-ap-prev]').style.visibility = total > 1 ? 'visible' : 'hidden';
+  el.querySelector('[data-ap-next]').style.visibility = total > 1 ? 'visible' : 'hidden';
+  el.querySelector('[data-ap-prev]').disabled = auditPreviewIndex === 0;
+  el.querySelector('[data-ap-next]').disabled = auditPreviewIndex === total - 1;
+  img.style.display = 'none';
+  status.textContent = 'Loading…';
+  try {
+    const user = auth.currentUser;
+    const blob = await fetchPhotoBlob(item.photoDocId, 'view', () => user.getIdToken(), { priority: true, userKey: user.uid, isCancelled: () => seq !== auditPreviewSeq });
+    if (seq !== auditPreviewSeq) return;
+    if (auditPreviewUrl) URL.revokeObjectURL(auditPreviewUrl);
+    auditPreviewUrl = URL.createObjectURL(blob);
+    img.src = auditPreviewUrl;
+    img.alt = item.photoTitle || '';
+    img.style.display = 'inline-block';
+    status.textContent = '';
+  } catch (err) {
+    if (seq !== auditPreviewSeq) return;
+    status.textContent = err && err.status === 404 ? 'This photo has since been deleted from the gallery.' : 'Could not load this photo.';
+  }
+}
+
+function openAuditPreview(items) {
+  auditPreviewItems = items.filter(item => item.photoDocId);
+  if (!auditPreviewItems.length) return;
+  auditPreviewIndex = 0;
+  ensureAuditPreview().classList.remove('hidden');
+  showAuditPreviewItem();
+}
+
+function stepAuditPreview(offset) {
+  const next = auditPreviewIndex + offset;
+  if (next < 0 || next >= auditPreviewItems.length) return;
+  auditPreviewIndex = next;
+  showAuditPreviewItem();
+}
+
+function closeAuditPreview() {
+  if (!auditPreviewEl) return;
+  auditPreviewSeq++;
+  auditPreviewEl.classList.add('hidden');
+  const img = auditPreviewEl.querySelector('[data-ap-img]');
+  img.removeAttribute('src');
+  if (auditPreviewUrl) { URL.revokeObjectURL(auditPreviewUrl); auditPreviewUrl = null; }
+}
+
+document.addEventListener('keydown', event => {
+  if (!auditPreviewEl || auditPreviewEl.classList.contains('hidden')) return;
+  if (event.key === 'ArrowLeft') { event.preventDefault(); stepAuditPreview(-1); }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); stepAuditPreview(1); }
+  else if (event.key === 'Escape') { event.preventDefault(); closeAuditPreview(); }
+});
+
+document.getElementById('photo-audit-logs-body').addEventListener('click', event => {
+  const button = event.target.closest('[data-audit-preview]');
+  if (!button) return;
+  openAuditPreview(photoAuditRowIndex.get(button.dataset.auditPreview) || []);
+});
+
+document.getElementById('photo-audit-mode').addEventListener('click', event => {
+  const tab = event.target.closest('[data-mode]');
+  if (!tab) return;
+  photoAuditMode = tab.dataset.mode === 'photo' ? 'photo' : 'download';
+  document.querySelectorAll('#photo-audit-mode .subtab').forEach(btn => {
+    const active = btn === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  renderPhotoDownloadAudit();
+});
+
 function renderPhotoDownloadAudit() {
   const queryText = (document.getElementById('photo-audit-search').value || '').trim().toLowerCase();
   const logs = photoAuditLogs.filter(item => [item.email, item.uid, item.photoTitle, item.folderPath, item.downloadId, item.watermarkRef, item.batchId]
     .some(value => String(value || '').toLowerCase().includes(queryText)));
-  document.getElementById('photo-audit-caption').textContent = `Showing ${logs.length} matching rows from ${photoAuditLogs.length} recent records. Audit logs are kept permanently.`;
   renderPhotoAuditActions();
   const logBody = document.getElementById('photo-audit-logs-body');
-  logBody.innerHTML = logs.length ? logs.map(item => `
+  const muted = text => `<span style="color:rgba(223,246,242,.5);">${text}</span>`;
+  const previewBtn = (key) => `<button class="nav-btn" type="button" data-audit-preview="${auditEsc(key)}" style="padding:6px 12px;">Preview</button>`;
+  const groups = groupPhotoDownloads(logs);
+  photoAuditRowIndex = new Map();
+  if (photoAuditMode === 'photo') {
+    document.getElementById('photo-audit-photo-th').textContent = 'Photo / folder';
+    logBody.innerHTML = logs.length ? logs.map(item => {
+      photoAuditRowIndex.set(item.id, [item]);
+      return `
     <tr>
       <td>${auditEsc(auditHkt(item.eventTime || item.downloadedAt))}</td>
-      <td>${auditEsc(item.email || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.displayName || '')}</span></td>
+      <td>${auditEsc(item.email || '—')}<br>${muted(auditEsc(item.displayName || ''))}</td>
       <td title="${auditEsc(item.uid || '')}">${auditEsc(item.uid || '—')}</td>
-      <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br><span style="color:rgba(223,246,242,.5);">${auditEsc(item.folderPath || 'Uncategorized')}</span></td>
-      <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br><span style="color:rgba(223,246,242,.5);">Batch: ${auditEsc(item.batchId || 'single')}</span></td>
+      <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br>${muted(auditEsc(item.folderPath || 'Uncategorized'))}</td>
+      <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br>${muted(`Batch: ${auditEsc(item.batchId || 'single')}`)}</td>
       <td>${auditEsc(item.device || 'Unknown')} / ${auditEsc(item.browser || 'Unknown')}</td>
       <td title="Keyed IP hash; not a raw IP">${auditEsc(item.networkHash || 'Not configured')}</td>
-      <td>${auditEsc(item.outputFormat || 'jpg')}<br>${Number(item.outputBytes || 0).toLocaleString()} bytes</td>
-    </tr>`).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+      <td style="text-align:right;">${item.photoDocId ? previewBtn(item.id) : '—'}</td>
+    </tr>`;
+    }).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+  } else {
+    document.getElementById('photo-audit-photo-th').textContent = 'Photos';
+    logBody.innerHTML = groups.length ? groups.map(group => {
+      photoAuditRowIndex.set(group.key, group.items);
+      const first = group.items[0];
+      const titles = group.items.slice(0, 3).map(item => auditEsc(item.photoTitle || item.photoDocId || 'Untitled')).join(', ');
+      const more = group.items.length > 3 ? ` +${group.items.length - 3} more` : '';
+      const refs = group.items.map(item => item.watermarkRef || '').filter(Boolean);
+      return `
+    <tr>
+      <td>${auditEsc(auditHkt(group.time))}</td>
+      <td>${auditEsc(first.email || '—')}<br>${muted(auditEsc(first.displayName || ''))}</td>
+      <td title="${auditEsc(first.uid || '')}">${auditEsc(first.uid || '—')}</td>
+      <td><strong>${group.items.length} photo${group.items.length === 1 ? '' : 's'}</strong><br>${muted(`${titles}${more}`)}</td>
+      <td title="${auditEsc(group.batchId || '')}">${auditEsc(refs.length > 1 ? `${refs[0]} +${refs.length - 1}` : (refs[0] || '—'))}<br>${muted(`Batch: ${auditEsc(group.batchId || 'single')}`)}</td>
+      <td>${auditEsc(first.device || 'Unknown')} / ${auditEsc(first.browser || 'Unknown')}</td>
+      <td title="Keyed IP hash; not a raw IP">${auditEsc(first.networkHash || 'Not configured')}</td>
+      <td style="text-align:right;">${group.items.some(item => item.photoDocId) ? previewBtn(group.key) : '—'}</td>
+    </tr>`;
+    }).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+  }
+  document.getElementById('photo-audit-caption').textContent = photoAuditMode === 'photo'
+    ? `Showing ${logs.length} photo downloads from the latest ${photoAuditLogs.length} records. Audit logs are kept permanently.`
+    : `Showing ${groups.length} downloads (${logs.length} photos) from the latest ${photoAuditLogs.length} records. A download at the edge of the loaded window may show fewer photos. Audit logs are kept permanently.`;
 
   const popularBody = document.getElementById('photo-audit-popular-body');
   const popular = photoAuditPhotoStats.filter(item => item.photoDocId).sort((a, b) => Number(b.totalDownloads || 0) - Number(a.totalDownloads || 0)).slice(0, 20);
