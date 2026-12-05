@@ -111,7 +111,7 @@
         ]
       },
       {
-        "source": "/{,index,aboutus,activities,admin,background,disclaimer,feedbacks,financial,info,news,panel,photos,schedule,security_report,welfare}",
+        "source": "/{,index,aboutus,activities,admin-1277,background,disclaimer,feedbacks,financial,info,news,panel,photos,schedule,security_report,welfare}",
         "headers": [
           {
             "key": "Cache-Control",
