@@ -577,7 +577,11 @@
           <div class="chart-card" style="margin-bottom:18px;">
             <h3 class="chart-title">Download history</h3>
             <p class="chart-sub" style="margin:4px 0 16px;">Network addresses are not stored in raw form. When IP_HASH_SECRET is configured, the record contains a keyed, non-reversible IP hash to correlate repeated requests. Device and browser are broad classifications derived from the user-agent string.</p>
-            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>UID</th><th>Photo / folder</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th>Output</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <div class="subtabs" id="photo-audit-mode" role="tablist" aria-label="Download history view" style="margin-bottom:14px;align-self:flex-start;">
+              <button class="subtab active" type="button" role="tab" aria-selected="true" data-mode="download">Per download</button>
+              <button class="subtab" type="button" role="tab" aria-selected="false" data-mode="photo">Per photo</button>
+            </div>
+            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>UID</th><th id="photo-audit-photo-th">Photos</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th style="text-align:right;">Preview</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
             <p id="photo-audit-caption" class="log-note" style="margin-top:12px;"></p>
           </div>
           <div class="chart-card">
