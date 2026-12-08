@@ -1,5 +1,5 @@
-export const APP_VERSION = '3.5.10';
-export const LAST_UPDATED = '2026-12-04T21:43:06+08:00'; // ISO 8601, Hong Kong time (+08:00)
+export const APP_VERSION = '3.8.5';
+export const LAST_UPDATED = '2026-12-08T18:21:54+08:00'; // ISO 8601, Hong Kong time (+08:00)
 
 const currentLang = () => (localStorage.getItem('aurora_lang') === 'zh' ? 'zh' : 'en');
 
