@@ -320,7 +320,7 @@
             </div>
             <div class="search-wrap">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-              <input id="news-search" class="input-text" type="search" placeholder="Search announcements…" autocomplete="off">
+              <input id="news-search" class="input-text" type="search" placeholder="Search title or ID…" autocomplete="off">
             </div>
           </div>
           <p class="fm-hint nx-note">Publishing does not send any email. Use <b>Send email</b> on a published announcement when you are ready; it can only be sent once.</p>
@@ -391,6 +391,14 @@
                 <button id="news-publish-btn" class="btn btn-publish" type="button">Publish</button>
               </div>
             </footer>
+          </dialog>
+
+          <dialog id="news-result" class="news-confirm nx-result" aria-labelledby="news-result-title">
+            <h3 id="news-result-title" class="news-step-title">Email results</h3>
+            <div id="news-result-body"></div>
+            <div class="news-confirm-actions">
+              <button id="news-result-close" class="nav-btn" type="button">Close</button>
+            </div>
           </dialog>
 
           <dialog id="news-confirm" class="news-confirm" aria-labelledby="news-confirm-title">
