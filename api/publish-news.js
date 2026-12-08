@@ -10,6 +10,8 @@ export const config = { maxDuration: 60 };
 // same send because already-delivered recipients are skipped.
 const TIME_BUDGET_MS = 45 * 1000;
 const SENDING_LOCK_MS = 10 * 60 * 1000;
+const PROGRESS_INTERVAL_MS = 1200;
+const MAX_FAILURES_LISTED = 50;
 const FORM_ID = /^[a-z0-9]{12}$/;
 const SITE = 'https://gtcsu-aurora.web.app';
 
@@ -144,7 +146,14 @@ function publicStatus(data) {
     completedAt: ms(data.completedAt),
     delivered: Number.isFinite(data.delivered) ? data.delivered : null,
     failed: Number.isFinite(data.failed) ? data.failed : null,
-    remaining: Number.isFinite(data.remaining) ? data.remaining : null
+    remaining: Number.isFinite(data.remaining) ? data.remaining : null,
+    total: Number.isFinite(data.total) ? data.total : null,
+    sent: Number.isFinite(data.sent) ? data.sent : null,
+    skipped: Number.isFinite(data.skipped) ? data.skipped : null,
+    processed: Number.isFinite(data.processed) ? data.processed : null,
+    durationMs: Number.isFinite(data.durationMs) ? data.durationMs : null,
+    manual: data.manual === true,
+    failedList: Array.isArray(data.failedList) ? data.failedList.slice(0, MAX_FAILURES_LISTED) : []
   };
 }
 
@@ -174,6 +183,12 @@ async function claimSend(db, statusRef, admin, newsId, revision) {
       claimedAt: now,
       claimedByUid: admin.uid,
       completedAt: null,
+      total: null,
+      processed: 0,
+      sent: 0,
+      skipped: 0,
+      failed: 0,
+      failedList: [],
       ...start
     });
     return { ok: true, start };
@@ -263,12 +278,47 @@ export default async function handler(req, res) {
     const startedAt = Date.now();
     const revision = Number(article.revision) || 1;
     const counters = { total: subscribers.size, sent: 0, failed: 0, skipped: 0, deferred: 0 };
-    const pending = subscribers.docs.filter((subscriber) => (
+    const isValidRecipient = (subscriber) => (
       /^[A-Za-z0-9:_-]{1,128}$/.test(subscriber.id)
       && subscriber.data().uid === subscriber.id
       && isSchoolRecipient(subscriber.data().email)
-    ));
+    );
+    const pending = subscribers.docs.filter(isValidRecipient);
+    const failures = [];
+    const noteFailure = (email, reason) => {
+      if (failures.length < MAX_FAILURES_LISTED) {
+        failures.push({ email: String(email || 'unknown').slice(0, 254), reason: String(reason || 'Unknown error').slice(0, 160) });
+      }
+    };
+    subscribers.docs.filter((subscriber) => !isValidRecipient(subscriber)).forEach((subscriber) => {
+      noteFailure(subscriber.data().email, 'Invalid or non-school address');
+    });
     counters.failed += subscribers.size - pending.length;
+
+    // Live progress: the admin page listens to this status document, so the
+    // counters are written (throttled) while the emails are going out.
+    let lastReport = 0;
+    let reportInFlight = Promise.resolve();
+    let reporting = false;
+    const progressFields = () => ({
+      total: counters.total,
+      processed: counters.sent + counters.failed + counters.skipped,
+      sent: counters.sent,
+      skipped: counters.skipped,
+      failed: counters.failed,
+      failedList: failures,
+      progressAt: new Date()
+    });
+    const report = (force = false) => {
+      if (reporting || (!force && Date.now() - lastReport < PROGRESS_INTERVAL_MS)) return reportInFlight;
+      reporting = true;
+      lastReport = Date.now();
+      reportInFlight = statusRef.update(progressFields())
+        .catch((progressError) => console.error('Could not write send progress:', progressError))
+        .finally(() => { reporting = false; });
+      return reportInFlight;
+    };
+    await report(true);
 
     let nextIndex = 0;
     const worker = async () => {
@@ -283,6 +333,7 @@ export default async function handler(req, res) {
           claimed = await claimDelivery(db, deliveryRef, { newsId, revision, uid, email });
           if (!claimed) {
             counters.skipped++;
+            report();
             continue;
           }
           const link = unsubscribeUrl(uid);
@@ -300,6 +351,7 @@ export default async function handler(req, res) {
           });
           await deliveryRef.update({ status: 'sent', sentAt: new Date() });
           counters.sent++;
+          report();
         } catch (error) {
           console.error(`Could not deliver news ${newsId} to subscriber ${uid}:`, error);
           if (claimed) {
@@ -310,6 +362,8 @@ export default async function handler(req, res) {
             }
           }
           counters.failed++;
+          noteFailure(email, error?.response || error?.message);
+          report();
         }
       }
     };
@@ -327,6 +381,8 @@ export default async function handler(req, res) {
     else if (delivered === 0 && counters.failed > 0) finalStatus = 'failed';
 
     const completedAt = finalStatus === 'sent' ? new Date() : null;
+    const durationMs = Date.now() - startedAt;
+    await reportInFlight; // a late progress write must not overwrite the final numbers
     await statusRef.set({
       status: finalStatus,
       completedAt,
@@ -334,6 +390,11 @@ export default async function handler(req, res) {
       failed: counters.failed,
       remaining: counters.deferred,
       total: counters.total,
+      processed: counters.sent + counters.failed + counters.skipped,
+      sent: counters.sent,
+      skipped: counters.skipped,
+      failedList: failures,
+      durationMs,
       updatedAt: new Date()
     }, { merge: true });
     finalised = true;
@@ -360,7 +421,13 @@ export default async function handler(req, res) {
         completedAt,
         delivered,
         failed: counters.failed,
-        remaining: counters.deferred
+        remaining: counters.deferred,
+        total: counters.total,
+        sent: counters.sent,
+        skipped: counters.skipped,
+        processed: counters.sent + counters.failed + counters.skipped,
+        durationMs,
+        failedList: failures
       })
     });
   } catch (error) {
