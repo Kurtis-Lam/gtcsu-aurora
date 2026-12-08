@@ -6,6 +6,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   updateDoc,
@@ -29,6 +30,7 @@ let editor = null;
 let editorDirty = false;
 let saveTimer = null;
 let pendingSave = null;
+let statusListenerStarted = false;
 
 const $ = id => document.getElementById(id);
 const fields = ['titleEn', 'bodyEn', 'titleZh', 'bodyZh'];
@@ -61,6 +63,17 @@ const messages = {
     emailPartial:left => `Sending paused with ${left} recipient${left === 1 ? '' : 's'} left. Press Resume sending to finish. Nobody receives it twice.`,
     emailNone:'Nothing was delivered, so this email is not marked as sent. You can try again.',
     emailFailed:'Could not send the emails. Nothing was marked as sent, so you can try again.',
+    viewResults:'Results', resultsTitle:'Email results', startingSend:'Starting…',
+    progressText:(done,total) => `Sending ${done} of ${total}`,
+    resultSent:'This announcement was emailed to all subscribers.',
+    resultPartial:left => `Sending paused with ${left} recipient${left === 1 ? '' : 's'} left. Press Resume sending to finish.`,
+    resultFailed:'Nothing was delivered, so this email is not marked as sent.',
+    resultManual:'Marked as sent manually with the offline script. No delivery numbers were recorded.',
+    resultBy:(who,when) => `Sent by ${who} on ${when}.`,
+    resultRun:(sent,skipped) => `${sent} sent in the last run, ${skipped} had already received it.`,
+    resultTook:seconds => `Took ${seconds} second${seconds === 1 ? '' : 's'}.`,
+    failedHeading:n => `Failed recipients (${n})`,
+    failedMore:n => `…and ${n} more not listed.`,
     attachNone:'No form', formClosedTag:'closed', formDraftTag:'draft',
     noLogs:'No activity has been recorded.', saveFirst:'Start typing to create an auto-saved draft.',
     subscribers:'News subscribers', subActive:'active', subLoading:'Loading subscribers…',
@@ -75,6 +88,21 @@ const messages = {
 
 const t = () => messages.en;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Short, readable ID shown on every announcement. Older announcements that were
+// published before codes existed use the first characters of their document ID,
+// which is what scripts/mark-news-sent.mjs derives too.
+const legacyCode = id => `N-${String(id).slice(0, 6).toUpperCase()}`;
+const codeOf = item => item.newsCode || legacyCode(item.id);
+function makeNewsCode() {
+  const taken = new Set(newsItems.map(codeOf));
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = `N-${Array.from(bytes, byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('')}`;
+    if (!taken.has(code)) return code;
+  }
+  throw new Error('Could not create a unique announcement ID. Try again.');
+}
 const timeMillis = value => (typeof value === 'number' ? value : value instanceof Date ? value.getTime() : value?.toMillis?.() || 0);
 
 function setEditorStatus(message, isError = false) {
@@ -349,14 +377,67 @@ function emailChip(item) {
   return `<span class="fm-chip fm-chip-live">Email sent</span>`;
 }
 
+const isSendingNow = (id, status = emailStatus.get(id)) => sendingIds.has(id)
+  || (status?.status === 'sending' && Date.now() - timeMillis(status.claimedAt) < 10 * 60 * 1000);
+
+const hasResults = status => ['sent', 'partial', 'failed'].includes(status?.status)
+  && (status.manual === true || Number.isFinite(status.total) || Number.isFinite(status.delivered) || Number.isFinite(status.failed));
+
 function emailButton(item) {
   const status = emailStatus.get(item.id);
   const id = escapeHtml(item.id);
   const busy = sendingIds.has(item.id) ? ' disabled' : '';
+  const results = hasResults(status) && status.status !== 'sent'
+    ? `<button class="nav-btn" data-results-news="${id}">${escapeHtml(t().viewResults)}</button>` : '';
   if (status?.status === 'sent') return `<button class="nav-btn nx-sent" data-email-news="${id}">&#10003; ${escapeHtml(t().sentEmail)}</button>`;
-  if (status?.status === 'partial') return `<button class="nav-btn" data-email-news="${id}"${busy}>${escapeHtml(t().resumeEmail)}${Number.isFinite(status.remaining) ? ` (${status.remaining})` : ''}</button>`;
-  if (status?.status === 'sending' && Date.now() - timeMillis(status.claimedAt) < 10 * 60 * 1000) return `<button class="nav-btn" data-email-news="${id}">${escapeHtml(t().sendingEmail)}</button>`;
-  return `<button class="nav-btn nx-send" data-email-news="${id}"${busy}>${escapeHtml(sendingIds.has(item.id) ? t().sendingEmail : t().sendEmail)}</button>`;
+  if (status?.status === 'partial') return `${results}<button class="nav-btn" data-email-news="${id}"${busy}>${escapeHtml(t().resumeEmail)}${Number.isFinite(status.remaining) ? ` (${status.remaining})` : ''}</button>`;
+  if (isSendingNow(item.id, status)) return `<button class="nav-btn" data-email-news="${id}" disabled>${escapeHtml(t().sendingEmail)}</button>`;
+  return `${results}<button class="nav-btn nx-send" data-email-news="${id}"${busy}>${escapeHtml(t().sendEmail)}</button>`;
+}
+
+function progressNumbers(status) {
+  const total = Number(status?.total);
+  const done = Number(status?.processed) || 0;
+  return { total: Number.isFinite(total) && total > 0 ? total : 0, done };
+}
+
+function progressHtml(item) {
+  if (!isSendingNow(item.id)) return '';
+  const { total, done } = progressNumbers(emailStatus.get(item.id));
+  const status = emailStatus.get(item.id) || {};
+  const bar = total ? `<progress max="${total}" value="${Math.min(done, total)}"></progress>` : '<progress></progress>';
+  const text = total ? t().progressText(Math.min(done, total), total) : t().startingSend;
+  const detail = total ? `${Number(status.sent) || 0} sent · ${Number(status.failed) || 0} failed · ${Number(status.skipped) || 0} already delivered` : '';
+  return `<div class="nx-progress" data-progress="${escapeHtml(item.id)}">${bar}<span class="nx-progress-text">${escapeHtml(text)}</span><span class="nx-progress-detail">${escapeHtml(detail)}</span></div>`;
+}
+
+// Updates the progress bars in place so open activity logs are not collapsed.
+function refreshProgressBars() {
+  document.querySelectorAll('[data-progress]').forEach(node => {
+    const id = node.dataset.progress;
+    const status = emailStatus.get(id);
+    const { total, done } = progressNumbers(status);
+    const bar = node.querySelector('progress');
+    if (total) { bar.max = total; bar.value = Math.min(done, total); } else { bar.removeAttribute('value'); }
+    node.querySelector('.nx-progress-text').textContent = total ? t().progressText(Math.min(done, total), total) : t().startingSend;
+    node.querySelector('.nx-progress-detail').textContent = total
+      ? `${Number(status?.sent) || 0} sent · ${Number(status?.failed) || 0} failed · ${Number(status?.skipped) || 0} already delivered` : '';
+  });
+}
+
+// Live email status for every announcement. Progress is written by
+// api/publish-news.js while it sends, so this drives the progress bar.
+function startStatusListener() {
+  if (statusListenerStarted) return;
+  statusListenerStarted = true;
+  onSnapshot(collection(services.db, 'newsEmailStatus'), snapshot => {
+    const previous = emailStatus;
+    emailStatus = new Map(snapshot.docs.map(item => [item.id, item.data()]));
+    const changed = [...new Set([...previous.keys(), ...emailStatus.keys()])]
+      .some(id => previous.get(id)?.status !== emailStatus.get(id)?.status);
+    if (changed) renderNewsList(); else refreshProgressBars();
+    renderNewsStats();
+  }, error => console.error('Could not watch email status:', error));
 }
 
 function renderNewsStats() {
@@ -374,7 +455,7 @@ function renderNewsList() {
   const needle = newsSearch.trim().toLowerCase();
   const matches = item => !needle || `${item.titleEn || ''} ${item.titleZh || ''}`.toLowerCase().includes(needle);
   const sortedNews = [...newsItems].sort((a,b) => timeMillis(b.updatedAt) - timeMillis(a.updatedAt))
-    .filter(matches)
+    .filter(item => matches(item) || (needle && codeOf(item).toLowerCase().includes(needle)))
     .filter(item => newsFilter === 'all' || (newsFilter === 'published' && item.deleted !== true) || (newsFilter === 'deleted' && item.deleted === true));
   const sortedDrafts = [...drafts].sort((a,b) => timeMillis(b.updatedAt) - timeMillis(a.updatedAt))
     .filter(matches)
@@ -388,10 +469,12 @@ function renderNewsList() {
   const draftCards = sortedDrafts.map(draft => {
     const form = draft.formId ? formById(draft.formId) : null;
     return `<article class="nx-card nx-draft">
-      <div class="nx-card-top"><span class="fm-chip fm-chip-draft">${escapeHtml(t().draft)}</span><span class="nx-when">Saved ${escapeHtml(formatDate(draft.updatedAt))}${draft.updatedBy ? ` by ${escapeHtml(draft.updatedBy)}` : ''}</span></div>
-      <h3 class="nx-title">${escapeHtml(draft.titleEn || draft.titleZh || 'Untitled draft')}</h3>
-      <p class="nx-sub">${escapeHtml(draft.newsId ? 'Editing a published announcement' : 'New announcement draft')}</p>
-      ${form ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(form.title || 'Untitled form')}</span></div>` : ''}
+      <div class="nx-main">
+        <div class="nx-card-top"><span class="fm-chip fm-chip-draft">${escapeHtml(t().draft)}</span><span class="nx-when">Saved ${escapeHtml(formatDate(draft.updatedAt))}${draft.updatedBy ? ` by ${escapeHtml(draft.updatedBy)}` : ''}</span></div>
+        <h3 class="nx-title">${escapeHtml(draft.titleEn || draft.titleZh || 'Untitled draft')}</h3>
+        <p class="nx-sub">${escapeHtml(draft.newsId ? 'Editing a published announcement' : 'New announcement draft')}</p>
+        ${form ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(form.title || 'Untitled form')}</span></div>` : ''}
+      </div>
       <div class="nx-actions"><button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button><button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button></div>
     </article>`;
   }).join('');
@@ -401,15 +484,18 @@ function renderNewsList() {
     const id = escapeHtml(item.id);
     const status = emailStatus.get(item.id);
     return `<article class="nx-card${removed ? ' nx-removed' : ''}" data-article="${id}">
-      <div class="nx-card-top">
-        <span class="fm-chip ${removed ? 'fm-chip-closed' : 'fm-chip-live'}">${escapeHtml(removed ? t().deleted : t().published)}</span>
-        ${removed ? '' : emailChip(item)}
-        <span class="nx-when">${escapeHtml(formatDate(item.publishedAt || item.updatedAt))}</span>
+      <div class="nx-main">
+        <div class="nx-card-top">
+          <code class="nx-code" title="Document ID: ${id}">${escapeHtml(codeOf(item))}</code>
+          <span class="fm-chip ${removed ? 'fm-chip-closed' : 'fm-chip-live'}">${escapeHtml(removed ? t().deleted : t().published)}</span>
+          ${removed ? '' : emailChip(item)}
+          <span class="nx-when">${escapeHtml(formatDate(item.publishedAt || item.updatedAt))}</span>
+        </div>
+        <h3 class="nx-title">${escapeHtml(item.titleEn || item.titleZh || '')}${item.titleZh && item.titleEn ? ` <span class="nx-title-zh">${escapeHtml(item.titleZh)}</span>` : ''}</h3>
+        ${item.formId ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(item.formTitle || formById(item.formId)?.title || item.formId)}</span></div>` : ''}
+        ${status?.status === 'sent' ? `<p class="nx-sentline">${status.manual ? 'Marked as sent manually' : `Emailed by ${escapeHtml(status.startedByName || status.startedByEmail || 'an admin')}`} · ${escapeHtml(formatDate(status.startedAt))}</p>` : ''}
+        ${removed ? '' : progressHtml(item)}
       </div>
-      <h3 class="nx-title">${escapeHtml(item.titleEn || item.titleZh || '')}</h3>
-      <p class="nx-sub">${escapeHtml(item.titleZh || '')}</p>
-      ${item.formId ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(item.formTitle || formById(item.formId)?.title || item.formId)}</span></div>` : ''}
-      ${status?.status === 'sent' ? `<p class="nx-sentline">Emailed by ${escapeHtml(status.startedByName || status.startedByEmail || 'an admin')} · ${escapeHtml(formatDate(status.startedAt))}</p>` : ''}
       <div class="nx-actions">
         <button class="nav-btn" data-edit-news="${id}">${escapeHtml(t().edit)}</button>
         ${removed
@@ -467,10 +553,12 @@ async function publishDraft() {
     if (!(await saveDraft())) throw new Error(t().saveFailed);
     const { actorName, actorEmail } = await actorDetails();
     const articleRef = doc(collection(services.db, 'news'));
+    const newsCode = makeNewsCode();
     const batch = writeBatch(services.db);
     const attachedForm = formById($('news-form-select').value);
     batch.set(articleRef, {
       ...values,
+      newsCode,
       formId:attachedForm?.id || null,
       formTitle:attachedForm?.title || null,
       status:'published',
@@ -577,13 +665,64 @@ function whoWhen(info) {
   };
 }
 
+// Works for a newsEmailStatus document and for the JSON returned by the API.
+function normaliseResult(raw) {
+  const num = value => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : null);
+  const failed = num(raw.failed);
+  const delivered = num(raw.delivered);
+  const remaining = num(raw.remaining ?? raw.deferred);
+  const total = num(raw.total) ?? (delivered !== null && failed !== null ? delivered + failed + (remaining || 0) : null);
+  return {
+    status: raw.status,
+    manual: raw.manual === true,
+    total, delivered, failed, remaining,
+    sent: num(raw.sent), skipped: num(raw.skipped),
+    durationMs: num(raw.durationMs),
+    who: raw.startedByName || raw.sentByName || raw.startedByEmail || raw.sentByEmail || 'an admin',
+    when: formatDate(raw.startedAt ?? raw.sentAt),
+    failedList: Array.isArray(raw.failedList) ? raw.failedList : []
+  };
+}
+
+function showResults(raw) {
+  const r = normaliseResult(raw);
+  const text = t();
+  const stat = (value, label, tone = '') => `<div class="nx-res-stat ${tone}"><b>${value === null ? '—' : value}</b><span>${escapeHtml(label)}</span></div>`;
+  const notes = [];
+  if (r.manual) notes.push(text.resultManual);
+  else if (r.status === 'sent') notes.push(text.resultSent);
+  else if (r.status === 'partial') notes.push(text.resultPartial(r.remaining || 0));
+  else if (r.status === 'failed') notes.push(text.resultFailed);
+  if (!r.manual) notes.push(text.resultBy(r.who, r.when));
+  if (r.sent !== null && r.skipped !== null && r.skipped > 0) notes.push(text.resultRun(r.sent, r.skipped));
+  if (r.durationMs) notes.push(text.resultTook(Math.max(1, Math.round(r.durationMs / 1000))));
+  const shown = r.failedList.length;
+  const missing = Math.max(0, (r.failed || 0) - shown);
+  $('news-result-title').textContent = text.resultsTitle;
+  $('news-result-body').innerHTML = `
+    <div class="nx-res-grid">
+      ${stat(r.total, 'Recipients')}
+      ${stat(r.delivered, 'Successful', 'ok')}
+      ${stat(r.failed, 'Failed', r.failed ? 'bad' : '')}
+      ${r.remaining ? stat(r.remaining, 'Not attempted yet', 'warn') : ''}
+    </div>
+    ${notes.map(note => `<p class="nx-res-note">${escapeHtml(note)}</p>`).join('')}
+    ${shown ? `<details class="nx-res-failed"><summary>${escapeHtml(text.failedHeading(r.failed ?? shown))}</summary>
+      <ul>${r.failedList.map(item => `<li><span>${escapeHtml(item.email)}</span><em>${escapeHtml(item.reason)}</em></li>`).join('')}</ul>
+      ${missing ? `<p class="nx-res-note">${escapeHtml(text.failedMore(missing))}</p>` : ''}</details>` : ''}`;
+  const dialog = $('news-result');
+  return new Promise(resolve => {
+    const close = () => { dialog.removeEventListener('close', close); resolve(); };
+    dialog.addEventListener('close', close);
+    if (!dialog.open) dialog.showModal();
+  });
+}
+
 async function sendNewsEmail(button) {
   const newsId = button.dataset.emailNews;
   const status = emailStatus.get(newsId);
   if (status?.status === 'sent') {
-    const { who, when } = whoWhen(status);
-    const email = status.startedByEmail ? ` (${status.startedByEmail})` : '';
-    await askConfirm({ title:t().sentInfoTitle, message:t().sentInfo(who + email, when), hideCancel:true });
+    await showResults(status);
     return;
   }
   if (status?.status === 'sending' && Date.now() - timeMillis(status.claimedAt) < 10 * 60 * 1000) {
@@ -620,12 +759,10 @@ async function sendNewsEmail(button) {
       });
     } else if (!response.ok) {
       throw new Error(result.error || t().emailFailed);
-    } else if (result.status === 'sent') {
-      await showNotice(t().emailResult(result.sent || 0, result.failed || 0, result.skipped || 0));
-    } else if (result.status === 'partial') {
-      await showNotice(t().emailPartial(result.deferred || 0));
-    } else if (result.status === 'failed') {
-      await showNotice(t().emailNone);
+    } else if (result.status) {
+      sendingIds.delete(newsId);
+      renderNewsList();
+      await showResults({ ...result, ...(result.info || {}), status:result.status });
     } else {
       await showNotice('There are no active subscribers to email yet.');
     }
@@ -649,6 +786,8 @@ export function initAdminNews(options) {
   if (!initialized) {
     initialized = true;
     $('news-new-btn').addEventListener('click', startNewDraft);
+    $('news-result-close').addEventListener('click', () => $('news-result').close());
+    startStatusListener();
     $('news-cancel-btn').addEventListener('click', () => closeEditor(true));
     $('news-editor').addEventListener('cancel', event => {
       event.preventDefault();
@@ -677,6 +816,7 @@ export function initAdminNews(options) {
       else if ((node = hit('data-delete-news'))) setDeleted(node.dataset.deleteNews, true);
       else if ((node = hit('data-restore-news'))) setDeleted(node.dataset.restoreNews, false);
       else if ((node = hit('data-show-logs'))) showLogs(node.dataset.showLogs);
+      else if ((node = hit('data-results-news'))) { const info = emailStatus.get(node.dataset.resultsNews); if (info) showResults(info); }
       else if ((node = hit('data-email-news'))) sendNewsEmail(node);
     });
     $('news-sub-search').addEventListener('input', renderSubscribers);
