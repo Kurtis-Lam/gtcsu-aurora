@@ -1,6 +1,6 @@
 // Student image uploads and secure image display for forms. Images live in
 // Cloudinary (type=authenticated); the browser only ever sees them through
-// /api/form-image, which checks who is asking.
+// /api/photo-image, which checks who is asking.
 import { API_BASE, apiFetch } from './api-config.js';
 import { escapeHtml, imageLimit, isFormImageId, uiText } from './forms-core.js';
 
@@ -31,7 +31,7 @@ export function imageObjectUrl(publicId, variant, getToken) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         const token = await getToken();
-        const response = await apiFetch(`${API_BASE}/api/form-image?publicId=${encodeURIComponent(publicId)}&variant=${variant}`, {
+        const response = await apiFetch(`${API_BASE}/api/photo-image?publicId=${encodeURIComponent(publicId)}&variant=${variant}`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: 'no-store',
           credentials: 'omit',
@@ -164,7 +164,7 @@ async function signUpload(formId, fieldId, getToken) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       const token = await getToken();
-      const response = await apiFetch(`${API_BASE}/api/sign-form-upload`, {
+      const response = await apiFetch(`${API_BASE}/api/sign-upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ formId, fieldId })
