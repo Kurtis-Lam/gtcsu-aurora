@@ -1686,6 +1686,7 @@ const photosGridAdminEl = document.getElementById('photos-grid-admin');
 const currentFolderTitleEl = document.getElementById('current-folder-title');
 const newSubfolderBtn = document.getElementById('new-subfolder-btn');
 const newRootFolderBtn = document.getElementById('new-root-folder-btn');
+const massRenameBtn = document.getElementById('mass-rename-btn');
 const dropzoneEl = document.getElementById('upload-dropzone');
 const fileInputEl = document.getElementById('upload-file-input');
 const uploadProgressListEl = document.getElementById('upload-progress-list');
@@ -1848,6 +1849,8 @@ function renderFolderTree() {
   const atRoot = selectedFolderId === null;
   currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos');
   newSubfolderBtn.classList.toggle('hidden', !activeFolder);
+  massRenameBtn.classList.toggle('hidden', !activeFolder);
+  massRenameBtn.disabled = uploadsRunning;
   document.getElementById('upload-target').classList.toggle('hidden', selectedFolderId === UNSORTED);
   document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'Top level';
   uploadActionsEl.classList.toggle('hidden', selectedFolderId === UNSORTED);
@@ -2001,11 +2004,22 @@ newRootFolderBtn.addEventListener('click', () => createFolder(null));
 newSubfolderBtn.addEventListener('click', () => { if (allFolders.some(f => f.id === selectedFolderId)) createFolder(selectedFolderId); });
 
 let adminPhotoObserver = null;
+const photoLabel = img => String(img.title || img.name || '');
+const byPhotoLabel = (a, b) => photoLabel(a).localeCompare(photoLabel(b), undefined, { numeric: true, sensitivity: 'base' });
+
+// Current name order, with the folder's starred (thumbnail) photo always first.
+function sortedFolderImages(imgs, thumbId) {
+  const rest = imgs.filter(img => img.id !== thumbId).sort(byPhotoLabel);
+  const star = thumbId ? imgs.find(img => img.id === thumbId) : null;
+  return star ? [star, ...rest] : rest;
+}
+
 function adminVisibleImages() {
   ensureValidSelection();
-  return selectedFolderId === null ? []
-    : selectedFolderId === UNSORTED ? allImages.filter(img => !img.folderId)
-    : allImages.filter(img => img.folderId === selectedFolderId);
+  if (selectedFolderId === null) return [];
+  if (selectedFolderId === UNSORTED) return allImages.filter(img => !img.folderId).sort(byPhotoLabel);
+  const thumbId = allFolders.find(f => f.id === selectedFolderId)?.thumbImageId || null;
+  return sortedFolderImages(allImages.filter(img => img.folderId === selectedFolderId), thumbId);
 }
 
 const STAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>';
@@ -2043,6 +2057,7 @@ async function toggleFolderThumbnail(imageId) {
 function renderPhotosGridAdmin() {
   if (adminPhotoObserver) { adminPhotoObserver.disconnect(); adminPhotoObserver = null; }
   const imgs = adminVisibleImages();
+  if (photosGridAdminEl.scrollTop <= 24) dropzoneEl.classList.remove('dz-away');
 
   if (imgs.length === 0) {
     photosGridAdminEl.innerHTML = selectedFolderId === null
@@ -2055,7 +2070,7 @@ function renderPhotosGridAdmin() {
   photosGridAdminEl.innerHTML = imgs.map(img => {
     const cachedUrl = adminPhotoObjectUrls.get(img.id);
     return `
-    <div class="photo-admin-card" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-label="View ${escapeHtml(img.title || img.name || 'photo')}">
+    <div class="photo-admin-card${folderThumbId === img.id ? ' is-thumb' : ''}" data-img-id="${escapeHtml(img.id)}" tabindex="0" role="button" aria-label="View ${escapeHtml(img.title || img.name || 'photo')}">
       ${img.publicId
         ? `<img data-admin-photo-image="${escapeHtml(img.id)}" alt="${escapeHtml(img.title || img.name || '')}" loading="lazy"${cachedUrl ? ` src="${cachedUrl}" data-loaded="true"` : ''}>
            <div class="photo-admin-fail">Preview unavailable<br><span>Click to open</span></div>`
@@ -2191,6 +2206,71 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
   items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
   openContextMenu(e, card, items);
 });
+
+// Drag & drop box collapses once the photo list is scrolled; the whole card still accepts drops.
+photosGridAdminEl.addEventListener('scroll', () => {
+  const away = photosGridAdminEl.scrollTop > 24;
+  if (away !== dropzoneEl.classList.contains('dz-away')) dropzoneEl.classList.toggle('dz-away', away);
+}, { passive: true });
+
+massRenameBtn.addEventListener('click', () => massRenameFolder());
+
+async function massRenameFolder() {
+  const folder = allFolders.find(f => f.id === selectedFolderId);
+  if (!folder) return;
+  if (uploadsRunning) { toast('Wait for uploads to finish first.', true); return; }
+  const ordered = sortedFolderImages(allImages.filter(img => img.folderId === folder.id), folder.thumbImageId || null);
+  if (!ordered.length) { toast('No photos in this folder.', true); return; }
+
+  const raw = await uiPrompt(
+    `Rename all ${ordered.length} photo(s) in "${folder.name}" to PREFIX_0001, PREFIX_0002… in current name order. The starred thumbnail (if set) becomes 0001.`,
+    { title: 'Mass rename', placeholder: 'Prefix, e.g. ABC', okText: 'Preview' }
+  );
+  if (raw === null) return;
+  const prefix = raw.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/[_\s]+$/, '').slice(0, 100);
+  if (!prefix) { await uiAlert('Enter a prefix made of letters or numbers, e.g. ABC.', { title: 'Invalid prefix' }); return; }
+
+  const width = Math.max(4, String(ordered.length).length);
+  const plan = ordered.map((img, i) => {
+    const ext = (String(img.name || '').match(/\.[A-Za-z0-9]{1,5}$/) || ['.jpg'])[0].toLowerCase();
+    const baseName = `${prefix}_${String(i + 1).padStart(width, '0')}`;
+    return { img, baseName, fileName: baseName + ext };
+  });
+  const sample = plan.length > 2 ? `${plan[0].fileName} … ${plan[plan.length - 1].fileName}` : plan.map(p => p.fileName).join(', ');
+  const ok = await openDialog({
+    title: 'Confirm mass rename', kind: 'prompt', showCancel: true, okText: 'Rename',
+    message: `${plan.length} photo(s) will be renamed: ${sample}. This can't be undone automatically.`
+  });
+  if (!ok) return;
+
+  massRenameBtn.disabled = true;
+  const previous = new Map(plan.map(p => [p.img.id, { name: p.img.name, title: p.img.title }]));
+  plan.forEach(p => { p.img.name = p.fileName; p.img.title = p.fileName; });
+  renderPhotosGridAdmin();
+  try {
+    for (let i = 0; i < plan.length; i += 400) {
+      const chunk = plan.slice(i, i + 400);
+      const batch = writeBatch(db);
+      chunk.forEach(p => batch.update(doc(db, "galleryImages", p.img.id), { name: p.fileName, title: p.fileName }));
+      addAdminLog(batch, 'photoAdminLogs', 'photo.rename', `${chunk[0].fileName} – ${chunk[chunk.length - 1].fileName}`, {
+        imageId: 'mass-rename',
+        oldTitle: `${chunk.length} photo(s) (mass rename)`,
+        newTitle: `${chunk[0].fileName} – ${chunk[chunk.length - 1].fileName}`,
+        fileName: `${prefix}_*`,
+        folderPath: folder.path
+      });
+      await batch.commit();
+    }
+    toast(`Renamed ${plan.length} photo(s)`);
+  } catch (err) {
+    // Roll the screen back for anything the server did not accept.
+    plan.forEach(p => { const old = previous.get(p.img.id); p.img.name = old.name; p.img.title = old.title; });
+    try { await loadPhotosTabData(); } catch { renderPhotosGridAdmin(); }
+    uiError(err.message, "Couldn't finish renaming");
+  } finally {
+    massRenameBtn.disabled = uploadsRunning;
+  }
+}
 
 async function renamePhoto(imageId) {
   const img = allImages.find(x => x.id === imageId);
