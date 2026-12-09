@@ -29,6 +29,8 @@ import {
   renderQuestions
 } from './forms-core.js';
 import { onStudentRosterChange, studentNameHtml } from './student-roster.js';
+import { hydrateImages } from './form-images.js';
+import { imageGridHtml, isFormImageId } from './forms-core.js';
 
 const esc = escapeHtml;
 const $ = (id) => document.getElementById(id);
@@ -46,6 +48,7 @@ let logsState = null;
 let chipSignature = '';
 let chipTimer = null;
 const ui = { view: 'list', filter: 'all', search: '' };
+const imageToken = () => ctx.auth.currentUser.getIdToken();
 
 const ACTION_LABELS = {
   'form.create': 'Created form',
@@ -329,6 +332,9 @@ function cleanField(field) {
   };
   if (meta.choices) {
     out.options = (field.options || []).map((option) => String(option).trim().slice(0, LIMITS.option)).filter(Boolean).slice(0, LIMITS.options);
+  }
+  if (field.type === 'image') {
+    out.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
   }
   if (field.type === 'scale') {
     out.min = field.min === 0 ? 0 : 1;
@@ -641,6 +647,13 @@ function questionCard(field, index, total, badge) {
       <select class="select-input" data-f="max" aria-label="Scale ends at">${[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <input class="input-text" data-f="minLabel" value="${esc(field.minLabel || '')}" maxlength="60" placeholder="Label for lowest (optional)" aria-label="Label for lowest">
       <input class="input-text" data-f="maxLabel" value="${esc(field.maxLabel || '')}" maxlength="60" placeholder="Label for highest (optional)" aria-label="Label for highest">
+    </div>`;
+  } else if (field.type === 'image') {
+    const max = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
+    body = `<div class="fm-scale-cfg">
+      <span>Students can upload up to</span>
+      <select class="select-input" data-f="maxImages" aria-label="Maximum images">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <span>image${max === 1 ? '' : 's'} (JPG, PNG or WebP, 10 MB each)</span>
     </div>`;
   } else if (!display) {
     const faux = { short: 'Short answer text', paragraph: 'Long answer text', date: 'Day / Month / Year' }[field.type];
@@ -1096,7 +1109,9 @@ function renderQuestionView() {
   const list = answered.length
     ? answered.map(({ row, index, value }) => `<button class="fm-qans" type="button" data-act="resp-view" data-rid="${esc(row.id)}">
         <span class="fm-qans-who"><b>${esc(row.name || '—')}</b><span>${esc(row.email || '')}</span></span>
-        <span class="fm-qans-text">${esc(formatAnswer(value))}</span>
+        <span class="fm-qans-text">${Array.isArray(value) && value.length && value.every(isFormImageId)
+          ? `<span class="img-grid mini">${imageGridHtml(value)}</span>`
+          : esc(formatAnswer(value))}</span>
         <span class="fm-qans-num">#${index + 1}</span>
       </button>`).join('')
     : '<div class="fm-empty">Nobody answered this question.</div>';
@@ -1118,6 +1133,7 @@ function renderQuestionView() {
       <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
       <div class="fm-qlist">${list}</div>
     </section>`;
+  hydrateImages(box, imageToken);
 }
 
 function appendRecordedNote(box, label, valueText) {
@@ -1203,6 +1219,7 @@ function openResponseModal(rowId) {
     box.classList.toggle('is-empty', !hasAnswer);
 
     if (!hasAnswer) {
+      box.querySelector('.img-faux')?.remove();
       if (field.type === 'short' || field.type === 'paragraph') {
         const control = box.querySelector('input, textarea');
         if (control) control.placeholder = 'No answer';
@@ -1229,6 +1246,7 @@ function openResponseModal(rowId) {
     }
   }
 
+  hydrateImages(body, imageToken);
   document.body.classList.add('fm-modal-open');
   if (!dialog.open) dialog.showModal();
   body.querySelectorAll('textarea.in').forEach((area) => {
@@ -1583,11 +1601,16 @@ function onChange(event) {
       const wasChoice = FIELD_TYPES[field.type].choices;
       field.type = next;
       if (FIELD_TYPES[next].choices && !wasChoice) field.options = field.options?.length ? field.options : ['Option 1'];
+      if (next === 'image') field.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
       if (next === 'scale') Object.assign(field, { min: field.min ?? 1, max: field.max ?? 5, minLabel: field.minLabel || '', maxLabel: field.maxLabel || '' });
       if (FIELD_TYPES[next].display) field.required = false;
       renderQuestionList();
       break;
     }
+    case 'maxImages':
+      field.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(target.value) || 1));
+      renderQuestionList();
+      break;
     case 'min':
       field.min = Number(target.value);
       if (field.max <= field.min) { field.max = field.min + 1; renderQuestionList(); }
