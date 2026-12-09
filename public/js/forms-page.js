@@ -4,11 +4,13 @@ import { doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.2
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {
   FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers,
-  validateAnswers, showErrors, formatAnswer
+  validateAnswers, showErrors, formatAnswer, imageGridHtml, isFormImageId
 } from '/js/forms-core.js';
+import { bindImageUploads, hydrateImages, pendingImageFields } from '/js/form-images.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
+const getToken = () => state.user.getIdToken();
 
 const T = {
   en: {
@@ -194,6 +196,9 @@ function renderClosed(reason) {
 
 function answersHtml(list) {
   return `<h2 class="answers-title">${escapeHtml(t('yourAnswers'))}</h2><dl class="answers">${(list || []).map((item) => {
+    if (Array.isArray(item.value) && item.value.length && item.value.every(isFormImageId)) {
+      return `<div class="ans"><dt>${escapeHtml(item.label)}</dt><dd class="ans-imgs"><div class="img-grid">${imageGridHtml(item.value, { interactive: true, lang: state.lang })}</div></dd></div>`;
+    }
     const text = formatAnswer(item.value);
     return `<div class="ans"><dt>${escapeHtml(item.label)}</dt><dd${text ? '' : ' class="none"'}>${text ? escapeHtml(text) : escapeHtml(t('noAnswer'))}</dd></div>`;
   }).join('')}</dl>`;
@@ -204,6 +209,7 @@ function renderSubmitted(mine) {
   setView('submitted', `<section class="card form-head"><h1>${escapeHtml(state.form?.title || '')}</h1></section>`
     + messageCard({ icon: 'check', title: t('alreadyTitle'), body: escapeHtml(t('alreadyBody', { date: when })) })
     + answersHtml(mine?.answers));
+  hydrateImages(app, getToken, { lang: () => state.lang });
   applyChrome();
 }
 
@@ -260,6 +266,7 @@ function renderForm(values) {
     saveTimer = setTimeout(() => writeDraft(collectAnswers(formEl, form.fields)), 500);
   });
   formEl.addEventListener('submit', handleSubmit);
+  bindImageUploads(formEl, { formId: state.formId, getToken, getLang: () => state.lang });
   scheduleCloseCheck(status.deadlineMs);
 }
 
@@ -273,7 +280,7 @@ function showBanner(message, { error = false, reload = false } = {}) {
 
 function lockForm() {
   $('submit-btn')?.setAttribute('disabled', '');
-  $('the-form')?.querySelectorAll('input, textarea, select').forEach((control) => { control.disabled = true; });
+  $('the-form')?.querySelectorAll('input, textarea, select, .img-remove').forEach((control) => { control.disabled = true; });
 }
 
 function scheduleCloseCheck(deadlineMs) {
@@ -358,6 +365,7 @@ async function handleSubmit(event) {
   const form = state.form;
   const answers = collectAnswers(formEl, form.fields);
   const errors = validateAnswers(form.fields, answers);
+  for (const id of pendingImageFields(formEl)) errors[id] = 'uploading';
   const first = showErrors(formEl, errors, state.lang);
   if (first) {
     showBanner(t('fixErrors'), { error: true });
