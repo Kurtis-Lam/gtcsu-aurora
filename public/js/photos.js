@@ -390,14 +390,18 @@ async function initGallery() {
   }
 }
 
-// Same order the admin sets in the panel: siblings by their saved `order` (unordered ones last, A-Z),
-// subfolders directly under their parent.
+// Folders are sorted by name: names starting with a digit come first in numeric order
+// (001, 002, 10), then everything else alphabetically (abc, xyz). Subfolders sit directly under their parent.
 function sortedFolders() {
-  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
-  const orderOf = f => (Number.isFinite(f.order) ? f.order : Infinity);
   const compare = (a, b) => {
-    const oa = orderOf(a), ob = orderOf(b);
-    return oa !== ob ? (oa < ob ? -1 : 1) : byName(a, b);
+    const na = String(a.name || '').trim();
+    const nb = String(b.name || '').trim();
+    const aNum = /^\d/.test(na);
+    const bNum = /^\d/.test(nb);
+    if (aNum !== bNum) return aNum ? -1 : 1;
+    return na.localeCompare(nb, undefined, { numeric: true, sensitivity: 'base' })
+      || na.localeCompare(nb)
+      || (na < nb ? -1 : na > nb ? 1 : 0);
   };
   const ids = new Set(allFolders.map(f => f.id));
   const kids = new Map();
