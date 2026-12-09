@@ -390,8 +390,32 @@ async function initGallery() {
   }
 }
 
+// Same order the admin sets in the panel: siblings by their saved `order` (unordered ones last, A-Z),
+// subfolders directly under their parent.
 function sortedFolders() {
-  return allFolders.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+  const orderOf = f => (Number.isFinite(f.order) ? f.order : Infinity);
+  const compare = (a, b) => {
+    const oa = orderOf(a), ob = orderOf(b);
+    return oa !== ob ? (oa < ob ? -1 : 1) : byName(a, b);
+  };
+  const ids = new Set(allFolders.map(f => f.id));
+  const kids = new Map();
+  allFolders.forEach(f => {
+    const key = f.parentId && ids.has(f.parentId) ? f.parentId : null;
+    if (!kids.has(key)) kids.set(key, []);
+    kids.get(key).push(f);
+  });
+  const out = [];
+  const seen = new Set();
+  const walk = parentId => (kids.get(parentId) || []).sort(compare).forEach(f => {
+    if (seen.has(f.id)) return;
+    seen.add(f.id);
+    out.push(f);
+    walk(f.id);
+  });
+  walk(null);
+  return out;
 }
 
 function hasUnsorted() {
