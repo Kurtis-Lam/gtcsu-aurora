@@ -5,6 +5,7 @@ import { guard, body, bearerToken } from './_lib/http.js';
 import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
+import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-images.js';
 
 export const config = { maxDuration: 30 };
 
@@ -31,9 +32,24 @@ function validDate(value) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+// Image ids this student could legitimately have uploaded to this form.
+function ownedImageIds(submitted, formId, uid) {
+  const ids = new Set();
+  if (!isPlainObject(submitted)) return [];
+  for (const value of Object.values(submitted)) {
+    if (!Array.isArray(value)) continue;
+    for (const item of value.slice(0, MAX_IMAGES_PER_FIELD + 1)) {
+      const parsed = parseFormImageId(item);
+      if (parsed && parsed.formId === formId && parsed.uid === uid) ids.add(item);
+    }
+  }
+  return [...ids];
+}
+
 // Checks the submitted answers against the form as it is stored right now.
 // Returns the normalised answers to store, or a map of fieldId -> problem.
-function checkAnswers(fields, submitted) {
+// `uploads` says which images belong to this student and which were confirmed.
+function checkAnswers(fields, submitted, uploads) {
   const answers = [];
   const errors = {};
   const source = isPlainObject(submitted) ? submitted : {};
@@ -71,6 +87,19 @@ function checkAnswers(fields, submitted) {
         } else if (required && value.length === 0) {
           errors[field.id] = 'required';
         }
+        break;
+      }
+      case 'image': {
+        const max = Number.isInteger(field.maxImages) ? Math.min(MAX_IMAGES_PER_FIELD, Math.max(1, field.maxImages)) : 1;
+        value = Array.isArray(raw) ? raw : [];
+        const owned = (id) => {
+          const parsed = parseFormImageId(id);
+          return Boolean(parsed) && parsed.formId === uploads.formId && parsed.uid === uploads.uid;
+        };
+        if (typeof raw !== 'undefined' && !Array.isArray(raw)) errors[field.id] = 'invalid';
+        else if (value.length > max || value.some((id) => !owned(id)) || new Set(value).size !== value.length) errors[field.id] = 'invalid';
+        else if (uploads.verification.checked && value.some((id) => !uploads.verification.ok.has(id))) errors[field.id] = 'upload_missing';
+        else if (required && value.length === 0) errors[field.id] = 'required';
         break;
       }
       case 'scale': {
@@ -138,6 +167,12 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'This form link is not valid.', code: 'INVALID_INPUT' });
     }
 
+    // Images are uploaded straight to Cloudinary beforehand. Confirm they exist
+    // before the transaction, because it can retry and must not call out.
+    const uploads = { formId, uid: user.uid, verification: { checked: true, ok: new Set() } };
+    const candidates = ownedImageIds(submitted, formId, user.uid);
+    if (candidates.length) uploads.verification = await verifyFormUploads(candidates);
+
     const formRef = db.collection('forms').doc(formId);
     const responseRef = formRef.collection('responses').doc(user.uid);
     const subscriptionRef = db.collection('newsSubscriptions').doc(user.uid);
@@ -165,7 +200,7 @@ export default async function handler(req, res) {
         throw new FormError(409, reason === 'full' ? 'FORM_FULL' : 'FORM_CLOSED', 'This form is no longer accepting responses.', { reason });
       }
 
-      const { answers, errors } = checkAnswers(form.fields, submitted);
+      const { answers, errors } = checkAnswers(form.fields, submitted, uploads);
       if (Object.keys(errors).length) {
         const stale = Number.isInteger(seenRevision) && seenRevision !== form.revision;
         throw new FormError(stale ? 409 : 400, stale ? 'FORM_UPDATED' : 'INVALID_INPUT',
