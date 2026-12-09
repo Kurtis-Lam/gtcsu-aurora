@@ -1135,3 +1135,7 @@ body.news-modal-open *, body.fm-modal-open * { backdrop-filter: none !important;
 .stu-sub { color: var(--faint); font-size: 0.78rem; margin-top: 2px; }
 .stu-name { font-weight: 600; }
 .stu-muted { color: var(--faint); font-size: 0.82rem; }
+.chart-header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.upload-dropzone { max-height: 160px; overflow: hidden; transition: all .2s ease, max-height .25s ease, padding .25s ease, margin .25s ease, opacity .2s ease; }
+.upload-dropzone.dz-away { max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; border-width: 0; opacity: 0; pointer-events: none; }
+.photo-admin-card.is-thumb { border-color: var(--aurora-teal); }
