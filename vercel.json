@@ -87,6 +87,12 @@
     },
     "api/submit-form.js": {
       "maxDuration": 30
+    },
+    "api/sign-form-upload.js": {
+      "maxDuration": 30
+    },
+    "api/form-image.js": {
+      "maxDuration": 30
     }
   }
 }
