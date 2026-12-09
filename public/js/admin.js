@@ -1808,8 +1808,21 @@ function refreshPhotosUi() {
 }
 
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+// Folders carry an optional numeric `order`; folders without one come last, A-Z (the old behaviour).
+const folderOrderOf = f => (Number.isFinite(f.order) ? f.order : Infinity);
+const byFolderOrder = (a, b) => {
+  const oa = folderOrderOf(a), ob = folderOrderOf(b);
+  return oa !== ob ? (oa < ob ? -1 : 1) : byName(a, b);
+};
 function childrenOf(parentId) {
-  return allFolders.filter(f => (f.parentId || null) === (parentId || null)).sort(byName);
+  return allFolders.filter(f => (f.parentId || null) === (parentId || null)).sort(byFolderOrder);
+}
+// Order for a folder about to be added under parentId: after the last one when the siblings are
+// already manually ordered, otherwise null (left unordered, so it sorts A-Z like before).
+function nextFolderOrder(parentId, pool = allFolders) {
+  const sibs = pool.filter(f => (f.parentId || null) === (parentId || null));
+  if (!sibs.length || sibs.some(f => !Number.isFinite(f.order))) return null;
+  return Math.max(...sibs.map(f => f.order)) + 1;
 }
 function descendantIds(folderId) {
   const ids = [];
@@ -1831,10 +1844,16 @@ function renderFolderTree() {
   ensureValidSelection();
 
   function renderLevel(parentId, depth) {
-    return childrenOf(parentId).map(folder => `
-      <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}" style="padding-left:${12 + depth * 16}px;">
+    const sibs = childrenOf(parentId);
+    return sibs.map((folder, i) => `
+      <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId || '')}" draggable="true" style="padding-left:${12 + depth * 16}px;">
+        <span class="folder-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
         <span class="folder-name">${escapeHtml(folder.name)}</span>
         <span class="folder-count">${allImages.filter(i => i.folderId === folder.id).length}</span>
+        <span class="folder-move">
+          <button type="button" class="folder-move-btn" data-move="-1" aria-label="Move ${escapeHtml(folder.name)} up" title="Move up"${i === 0 ? ' disabled' : ''}>▲</button>
+          <button type="button" class="folder-move-btn" data-move="1" aria-label="Move ${escapeHtml(folder.name)} down" title="Move down"${i === sibs.length - 1 ? ' disabled' : ''}>▼</button>
+        </span>
       </div>
       ${renderLevel(folder.id, depth + 1)}`).join('');
   }
@@ -1863,6 +1882,8 @@ function renderFolderTree() {
 folderTreeEl.addEventListener('click', (e) => {
   const node = e.target.closest('.folder-node');
   if (!node) return;
+  const moveBtn = e.target.closest('.folder-move-btn');
+  if (moveBtn) { moveFolderBy(node.dataset.folderId, Number(moveBtn.dataset.move)); return; }
   selectedFolderId = node.dataset.folderId;
   refreshPhotosUi();
 });
@@ -1873,10 +1894,98 @@ folderTreeEl.addEventListener('contextmenu', (e) => {
   const id = node.dataset.folderId;
   if (id === UNSORTED) { e.preventDefault(); return; }
   openContextMenu(e, node, [
+    { label: 'Move up', run: () => moveFolderBy(id, -1) },
+    { label: 'Move down', run: () => moveFolderBy(id, 1) },
     { label: 'Rename', run: () => renameFolder(id) },
     { label: 'Delete', danger: true, run: () => deleteFolder(id) }
   ]);
 });
+
+/* ---------- reorder folders (students see exactly this order) ---------- */
+let folderReorderBusy = false;
+// Place folderId at `index` among its siblings, then save the whole sibling set as 0..n-1.
+async function reorderFolder(folderId, index) {
+  if (folderReorderBusy) return;
+  const folder = allFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  const sibs = childrenOf(folder.parentId);
+  const from = sibs.findIndex(f => f.id === folderId);
+  const to = Math.max(0, Math.min(sibs.length - 1, index));
+  if (from < 0 || (from === to && sibs.every(f => Number.isFinite(f.order)))) return;
+  sibs.splice(to, 0, sibs.splice(from, 1)[0]);
+
+  const previous = new Map(sibs.map(f => [f.id, f.order]));
+  const changed = [];
+  sibs.forEach((f, i) => { if (f.order !== i) { f.order = i; changed.push(f); } });
+  refreshPhotosUi();
+  if (!changed.length) return;
+
+  folderReorderBusy = true;
+  try {
+    const CHUNK = 400;
+    for (let i = 0; i < changed.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      changed.slice(i, i + CHUNK).forEach(f => batch.update(doc(db, "galleryFolders", f.id), { order: f.order }));
+      await batch.commit();
+    }
+    toast('Folder order saved');
+  } catch (err) {
+    sibs.forEach(f => { if (previous.get(f.id) === undefined) delete f.order; else f.order = previous.get(f.id); });
+    refreshPhotosUi();
+    uiError(err.message, "Couldn't save folder order");
+  } finally {
+    folderReorderBusy = false;
+  }
+}
+function moveFolderBy(folderId, delta) {
+  const folder = allFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  const index = childrenOf(folder.parentId).findIndex(f => f.id === folderId);
+  if (index >= 0) reorderFolder(folderId, index + delta);
+}
+
+// Drag and drop: folders can only be moved among their own siblings.
+let draggedFolderId = null;
+function clearFolderDropMarks() {
+  folderTreeEl.querySelectorAll('.drop-before, .drop-after, .dragging').forEach(n => n.classList.remove('drop-before', 'drop-after', 'dragging'));
+}
+folderTreeEl.addEventListener('dragstart', (e) => {
+  const node = e.target.closest?.('.folder-node');
+  if (!node || node.dataset.folderId === UNSORTED || folderReorderBusy) { e.preventDefault(); return; }
+  draggedFolderId = node.dataset.folderId;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', draggedFolderId);
+  node.classList.add('dragging');
+});
+folderTreeEl.addEventListener('dragover', (e) => {
+  if (!draggedFolderId) return;
+  const node = e.target.closest('.folder-node');
+  const dragged = allFolders.find(f => f.id === draggedFolderId);
+  folderTreeEl.querySelectorAll('.drop-before, .drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
+  if (!node || !dragged || node.dataset.folderId === draggedFolderId || node.dataset.folderId === UNSORTED) return;
+  if ((node.dataset.parentId || '') !== (dragged.parentId || '')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const rect = node.getBoundingClientRect();
+  node.classList.add(e.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
+});
+folderTreeEl.addEventListener('drop', (e) => {
+  const node = e.target.closest('.folder-node');
+  const id = draggedFolderId;
+  const before = node?.classList.contains('drop-before');
+  const after = node?.classList.contains('drop-after');
+  clearFolderDropMarks();
+  draggedFolderId = null;
+  if (!node || !id || (!before && !after)) return;
+  e.preventDefault();
+  const dragged = allFolders.find(f => f.id === id);
+  const target = allFolders.find(f => f.id === node.dataset.folderId);
+  if (!dragged || !target) return;
+  const rest = childrenOf(dragged.parentId).filter(f => f.id !== id);
+  const targetIndex = rest.findIndex(f => f.id === target.id);
+  reorderFolder(id, targetIndex + (after ? 1 : 0));
+});
+folderTreeEl.addEventListener('dragend', () => { clearFolderDropMarks(); draggedFolderId = null; });
 
 // Folder names become part of the "a/b/c" path stored on every photo.
 async function cleanFolderName(raw, parentId, ignoreId) {
@@ -1898,7 +2007,9 @@ async function createFolder(parentId) {
 
   // Show it right away; the write happens in the background.
   const ref = doc(collection(db, "galleryFolders"));
+  const order = nextFolderOrder(parentId || null);
   const folder = { id: ref.id, name, parentId: parentId || null, path };
+  if (order !== null) folder.order = order;
   const previousSelection = selectedFolderId;
   allFolders.push(folder);
   selectedFolderId = folder.id;
@@ -1906,7 +2017,7 @@ async function createFolder(parentId) {
   folderTreeEl.querySelector(`[data-folder-id="${CSS.escape(folder.id)}"]`)?.scrollIntoView({ block: 'nearest' });
   try {
     const batch = writeBatch(db);
-    batch.set(ref, { name, parentId: parentId || null, path, createdAt: serverTimestamp() });
+    batch.set(ref, { name, parentId: parentId || null, path, ...(order !== null ? { order } : {}), createdAt: serverTimestamp() });
     addAdminLog(batch, 'photoAdminLogs', 'folder.create', path, {
       folderId: ref.id,
       folderName: name,
@@ -2825,6 +2936,8 @@ async function createFolderTree(items, rootParentId) {
     const ref = doc(collection(db, "galleryFolders"));
     const path = parent ? `${parent.path}/${it.name}` : it.name;
     const folder = { id: ref.id, name: it.name, parentId: parent ? parent.id : null, path };
+    const order = nextFolderOrder(folder.parentId, allFolders.concat(created.map(c => c.folder)));
+    if (order !== null) folder.order = order;
     made.set(it.key, folder);
     created.push({ folder, parentPath: parent ? parent.path : undefined });
   });
@@ -2832,7 +2945,7 @@ async function createFolderTree(items, rootParentId) {
   for (let i = 0; i < created.length; i += CHUNK) {
     const batch = writeBatch(db);
     created.slice(i, i + CHUNK).forEach(({ folder, parentPath }) => {
-      batch.set(doc(db, "galleryFolders", folder.id), { name: folder.name, parentId: folder.parentId, path: folder.path, createdAt: serverTimestamp() });
+      batch.set(doc(db, "galleryFolders", folder.id), { name: folder.name, parentId: folder.parentId, path: folder.path, ...(Number.isFinite(folder.order) ? { order: folder.order } : {}), createdAt: serverTimestamp() });
       addAdminLog(batch, 'photoAdminLogs', 'folder.create', folder.path, { folderId: folder.id, folderName: folder.name, parentPath });
     });
     await batch.commit();
