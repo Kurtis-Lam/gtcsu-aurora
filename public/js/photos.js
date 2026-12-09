@@ -390,10 +390,11 @@ async function initGallery() {
   }
 }
 
-// Folders are sorted by name: names starting with a digit come first in numeric order
-// (001, 002, 10), then everything else alphabetically (abc, xyz). Subfolders sit directly under their parent.
+// Top-level folders follow the order the admin sets in the panel (unordered ones last, A-Z).
+// Subfolders are always sorted by name: digit-leading names first in numeric order (001, 002, 10),
+// then everything else alphabetically (abc, xyz). Subfolders sit directly under their parent.
 function sortedFolders() {
-  const compare = (a, b) => {
+  const byName = (a, b) => {
     const na = String(a.name || '').trim();
     const nb = String(b.name || '').trim();
     const aNum = /^\d/.test(na);
@@ -402,6 +403,11 @@ function sortedFolders() {
     return na.localeCompare(nb, undefined, { numeric: true, sensitivity: 'base' })
       || na.localeCompare(nb)
       || (na < nb ? -1 : na > nb ? 1 : 0);
+  };
+  const orderOf = f => (Number.isFinite(f.order) ? f.order : Infinity);
+  const byOrder = (a, b) => {
+    const oa = orderOf(a), ob = orderOf(b);
+    return oa !== ob ? (oa < ob ? -1 : 1) : byName(a, b);
   };
   const ids = new Set(allFolders.map(f => f.id));
   const kids = new Map();
@@ -412,7 +418,7 @@ function sortedFolders() {
   });
   const out = [];
   const seen = new Set();
-  const walk = parentId => (kids.get(parentId) || []).sort(compare).forEach(f => {
+  const walk = parentId => (kids.get(parentId) || []).sort(parentId === null ? byOrder : byName).forEach(f => {
     if (seen.has(f.id)) return;
     seen.add(f.id);
     out.push(f);
