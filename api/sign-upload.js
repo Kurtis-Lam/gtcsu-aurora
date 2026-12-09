@@ -5,7 +5,8 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 // Browsers receive images only through the authenticated server-side photo proxy.
 import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
-import { guard, bearerToken } from './_lib/http.js';
+import { guard, body, bearerToken } from './_lib/http.js';
+import { signFormUpload } from './_lib/form-image-routes.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices, withTimeout } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
@@ -19,6 +20,9 @@ cloudinary.config({
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
   if (!(await verifyRequestAppCheck(req, res))) return;
+
+  const payload = body(req);
+  if (payload.formId !== undefined) return signFormUpload(req, res, payload);
 
   try {
     const admin = await withTimeout(verifiedAdmin(bearerToken(req)), 15000, 'admin verification');
