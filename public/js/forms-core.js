@@ -16,7 +16,8 @@ export const LIMITS = {
   option: 200,
   short: 500,
   paragraph: 3000,
-  maxResponses: 100000
+  maxResponses: 100000,
+  maxImages: 5
 };
 
 export const FIELD_TYPES = {
@@ -27,8 +28,14 @@ export const FIELD_TYPES = {
   dropdown: { name: 'Dropdown', hint: 'Pick one from a list', choices: true },
   scale: { name: 'Linear scale', hint: 'Rate on a number scale' },
   date: { name: 'Date', hint: 'Pick a calendar date' },
+  image: { name: 'Image upload', hint: 'Students upload photos or screenshots' },
   section: { name: 'Title & text', hint: 'A heading with no answer', display: true }
 };
+
+// Uploaded images are stored in Cloudinary under aurora/forms/<form>/<student>/.
+export const IMAGE_ID_RE = /^aurora\/forms\/[a-z0-9]{12}\/[A-Za-z0-9_-]{1,128}\/img_[a-f0-9]{32}$/;
+export const isFormImageId = (value) => typeof value === 'string' && IMAGE_ID_RE.test(value);
+export const imageLimit = (field) => (Number.isInteger(field?.maxImages) ? Math.min(LIMITS.maxImages, Math.max(1, field.maxImages)) : 1);
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -56,6 +63,7 @@ export function defaultField(type) {
   const field = { id: newFieldId(), type, label: '', help: '', required: false };
   if (FIELD_TYPES[type]?.choices) field.options = ['Option 1'];
   if (type === 'scale') Object.assign(field, { min: 1, max: 5, minLabel: '', maxLabel: '' });
+  if (type === 'image') field.maxImages = 1;
   return field;
 }
 
@@ -121,6 +129,9 @@ export function checkDefinition(form) {
         problems.push({ fieldId: field.id, message: `Question ${n} has two options with the same text.` });
       }
     }
+    if (field.type === 'image' && !(Number.isInteger(field.maxImages) && field.maxImages >= 1 && field.maxImages <= LIMITS.maxImages)) {
+      problems.push({ fieldId: field.id, message: `Question ${n} has an invalid image limit.` });
+    }
     if (field.type === 'scale' && !(Number.isInteger(field.min) && Number.isInteger(field.max) && field.max > field.min)) {
       problems.push({ fieldId: field.id, message: `Question ${n} has an invalid scale.` });
     }
@@ -132,24 +143,69 @@ export function checkDefinition(form) {
 const UI = {
   en: {
     required: 'Required', choose: 'Choose…', optional: 'Optional',
+    imgAdd: 'Add image', imgAddMore: 'Add another image', imgHint: 'JPG, PNG or WebP · up to {n}',
+    imgRemove: 'Remove image', imgOpen: 'Open image', imgUploading: 'Uploading…', imgPreview: 'Students will upload images here (up to {n}).',
+    imgErrType: 'Only JPG, PNG or WebP images are allowed.', imgErrSize: 'This image is too large (10 MB maximum).',
+    imgErrRead: 'This file could not be read as an image.', imgErrNet: 'Upload failed. Check your connection and remove it to try again.',
+    imgErrRate: 'Too many uploads. Wait a moment, then remove it and try again.', imgErrServer: 'Upload failed. Remove it and try again.',
+    imgErrClosed: 'This form is no longer accepting uploads.', imgTooMany: 'You can add up to {n} here. Extra images were skipped.',
+    imgLoading: 'Loading image…', imgLoadFail: 'Could not load this image.', imgClose: 'Close',
     err: {
       required: 'This question is required.',
       too_long: 'This answer is too long.',
-      invalid: 'Please choose a valid answer.'
+      invalid: 'Please choose a valid answer.',
+      uploading: 'Please wait for the image to finish uploading.',
+      upload_missing: 'An image did not upload properly. Remove it and add it again.'
     }
   },
   zh: {
     required: '必填', choose: '請選擇…', optional: '選填',
+    imgAdd: '新增圖片', imgAddMore: '再新增一張圖片', imgHint: 'JPG、PNG 或 WebP · 最多 {n} 張',
+    imgRemove: '移除圖片', imgOpen: '開啟圖片', imgUploading: '上載中……', imgPreview: '學生會在此上載圖片（最多 {n} 張）。',
+    imgErrType: '只接受 JPG、PNG 或 WebP 圖片。', imgErrSize: '圖片太大（上限 10 MB）。',
+    imgErrRead: '無法將此檔案讀取為圖片。', imgErrNet: '上載失敗。請檢查網絡，移除後再試。',
+    imgErrRate: '上載次數過多。請稍候，移除後再試。', imgErrServer: '上載失敗。請移除後再試。',
+    imgErrClosed: '此表格已不再接受上載。', imgTooMany: '此題最多可新增 {n} 張，多出的圖片已略過。',
+    imgLoading: '正在載入圖片……', imgLoadFail: '無法載入此圖片。', imgClose: '關閉',
     err: {
       required: '此題必須回答。',
       too_long: '答案太長。',
-      invalid: '請選擇有效的答案。'
+      invalid: '請選擇有效的答案。',
+      uploading: '請等待圖片上載完成。',
+      upload_missing: '有圖片未能正確上載。請移除後重新新增。'
     }
   }
 };
 export const uiText = (lang) => UI[lang === 'zh' ? 'zh' : 'en'];
 
-function renderControl(field, value, disabled) {
+export function imageGridHtml(ids, { interactive = false, lang = 'en' } = {}) {
+  const text = uiText(lang);
+  return ids.filter(isFormImageId).map((id) => interactive
+    ? `<button type="button" class="img-thumb" data-img-pid="${escapeHtml(id)}" aria-label="${escapeHtml(text.imgOpen)}"><span class="img-ph"></span></button>`
+    : `<span class="img-thumb" data-img-pid="${escapeHtml(id)}"><span class="img-ph"></span></span>`).join('');
+}
+
+function renderImageControl(field, value, disabled, lang) {
+  const text = uiText(lang);
+  const max = imageLimit(field);
+  const ids = (Array.isArray(value) ? value : []).filter(isFormImageId);
+  if (disabled) {
+    return ids.length
+      ? `<div class="img-up"><div class="img-grid">${imageGridHtml(ids, { interactive: true, lang })}</div></div>`
+      : `<div class="img-up img-faux">${escapeHtml(text.imgPreview.replace('{n}', max))}</div>`;
+  }
+  const items = ids.map((id) => `<li class="img-item" data-pid="${escapeHtml(id)}" data-state="done">${imageGridHtml([id], { lang })}<button type="button" class="img-remove" aria-label="${escapeHtml(text.imgRemove)}">×</button></li>`).join('');
+  return `<div class="img-up" data-max="${max}">
+    <ul class="img-grid" role="list">${items}</ul>
+    <div class="img-actions">
+      <label class="img-pick"><input class="img-file" type="file" accept="image/jpeg,image/png,image/webp"${max > 1 ? ' multiple' : ''}><span class="img-pick-text">${escapeHtml(text.imgAdd)}</span></label>
+      <span class="img-hint">${escapeHtml(text.imgHint.replace('{n}', max))}</span>
+    </div>
+    <p class="img-note" role="status" hidden></p>
+  </div>`;
+}
+
+function renderControl(field, value, disabled, lang = 'en') {
   const id = escapeHtml(field.id);
   const dis = disabled ? ' disabled' : '';
   const options = Array.isArray(field.options) ? field.options : [];
@@ -178,6 +234,8 @@ function renderControl(field, value, disabled) {
       return `<div class="scale"><div class="scale-row">${cells.join('')}</div>${(field.minLabel || field.maxLabel)
         ? `<div class="scale-labels"><span>${escapeHtml(field.minLabel || '')}</span><span>${escapeHtml(field.maxLabel || '')}</span></div>` : ''}</div>`;
     }
+    case 'image':
+      return renderImageControl(field, value, disabled, lang);
     default:
       return '';
   }
@@ -195,7 +253,7 @@ export function renderQuestions(fields, { values = {}, disabled = false, lang = 
     return `<fieldset class="q" data-qid="${id}" data-type="${escapeHtml(field.type)}">
       <legend><span class="q-num">${number}</span><span class="q-label">${escapeHtml(field.label)}${field.required ? `<b class="req" title="${escapeHtml(text.required)}">*</b>` : ''}</span></legend>
       ${field.help ? `<p class="q-help">${escapeHtml(field.help)}</p>` : ''}
-      ${renderControl(field, values[field.id], disabled)}
+      ${renderControl(field, values[field.id], disabled, lang)}
       <p class="q-err" role="alert" hidden></p>
     </fieldset>`;
   }).join('');
@@ -209,6 +267,8 @@ export function collectAnswers(root, fields) {
     if (!box) continue;
     if (field.type === 'checkbox') {
       answers[field.id] = [...box.querySelectorAll('input:checked')].map((input) => input.value);
+    } else if (field.type === 'image') {
+      answers[field.id] = [...box.querySelectorAll('.img-item[data-pid]')].map((item) => item.dataset.pid);
     } else if (field.type === 'radio' || field.type === 'scale') {
       answers[field.id] = box.querySelector('input:checked')?.value ?? '';
     } else {
@@ -254,6 +314,9 @@ export function showErrors(root, errors, lang = 'en') {
 }
 
 export function formatAnswer(value) {
-  if (Array.isArray(value)) return value.join(', ');
+  if (Array.isArray(value)) {
+    if (value.length && value.every(isFormImageId)) return `${value.length} image${value.length === 1 ? '' : 's'}`;
+    return value.join(', ');
+  }
   return String(value ?? '');
 }
