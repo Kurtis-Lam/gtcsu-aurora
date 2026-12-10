@@ -700,6 +700,8 @@ body.news-modal-open *, body.fm-modal-open * { backdrop-filter: none !important;
 .di-label { display: block; margin: 12px 0 6px; font-size: 0.74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
 .box-input, .di-box .input-text, .di-box .select-input { width: 100%; }
 .di-box .input-text.di-invalid { border-color: var(--aurora-red); box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.14); }
+.di-names { display: flex; flex-direction: column; gap: 8px; max-height: 210px; overflow-y: auto; padding: 3px; margin: 0 -3px; }
+.di-names .input-text { flex: none; }
 .di-path { margin-top: 8px; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; min-height: 1.1em; }
 .di-path b { color: var(--aurora-cyan); font-weight: 700; }
 .di-error { min-height: 1.1em; margin-top: 4px; font-size: 0.78rem; color: #ffb3b3; }
