@@ -5,6 +5,28 @@ import { collection, getDocs } from 'https://www.gstatic.com/firebasejs/13.2.0/f
 import { db } from './firebase-config.js';
 
 const SCHOOL_DOMAIN = 'gtcollege.edu.hk';
+const ROSTER_CACHE_KEY = 'aurora_admin_roster_v1';
+const ROSTER_CACHE_MS = 6 * 60 * 60 * 1000;
+
+function readRosterCache() {
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(ROSTER_CACHE_KEY) || 'null');
+    if (!parsed || !Array.isArray(parsed.list) || Date.now() - Number(parsed.savedAt) >= ROSTER_CACHE_MS) return null;
+    return parsed.list;
+  } catch {
+    return null;
+  }
+}
+
+function writeRosterCache(list) {
+  try {
+    window.sessionStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), list }));
+  } catch {}
+}
+
+function clearRosterCache() {
+  try { window.sessionStorage.removeItem(ROSTER_CACHE_KEY); } catch {}
+}
 
 let students = null;
 let byEmail = new Map();
@@ -126,11 +148,22 @@ export function studentNameHtml(email) {
 export function loadStudentRoster({ force = false } = {}) {
   if (students && !force) return Promise.resolve(students);
   if (pending) return pending;
+  if (!force) {
+    const cached = readRosterCache();
+    if (cached) {
+      students = cached;
+      buildIndex(cached);
+      failed = false;
+      notify();
+      return Promise.resolve(cached);
+    }
+  }
   pending = getDocs(collection(db, 'studentRoster'))
     .then((snapshot) => {
       const list = snapshot.docs.map((item) => toStudent(item.id, item.data())).sort(classSort);
       students = list;
       buildIndex(list);
+      writeRosterCache(list);
       failed = false;
       notify();
       return list;
@@ -148,6 +181,10 @@ export function loadStudentRoster({ force = false } = {}) {
 }
 
 // Drops the roster from memory, for example on sign-out.
+export function forgetStudentRosterCache() {
+  clearRosterCache();
+}
+
 export function clearStudentRoster() {
   students = null;
   byEmail = new Map();
