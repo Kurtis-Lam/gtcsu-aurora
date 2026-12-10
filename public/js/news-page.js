@@ -1,8 +1,10 @@
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { doc, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 import { AuroraAuth } from './load-components.js';
 import { db } from './firebase-config.js';
 import { getLocalReads, rememberLocalRead, readRevision } from './news-reads.js';
-import { readNewsCache, writeNewsCache } from './preload.js';
+import { readNewsCache, preloadNews, preloadReceipts, writeReceiptsCache } from './preload.js';
+
+const NEWS_PAGE_FRESH_MS = 2 * 60 * 1000;
 
 const content = document.getElementById('news-content');
 const lang = () => localStorage.getItem('aurora_lang') === 'zh' ? 'zh' : 'en';
@@ -85,6 +87,10 @@ function render() {
 
 async function writeReceipt(user, newsId, revision) {
   await setDoc(doc(db, 'newsReads', `${user.uid}_${newsId}`), { uid:user.uid, newsId, revision, readAt:serverTimestamp() });
+  if (activeUser?.uid === user.uid) {
+    serverReads.set(newsId, Math.max(Number(serverReads.get(newsId)) || 0, revision));
+    writeReceiptsCache(user.uid, serverReads);
+  }
 }
 
 async function syncPendingReceipts(user) {
@@ -124,28 +130,28 @@ function loadNews(user) {
   syncedForUid = null;
   syncState.clear();
 
-  newsUnsubscribers.push(onSnapshot(query(collection(db, 'news'), where('status', '==', 'published'), where('deleted', '==', false)), snapshot => {
-    if (activeUser?.uid !== user?.uid) return;
-    articles = snapshot.docs.map(item => ({ id:item.id, ...item.data() }))
-      .sort((a,b) => millis(b.updatedAt) - millis(a.updatedAt));
-    writeNewsCache(articles);
+  let cancelled = false;
+  newsUnsubscribers.push(() => { cancelled = true; });
+
+  preloadNews({ maxAgeMs: NEWS_PAGE_FRESH_MS }).then(items => {
+    if (cancelled || activeUser?.uid !== user?.uid) return;
+    if (!items) {
+      if (!articles) showLoadError(new Error('News request failed'));
+      return;
+    }
+    articles = items.slice().sort((a,b) => millis(b.updatedAt) - millis(a.updatedAt));
     render();
     if (user && receiptsReady) syncPendingReceipts(user);
-  }, error => showLoadError(error)));
+  });
 
   if (user) {
-    newsUnsubscribers.push(onSnapshot(query(collection(db, 'newsReads'), where('uid', '==', user.uid)), snapshot => {
-      if (activeUser?.uid !== user.uid) return;
-      serverReads = new Map(snapshot.docs.map(item => [item.data().newsId, Number(item.data().revision) || 0]));
+    preloadReceipts(user).then(reads => {
+      if (cancelled || activeUser?.uid !== user.uid) return;
+      if (reads) serverReads = reads;
       receiptsReady = true;
       render();
       syncPendingReceipts(user);
-    }, error => {
-      console.error('Could not load read receipts:', error?.code || '', error);
-      if (activeUser?.uid !== user.uid) return;
-      receiptsReady = true;
-      render();
-    }));
+    });
   }
 }
 
