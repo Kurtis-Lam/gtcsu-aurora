@@ -81,6 +81,7 @@ function toIndexEntry(document) {
     folderId: safeString(data.folderId, 128) || null,
     folderPath: safeString(data.folderPath, 300, 'Uncategorized'),
     bytes: Number.isSafeInteger(data.bytes) && data.bytes > 0 ? data.bytes : 0,
+    thumbnailOnly: data.thumbnailOnly === true,
     createdAt: typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : 0
   };
 }
