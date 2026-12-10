@@ -2,7 +2,6 @@ import { collection, limit, onSnapshot, orderBy, query } from "https://www.gstat
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
 import { db, auth } from './firebase-config.js';
 import { parseEncryptionKey, importAesKey, decryptField } from './support-crypto.js';
-import { onStudentRosterChange, studentNameHtml } from './student-roster.js';
 
 const PAGE_SIZE = 100;
 const KEY_IDLE_MS = 15 * 60 * 1000;
@@ -21,7 +20,6 @@ const countEl = document.getElementById('sl-count');
 if (section && keyInput && bodyEl) init();
 
 function init() {
-  onStudentRosterChange(() => { if (logs.length) render(); });
   let user = null;
   let unsubscribe = null;
   let logs = [];
@@ -149,19 +147,19 @@ function init() {
     moreBtn.classList.toggle('hidden', logs.length < limitCount);
 
     if (loadError) {
-      bodyEl.innerHTML = `<tr><td colspan="6" class="sl-empty">${escapeHtml(loadError)}</td></tr>`;
+      bodyEl.innerHTML = `<tr><td colspan="5" class="sl-empty">${escapeHtml(loadError)}</td></tr>`;
       return;
     }
     if (loading) {
-      bodyEl.innerHTML = '<tr><td colspan="6" class="sl-empty">Loading support logs…</td></tr>';
+      bodyEl.innerHTML = '<tr><td colspan="5" class="sl-empty">Loading support logs…</td></tr>';
       return;
     }
     if (!logs.length) {
-      bodyEl.innerHTML = '<tr><td colspan="6" class="sl-empty">No support logs yet. A log is written for every vote and is kept permanently.</td></tr>';
+      bodyEl.innerHTML = '<tr><td colspan="5" class="sl-empty">No support logs yet. A log is written for every vote and is kept permanently.</td></tr>';
       return;
     }
     if (!shown.length) {
-      bodyEl.innerHTML = '<tr><td colspan="6" class="sl-empty">No logs match this filter.</td></tr>';
+      bodyEl.innerHTML = '<tr><td colspan="5" class="sl-empty">No logs match this filter.</td></tr>';
       return;
     }
 
@@ -188,7 +186,7 @@ function init() {
         deviceCell = '<span class="sl-muted">Encrypted</span>';
       }
 
-      return `<tr><td>${escapeHtml(created)}</td><td>${account}</td><td>${studentNameHtml(log.email)}</td><td>${ipCell}</td><td>${deviceCell}</td><td class="sl-muted">Permanent</td></tr>`;
+      return `<tr><td>${escapeHtml(created)}</td><td>${account}</td><td>${ipCell}</td><td>${deviceCell}</td><td class="sl-muted">Permanent</td></tr>`;
     }).join('');
   }
 
