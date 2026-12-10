@@ -28,7 +28,7 @@ import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGener
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
-import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, studentNameHtml, studentLabelText, studentSearch } from './student-roster.js';
+import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentNameHtml, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
 import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
 
@@ -210,11 +210,11 @@ const ALL_TABS = [
     title: 'Site Analytics', sub: 'Live traffic, engagement and page activity' },
   { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
     title: 'Feedback Inbox', sub: 'Messages from students, plus a log of every deletion' },
-  { btn: tabSupportersBtn, section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 5 * 60 * 1000) void loadSupporterList(); },
+  { btn: tabSupportersBtn, section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 15 * 60 * 1000) void loadSupporterList(); },
     title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again' },
   { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
     title: 'Upload Photos', sub: 'Manage the gallery and see who changed what' },
-  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => loadPhotoDownloadAudit(),
+  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); },
     title: 'Photo Downloads', sub: 'Audit of every watermarked photo download' },
   { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
     title: 'Admins', sub: 'Accounts with access to this console' },
@@ -385,6 +385,7 @@ function stopListeners() {
   photoAuditUnsubs.forEach(unsubscribe => unsubscribe());
   photoAuditUnsubs = [];
   photoAuditLoaded = false;
+  photoAuditLoadedAt = 0;
   photoAuditLogs = [];
   photoAuditPhotoStats = [];
   if (typeof closeAuditPreview === "function") closeAuditPreview();
@@ -426,6 +427,7 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) {
     clearAnalyticsCache();
     clearGalleryCache();
+    forgetStudentRosterCache();
     $id('admin-view').classList.add('hidden');
     Boot.finish(null, () => { if (seq === authSeq) showLogin(); }, { quick: true, text: 'Ready to sign in.' });
     return;
@@ -731,9 +733,9 @@ function scheduleAnalyticsRender(snapshot) {
 }
 
 const ANALYTICS_CACHE_KEY = 'aurora_admin_pageviews_v1';
-const ANALYTICS_FULL_RELOAD_MS = 24 * 60 * 60 * 1000;
-const ANALYTICS_POLL_MS = 5 * 60 * 1000;
-const ANALYTICS_OVERLAP_MS = 10 * 60 * 1000;
+const ANALYTICS_FULL_RELOAD_MS = 14 * 24 * 60 * 60 * 1000;
+const ANALYTICS_POLL_MS = 10 * 60 * 1000;
+const ANALYTICS_OVERLAP_MS = 3 * 60 * 1000;
 const ANALYTICS_QUOTA_RETRY_MS = 5 * 60 * 1000;
 
 function clearAnalyticsCache() {
@@ -1253,12 +1255,16 @@ function loadSupportersData() {
   if (supportersUnsubCounter) supportersUnsubCounter();
   if (supportersUnsubList) supportersUnsubList();
 
-  supportersUnsubCounter = onSnapshot(doc(db, "counters", "supportCounter"), (snap) => {
-    const total = snap.exists() ? (snap.data().count || 0) : 0;
-    document.getElementById('kpi-total-supports').textContent = total.toLocaleString();
-  });
+  supportersUnsubCounter = null;
+  supportersUnsubList = null;
 
-  void loadSupporterList();
+  getDoc(doc(db, "counters", "supportCounter"))
+    .then((snap) => {
+      const total = snap.exists() ? (snap.data().count || 0) : 0;
+      document.getElementById('kpi-total-supports').textContent = total.toLocaleString();
+    })
+    .catch((err) => console.error('Could not load support counter:', err))
+    .finally(() => firstLoads?.supporters.resolve());
 }
 
 async function loadSupporterList() {
@@ -1604,24 +1610,35 @@ function renderPhotoDownloadAudit() {
     <tr><td>${auditEsc(item.photoTitle || item.photoDocId)}</td><td>${auditEsc(item.folderPath || 'Uncategorized')}</td><td>${Number(item.totalDownloads || 0).toLocaleString()}</td><td>${auditEsc(auditHkt(item.lastDownloadedAt))}</td></tr>`).join('') : '<tr><td colspan="4">No photo downloads recorded yet.</td></tr>';
 }
 
-function loadPhotoDownloadAudit() {
-  if (photoAuditLoaded) return;
+let photoAuditLoadedAt = 0;
+let photoAuditFetching = false;
+const PHOTO_AUDIT_FRESH_MS = 5 * 60 * 1000;
+
+async function loadPhotoDownloadAudit(force = false) {
+  if (photoAuditFetching) return;
+  if (!force && photoAuditLoadedAt && Date.now() - photoAuditLoadedAt < PHOTO_AUDIT_FRESH_MS) return;
+  photoAuditFetching = true;
   photoAuditLoaded = true;
-  photoAuditUnsubs.push(onSnapshot(doc(db, 'photoDownloadStats', 'summary'), snap => {
-    const data = snap.exists() ? snap.data() : {};
+  try {
+    const [summarySnap, logsSnap, statsSnap] = await Promise.all([
+      getDoc(doc(db, 'photoDownloadStats', 'summary')),
+      getDocs(query(collection(db, 'photoDownloadLogs'), orderBy('eventTime', 'desc'), limit(500))),
+      getDocs(collection(db, 'photoDownloadStats'))
+    ]);
+    const data = summarySnap.exists() ? summarySnap.data() : {};
     document.getElementById('photo-audit-total').textContent = Number(data.totalDownloads || 0).toLocaleString();
     document.getElementById('photo-audit-people').textContent = Number(data.uniqueAccounts ?? data.uniquePeople ?? 0).toLocaleString();
     photoAuditSummary = data;
+    photoAuditLogs = logsSnap.docs.map(item => ({ id: item.id, ...item.data() }));
+    photoAuditPhotoStats = statsSnap.docs.filter(item => item.id !== 'summary').map(item => ({ id: item.id, ...item.data() }));
+    photoAuditLoadedAt = Date.now();
     renderPhotoAuditActions();
-  }, err => console.error('Could not load download summary:', err)));
-  photoAuditUnsubs.push(onSnapshot(query(collection(db, 'photoDownloadLogs'), orderBy('eventTime', 'desc'), limit(500)), snap => {
-    photoAuditLogs = snap.docs.map(item => ({ id: item.id, ...item.data() }));
     renderPhotoDownloadAudit();
-  }, err => console.error('Could not load download records:', err)));
-  photoAuditUnsubs.push(onSnapshot(collection(db, 'photoDownloadStats'), snap => {
-    photoAuditPhotoStats = snap.docs.filter(item => item.id !== 'summary').map(item => ({ id: item.id, ...item.data() }));
-    renderPhotoDownloadAudit();
-  }, err => console.error('Could not load photo statistics:', err)));
+  } catch (err) {
+    console.error('Could not load photo download audit:', err);
+  } finally {
+    photoAuditFetching = false;
+  }
 }
 
 document.getElementById('photo-audit-search').addEventListener('input', renderPhotoDownloadAudit);
@@ -3297,12 +3314,16 @@ function photoLogCells(row) {
     <td>${detail || '<span class="log-note">—</span>'}</td>`;
 }
 
+const LOG_PAGE_SIZE = 200;
+const LOG_MAX_ROWS = 1000;
+const LOG_REFETCH_MS = 30 * 1000;
+
 function createLogView(cfg) {
   const els = {
     body: $id(cfg.bodyId), count: $id(cfg.countId), search: $id(cfg.searchId),
     admin: $id(cfg.adminId), exportBtn: $id(cfg.exportId)
   };
-  const view = { rows: [], unsub: null, loaded: false, error: null, query: '', actor: '', group: 'all' };
+  const view = { rows: [], unsub: null, loaded: false, error: null, query: '', actor: '', group: 'all', fetching: false, fetchedAt: 0, latest: null };
   const columns = cfg.columns;
 
   function skeleton() {
@@ -3364,28 +3385,37 @@ function createLogView(cfg) {
     }).join('');
   }
 
+  const toRow = docSnap => {
+    const data = docSnap.data({ serverTimestamps: 'estimate' });
+    return { id: docSnap.id, ...data, date: data.createdAt?.toDate ? data.createdAt.toDate() : null };
+  };
+
   view.start = function start() {
-    if (view.unsub) return;
-    view.loaded = false; view.error = null;
-    render();
-    view.unsub = onSnapshot(
-      query(collection(db, cfg.collection), orderBy('createdAt', 'desc'), limit(500)),
-      snap => {
-        view.rows = snap.docs.map(docSnap => {
-          const data = docSnap.data({ serverTimestamps: 'estimate' });
-          return { id: docSnap.id, ...data, date: data.createdAt?.toDate ? data.createdAt.toDate() : null };
-        });
-        view.loaded = true; view.error = null;
-        refreshActorOptions();
-        render();
-      },
-      err => { console.error(`Could not load ${cfg.collection}:`, err); view.error = err; render(); }
-    );
+    if (view.fetching) return;
+    if (view.loaded && Date.now() - view.fetchedAt < LOG_REFETCH_MS) return;
+    view.fetching = true;
+    if (!view.loaded) { view.error = null; render(); }
+    const base = [collection(db, cfg.collection)];
+    const request = view.loaded && view.latest
+      ? query(...base, where('createdAt', '>', view.latest), orderBy('createdAt', 'desc'), limit(LOG_PAGE_SIZE))
+      : query(...base, orderBy('createdAt', 'desc'), limit(LOG_PAGE_SIZE));
+    getDocs(request).then(snap => {
+      const fresh = snap.docs.map(toRow);
+      const known = new Set(view.rows.map(row => row.id));
+      view.rows = [...fresh.filter(row => !known.has(row.id)), ...view.rows].slice(0, LOG_MAX_ROWS);
+      const newest = snap.docs[0]?.data()?.createdAt;
+      if (newest?.toMillis) view.latest = newest;
+      view.loaded = true; view.error = null; view.fetchedAt = Date.now();
+      refreshActorOptions();
+      render();
+    }).catch(err => {
+      console.error(`Could not load ${cfg.collection}:`, err);
+      if (!view.loaded) { view.error = err; render(); }
+    }).finally(() => { view.fetching = false; });
   };
 
   view.stop = function stop() {
-    if (view.unsub) { view.unsub(); view.unsub = null; }
-    view.rows = []; view.loaded = false; view.error = null;
+    view.rows = []; view.loaded = false; view.error = null; view.latest = null; view.fetchedAt = 0;
     els.body.innerHTML = '';
     els.count.textContent = '';
   };
