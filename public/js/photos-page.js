@@ -147,6 +147,14 @@ const T = {
 const t = () => T[currentLang];
 
 let allImages = [];
+let coverImages = [];
+
+// Images flagged thumbnailOnly are folder thumbnails: they feed the folder cards but never the photo grid, counts or downloads.
+function setImages(list) {
+  const images = Array.isArray(list) ? list : [];
+  allImages = images.filter(img => !img.thumbnailOnly);
+  coverImages = images.filter(img => img.thumbnailOnly);
+}
 let allFolders = [];
 let activeFolderId = null;
 let galleryLoaded = false;
@@ -203,7 +211,7 @@ AuroraAuth.onChange((user) => {
     galleryContent.style.display = 'none';
     authContainer.style.display = 'block';
     galleryLoaded = false;
-    allImages = [];
+    setImages([]);
     allFolders = [];
     activeFolderId = null;
     currentImageId = null;
@@ -300,7 +308,7 @@ function applyKnownThumbnail(imageEl) {
 async function loadThumbnail(imageEl) {
   if (imageEl.dataset.loading === 'true' || imageEl.dataset.loaded === 'true') return;
   if (applyKnownThumbnail(imageEl)) return;
-  const directUrl = allImages.find(image => image.id === imageEl.dataset.photoImage)?.thumbUrl;
+  const directUrl = [...allImages, ...coverImages].find(image => image.id === imageEl.dataset.photoImage)?.thumbUrl;
   if (directUrl && imageEl.dataset.direct !== 'failed') {
     imageEl.referrerPolicy = 'no-referrer';
     imageEl.addEventListener('error', () => {
@@ -366,7 +374,7 @@ async function initGallery() {
   const user = AuroraAuth.getUser();
   const cached = user ? readPhotoCache(user.uid) : null;
   if (cached) {
-    allImages = cached.images;
+    setImages(cached.images);
     allFolders = cached.folders;
     renderFilters();
     renderGallery();
@@ -378,7 +386,7 @@ async function initGallery() {
     if (!fresh || AuroraAuth.getUser()?.uid !== user?.uid) throw new Error('Could not load photos');
     const changed = !cached || JSON.stringify(cached.images) !== JSON.stringify(fresh.images)
       || JSON.stringify(cached.folders) !== JSON.stringify(fresh.folders);
-    allImages = fresh.images;
+    setImages(fresh.images);
     allFolders = fresh.folders;
     if (changed) {
       renderFilters();
@@ -509,7 +517,7 @@ function renderFolderList(parentId) {
 
   const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   folderListEl.innerHTML = entries.map(entry => {
-    const hasThumb = entry.thumbId && entry.id !== UNSORTED && allImages.some(img => img.id === entry.thumbId && (img.folderId === entry.id || isInsideFolder(img.folderId, entry.id)));
+    const hasThumb = entry.thumbId && entry.id !== UNSORTED && [...allImages, ...coverImages].some(img => img.id === entry.thumbId && (img.folderId === entry.id || isInsideFolder(img.folderId, entry.id)));
     const thumb = hasThumb
       ? `<img data-photo-image="${escapeHtml(entry.thumbId)}" alt="" loading="lazy" draggable="false">`
       : '<span aria-hidden="true">📁</span>';
