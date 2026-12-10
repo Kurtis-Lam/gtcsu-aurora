@@ -14,7 +14,6 @@
   "scripts": {
     "extract-watermark": "node scripts/extract-watermark.js",
     "mark-news-sent": "node scripts/mark-news-sent.mjs",
-    "clear-download-history": "node scripts/clear-download-history.js",
     "bump": "node scripts/version.js bump"
   },
   "allowScripts": {
