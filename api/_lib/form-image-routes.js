@@ -3,10 +3,10 @@ import { bearerToken } from './http.js';
 import { verifySchoolUser, authenticateGalleryUser } from './auth.js';
 import { getServices, withTimeout } from './firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './ratelimit.js';
-import { cloudinaryClient } from './photos.js';
+import { cloudinaryClient } from './cloudinary-gallery.js';
 import {
   ALLOWED_FORMATS, UID_PATTERN, uploadFolder, fetchCloudinaryImage, parseFormImageId, signedFormImageUrl
-} from './form-images.js';
+} from './form-image-uploads.js';
 
 const FORM_ID = /^[a-z0-9]{12}$/;
 const FIELD_ID = /^[A-Za-z0-9_-]{1,32}$/;
