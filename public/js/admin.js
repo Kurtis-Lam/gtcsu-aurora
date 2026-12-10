@@ -28,7 +28,7 @@ import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGener
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
-import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentNameHtml, studentLabelText, studentSearch } from './student-roster.js';
+import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
 import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
 
@@ -684,10 +684,10 @@ function renderAnalyticsSnapshot(querySnapshot) {
       }
 
       if (openDate && !isNaN(openDate.getTime())) {
-        allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel, email: data.userEmail || '' });
+        allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel, email: data.userEmail || '', name: data.userName || '' });
       }
       if (closeDate && !isNaN(closeDate.getTime())) {
-        allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel, email: data.userEmail || '' });
+        allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel, email: data.userEmail || '', name: data.userName || '' });
       }
     });
 
@@ -959,7 +959,7 @@ function renderLogPreview() {
 
 function filteredActivityLogs() {
   const matches = studentSearch(document.getElementById('logs-search').value);
-  return allActivityLogs.filter(log => matches([log.email], [log.user || 'Visitor (Anonymous)', log.path, log.event]));
+  return allActivityLogs.filter(log => matches([log.email], [log.user || 'Visitor (Anonymous)', log.name || '', log.path, log.event]));
 }
 
 document.getElementById('logs-search').addEventListener('input', () => { currentPage = 1; renderLogsModal(); });
@@ -978,21 +978,20 @@ function renderLogsModal() {
   const pageLogs = logs.slice(startIndex, startIndex + LOGS_PER_PAGE);
 
   if (!pageLogs.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">${allActivityLogs.length ? 'No logs match your search.' : 'No logs available'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">${allActivityLogs.length ? 'No logs match your search.' : 'No logs available'}</td></tr>`;
   } else {
     let rows = '';
     pageLogs.forEach(log => {
       const pColor = colorForRoute(log.path);
       const isOpened = log.event === 'Opened';
-      const userText = log.user 
-        ? `<span style="color: var(--aurora-cyan); font-weight: 600;">${escapeHtml(log.user)}</span>` 
+      const userText = log.user
+        ? `<span style="color: var(--aurora-cyan); font-weight: 600;">${escapeHtml(log.user)}</span>${log.name && log.name !== log.user ? `<br><span style="color:rgba(223,246,242,.5);">${escapeHtml(log.name)}</span>` : ''}`
         : `<span style="color: rgba(223,246,242,0.4);">Visitor (Anonymous)</span>`;
       rows += `
         <tr>
           <td><span class="page-pill" style="background-color: ${pColor};">${escapeHtml(log.path)}</span></td>
           <td><span class="event-tag ${isOpened ? 'opened' : 'closed'}">${log.event.toUpperCase()}</span></td>
           <td>${userText}</td>
-          <td>${studentNameHtml(log.email)}</td>
           <td style="font-family: monospace;">${formatHKTTime(log.date)}</td>
           <td><strong style="color: var(--aurora-cyan);">${getRelativeTimeAgo(log.date)}</strong></td>
         </tr>
@@ -1277,7 +1276,7 @@ async function loadSupporterList() {
     renderSupportersTable();
   } catch (err) {
     console.error('Could not load supporters:', err);
-    $id('supporters-table-body').innerHTML = `<tr><td colspan="6" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
+    $id('supporters-table-body').innerHTML = `<tr><td colspan="5" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
   } finally {
     loads?.supporters.resolve();
   }
@@ -1315,7 +1314,7 @@ function renderSupportersTable() {
   document.getElementById('kpi-unique-supporters').textContent = latestSupporterDocs.filter(s => supporterKind(s) !== 'account').length.toLocaleString();
 
   if (!latestSupporterDocs.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No supporters yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No supporters yet.</td></tr>`;
     document.getElementById('kpi-last-support').textContent = 'None yet';
     return;
   }
@@ -1349,7 +1348,6 @@ function renderSupportersTable() {
     rows += `
       <tr class="clickable-row" data-id="${escapeHtml(s.id)}">
         <td title="Click to view details">${supporterCellHtml(s)}</td>
-        <td>${studentNameHtml(supporterEmail(s))}</td>
         <td>${supporterClicks(s).toLocaleString()}</td>
         <td><strong style="color: var(--support-blue);">${lastClickDate ? getRelativeTimeAgo(lastClickDate) : 'N/A'}</strong></td>
         <td>${cooldownLabel}</td>
@@ -1569,7 +1567,6 @@ function renderPhotoDownloadAudit() {
     <tr>
       <td>${auditEsc(auditHkt(item.eventTime || item.downloadedAt))}</td>
       <td>${auditEsc(item.email || '—')}<br>${muted(auditEsc(item.displayName || ''))}</td>
-      <td>${studentNameHtml(item.email)}</td>
       <td title="${auditEsc(item.uid || '')}">${auditEsc(item.uid || '—')}</td>
       <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br>${muted(auditEsc(item.folderPath || 'Uncategorized'))}</td>
       <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br>${muted(`Batch: ${auditEsc(item.batchId || 'single')}`)}</td>
@@ -1577,7 +1574,7 @@ function renderPhotoDownloadAudit() {
       <td title="Keyed IP hash; not a raw IP">${auditEsc(item.networkHash || 'Not configured')}</td>
       <td style="text-align:right;">${item.photoDocId ? previewBtn(item.id) : '—'}</td>
     </tr>`;
-    }).join('') : '<tr><td colspan="9">No matching download records.</td></tr>';
+    }).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
   } else {
     document.getElementById('photo-audit-photo-th').textContent = 'Photos';
     logBody.innerHTML = groups.length ? groups.map(group => {
@@ -1590,7 +1587,6 @@ function renderPhotoDownloadAudit() {
     <tr>
       <td>${auditEsc(auditHkt(group.time))}</td>
       <td>${auditEsc(first.email || '—')}<br>${muted(auditEsc(first.displayName || ''))}</td>
-      <td>${studentNameHtml(first.email)}</td>
       <td title="${auditEsc(first.uid || '')}">${auditEsc(first.uid || '—')}</td>
       <td><strong>${group.items.length} photo${group.items.length === 1 ? '' : 's'}</strong><br>${muted(`${titles}${more}`)}</td>
       <td title="${auditEsc(group.batchId || '')}">${auditEsc(refs.length > 1 ? `${refs[0]} +${refs.length - 1}` : (refs[0] || '—'))}<br>${muted(`Batch: ${auditEsc(group.batchId || 'single')}`)}</td>
@@ -1598,7 +1594,7 @@ function renderPhotoDownloadAudit() {
       <td title="Keyed IP hash; not a raw IP">${auditEsc(first.networkHash || 'Not configured')}</td>
       <td style="text-align:right;">${group.items.some(item => item.photoDocId) ? previewBtn(group.key) : '—'}</td>
     </tr>`;
-    }).join('') : '<tr><td colspan="9">No matching download records.</td></tr>';
+    }).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
   }
   document.getElementById('photo-audit-caption').textContent = photoAuditMode === 'photo'
     ? `Showing ${logs.length} photo downloads from the latest ${photoAuditLogs.length} records. Audit logs are kept permanently.`
