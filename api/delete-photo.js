@@ -6,6 +6,68 @@ import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, invalidateG
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { FieldValue } from 'firebase-admin/firestore';
 
+const MAX_BULK_DELETE = 100;
+
+function queuePhotoDeletion(db, batch, admin, imageId, image) {
+  batch.delete(db.collection('galleryImages').doc(imageId));
+  batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_thumb`));
+  batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_view`));
+  // Audit trail: written by the server in the same commit as the deletion, so a
+  // photo can never be removed without a record of which admin removed it.
+  batch.set(db.collection('photoAdminLogs').doc(), {
+    action: 'photo.delete',
+    actorUid: String(admin.uid),
+    actorEmail: String(admin.email || ''),
+    actorName: String(admin.name || '').slice(0, 200),
+    createdAt: FieldValue.serverTimestamp(),
+    target: String(image.title || image.name || imageId).slice(0, 500),
+    details: {
+      imageId,
+      fileName: String(image.name || '').slice(0, 300),
+      folderPath: String(image.folderPath || '').slice(0, 500),
+      folderId: String(image.folderId || '')
+    }
+  });
+}
+
+const storedPublicId = (image) =>
+  (typeof image.publicId === 'string' && GALLERY_ID_PATTERN.test(image.publicId) ? image.publicId : null);
+
+async function deleteMany(db, res, admin, imageIds) {
+  const snapshots = await db.getAll(...imageIds.map((id) => db.collection('galleryImages').doc(id)));
+  const found = snapshots.filter((snapshot) => snapshot.exists)
+    .map((snapshot) => ({ id: snapshot.id, image: snapshot.data() || {} }));
+  const publicIds = found.map(({ image }) => storedPublicId(image)).filter(Boolean);
+
+  let outcome = {};
+  if (publicIds.length) {
+    const result = await cloudinaryClient.api.delete_resources(publicIds, {
+      type: 'authenticated',
+      resource_type: 'image',
+      invalidate: true
+    });
+    outcome = result?.deleted || {};
+  }
+
+  const failed = [];
+  const batch = db.batch();
+  let removed = 0;
+  for (const { id, image } of found) {
+    const publicId = storedPublicId(image);
+    if (publicId && !['deleted', 'not_found'].includes(outcome[publicId])) {
+      failed.push(id);
+      continue;
+    }
+    queuePhotoDeletion(db, batch, admin, id, image);
+    removed += 1;
+  }
+  if (removed) {
+    await batch.commit();
+    await invalidateGalleryIndex(db);
+  }
+  return res.status(200).json({ ok: true, failed });
+}
+
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
   if (!(await verifyRequestAppCheck(req, res))) return;
@@ -14,8 +76,11 @@ export default async function handler(req, res) {
     const admin = await verifiedAdmin(bearerToken(req));
     if (!admin) return res.status(403).json({ error: 'Admins only.' });
 
-    const { imageId } = body(req);
-    if (typeof imageId !== 'string' || !IMAGE_DOC_ID_PATTERN.test(imageId)) {
+    const { imageId, imageIds } = body(req);
+    const bulk = imageIds !== undefined;
+    const ids = bulk ? imageIds : [imageId];
+    if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BULK_DELETE
+      || !ids.every((id) => typeof id === 'string' && IMAGE_DOC_ID_PATTERN.test(id))) {
       return res.status(400).json({ error: 'Invalid photo ID.' });
     }
 
@@ -25,6 +90,8 @@ export default async function handler(req, res) {
       res.setHeader('Retry-After', String(quota.retryAfterSeconds));
       return res.status(429).json({ error: 'Too many photo deletion requests.' });
     }
+    if (bulk) return await deleteMany(db, res, admin, [...new Set(ids)]);
+
     const imageRef = db.collection('galleryImages').doc(imageId);
     const snapshot = await imageRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: 'Photo not found.' });
@@ -42,25 +109,7 @@ export default async function handler(req, res) {
     }
 
     const batch = db.batch();
-    batch.delete(imageRef);
-    batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_thumb`));
-    batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_view`));
-    // Audit trail: written by the server in the same commit as the deletion, so a
-    // photo can never be removed without a record of which admin removed it.
-    batch.set(db.collection('photoAdminLogs').doc(), {
-      action: 'photo.delete',
-      actorUid: String(admin.uid),
-      actorEmail: String(admin.email || ''),
-      actorName: String(admin.name || '').slice(0, 200),
-      createdAt: FieldValue.serverTimestamp(),
-      target: String(image.title || image.name || imageId).slice(0, 500),
-      details: {
-        imageId,
-        fileName: String(image.name || '').slice(0, 300),
-        folderPath: String(image.folderPath || '').slice(0, 500),
-        folderId: String(image.folderId || '')
-      }
-    });
+    queuePhotoDeletion(db, batch, admin, imageId, image);
     await batch.commit();
     await invalidateGalleryIndex(db);
     return res.status(200).json({ ok: true });
