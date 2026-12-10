@@ -24,6 +24,7 @@ function loadFirebase() {
       siteProvider = new authApi.GoogleAuthProvider();
       siteProvider.setCustomParameters({ hd: config.ALLOWED_DOMAIN, prompt: 'select_account' });
       startAuthWatch();
+      if (readAuthHint() === true) config.getAppCheckToken().catch(() => {});
       return fb;
     }).catch(error => {
       firebasePromise = null;
@@ -218,6 +219,24 @@ async function showSchoolEmailModal(attemptedEmail) {
 // ---------------------------------------------------------------------------
 let currentUser = null;
 let authResolved = false;
+
+// Remembers whether this browser was signed in last time, so pages can paint the
+// right state immediately while Firebase is still loading. It is only a UI hint:
+// the real answer always comes from onAuthStateChanged.
+const AUTH_HINT_KEY = 'aurora_auth_hint_v1';
+
+function readAuthHint() {
+  try {
+    const value = window.localStorage.getItem(AUTH_HINT_KEY);
+    return value === '1' ? true : value === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAuthHint(signedIn) {
+  try { window.localStorage.setItem(AUTH_HINT_KEY, signedIn ? '1' : '0'); } catch {}
+}
 const authListeners = new Set();
 let newsUnsubscribers = [];
 let stopLocalReadWatch = null;
@@ -308,8 +327,12 @@ function startAuthWatch() {
   fb.authApi.onAuthStateChanged(auth, (user) => {
     const previousUid = currentUser?.uid || null;
     currentUser = isSchoolUser(user) ? user : null;
-    if (!currentUser || previousUid !== currentUser.uid) fb.preload.clearPhotoCaches();
+    // Only wipe the photo caches on sign-out or an account switch. The first
+    // callback after a page load has no previous user, and clearing then threw
+    // away the cached gallery and thumbnails on every single page load.
+    if (!currentUser || (previousUid && previousUid !== currentUser.uid)) fb.preload.clearPhotoCaches();
     authResolved = true;
+    writeAuthHint(!!currentUser);
     authListeners.forEach(cb => { try { cb(currentUser); } catch (e) { console.error(e); } });
     updateNavAuthUI(currentUser);
     watchUnreadNews(currentUser);
@@ -325,6 +348,8 @@ function startAuthWatch() {
 
 export const AuroraAuth = {
   getUser: () => currentUser,
+  // true / false / null (unknown). Instant, but not authoritative.
+  authHint: () => (authResolved ? !!currentUser : readAuthHint()),
   getIdToken: () => (currentUser ? currentUser.getIdToken() : Promise.resolve(null)),
   // Calls back once auth state is known, then on every change. Returns an unsubscribe fn.
   onChange(cb) {
@@ -374,7 +399,8 @@ function updateNavAuthUI(user) {
   const userBox = document.getElementById('nav-user');
   if (!signinBtn || !userBox) return;
 
-  signinBtn.classList.toggle('hidden', !!user);
+  const pending = !authResolved && readAuthHint() === true;
+  signinBtn.classList.toggle('hidden', !!user || pending);
   userBox.classList.toggle('hidden', !user);
   if (!user) return;
 
@@ -681,6 +707,8 @@ function warmUp() {
 
 purgeOldComponents();
 preconnectApi();
+// A returning signed-in visitor needs Firebase right away; don't wait for idle time.
+if (readAuthHint() === true) loadFirebase().catch(() => {});
 afterPageLoad(() => runWhenIdle(warmUp, 2000));
 
 if (document.readyState === 'loading') {
