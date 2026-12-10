@@ -2378,10 +2378,10 @@ function starButton(img, folderThumbId) {
 }
 
 let folderThumbBusy = false;
-async function toggleFolderThumbnail(imageId) {
+async function toggleFolderThumbnail(imageId, folderId) {
   if (folderThumbBusy) return;
   const img = allImages.find(x => x.id === imageId);
-  const folder = img && allFolders.find(f => f.id === img.folderId);
+  const folder = allFolders.find(f => f.id === (folderId || (img && img.folderId)));
   if (!img || !folder) return;
   const previous = folder.thumbImageId || null;
   const next = previous === imageId ? null : imageId;
@@ -2548,8 +2548,15 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
   if (owner && photo.publicId) {
     items.push({
       label: owner.thumbImageId === id ? 'Remove as folder thumbnail' : 'Use as folder thumbnail',
-      run: () => toggleFolderThumbnail(id)
+      run: () => toggleFolderThumbnail(id, owner.id)
     });
+    const parent = allFolders.find(f => f.id === owner.parentId);
+    if (parent) {
+      items.push({
+        label: parent.thumbImageId === id ? `Remove as "${parent.name}" thumbnail` : `Set as "${parent.name}" thumbnail`,
+        run: () => toggleFolderThumbnail(id, parent.id)
+      });
+    }
   }
   items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
   openContextMenu(e, card, items);
@@ -2567,27 +2574,44 @@ async function massRenameFolder() {
   const folder = allFolders.find(f => f.id === selectedFolderId);
   if (!folder) return;
   if (uploadsRunning) { toast('Wait for uploads to finish first.', true); return; }
-  const ordered = sortedFolderImages(allImages.filter(img => img.folderId === folder.id), folder.thumbImageId || null);
-  if (!ordered.length) { toast('No photos in this folder.', true); return; }
+
+  // Groups: the folder itself (PREFIX_0001) plus every subfolder at any depth (PREFIX_Sub_0001, PREFIX_Sub_Deeper_0001).
+  const cleanPart = v => String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/\s+/g, ' ');
+  const groups = [{ folder, label: '' }];
+  const walk = (parent, trail) => childrenOf(parent.id).forEach(child => {
+    const next = [...trail, cleanPart(child.name)];
+    groups.push({ folder: child, label: next.join('_') });
+    walk(child, next);
+  });
+  walk(folder, []);
+  groups.forEach(g => { g.images = sortedFolderImages(allImages.filter(img => img.folderId === g.folder.id), g.folder.thumbImageId || null); });
+  const total = groups.reduce((n, g) => n + g.images.length, 0);
+  if (!total) { toast('No photos in this folder.', true); return; }
+  const hasSub = groups.length > 1;
 
   const raw = await uiPrompt(
-    `Rename all ${ordered.length} photo(s) in "${folder.name}" to PREFIX_0001, PREFIX_0002… in current name order. The starred thumbnail (if set) becomes 0001.`,
+    hasSub
+      ? `Rename all ${total} photo(s) in "${folder.name}" and its subfolders. Photos here become PREFIX_0001…; photos in a subfolder become PREFIX_SUBFOLDER_0001…, in current name order. Each folder's starred thumbnail becomes 0001.`
+      : `Rename all ${total} photo(s) in "${folder.name}" to PREFIX_0001, PREFIX_0002… in current name order. The starred thumbnail (if set) becomes 0001.`,
     { title: 'Mass rename', placeholder: 'Prefix, e.g. ABC', okText: 'Preview' }
   );
   if (raw === null) return;
   const prefix = raw.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/[_\s]+$/, '').slice(0, 100);
   if (!prefix) { await uiAlert('Enter a prefix made of letters or numbers, e.g. ABC.', { title: 'Invalid prefix' }); return; }
 
-  const width = Math.max(4, String(ordered.length).length);
-  const plan = ordered.map((img, i) => {
-    const ext = (String(img.name || '').match(/\.[A-Za-z0-9]{1,5}$/) || ['.jpg'])[0].toLowerCase();
-    const baseName = `${prefix}_${String(i + 1).padStart(width, '0')}`;
-    return { img, baseName, fileName: baseName + ext };
+  const plan = [];
+  groups.forEach(g => {
+    const width = Math.max(4, String(g.images.length).length);
+    g.images.forEach((img, i) => {
+      const ext = (String(img.name || '').match(/\.[A-Za-z0-9]{1,5}$/) || ['.jpg'])[0].toLowerCase();
+      const baseName = `${prefix}_${g.label ? g.label + '_' : ''}${String(i + 1).padStart(width, '0')}`;
+      plan.push({ img, baseName, fileName: baseName + ext, folderPath: g.folder.path });
+    });
   });
   const sample = plan.length > 2 ? `${plan[0].fileName} … ${plan[plan.length - 1].fileName}` : plan.map(p => p.fileName).join(', ');
   const ok = await openDialog({
     title: 'Confirm mass rename', kind: 'prompt', showCancel: true, okText: 'Rename',
-    message: `${plan.length} photo(s) will be renamed: ${sample}. This can't be undone automatically.`
+    message: `${plan.length} photo(s)${hasSub ? ` across ${groups.length} folders` : ''} will be renamed: ${sample}. This can't be undone automatically.`
   });
   if (!ok) return;
 
@@ -2659,12 +2683,10 @@ async function deletePhoto(imageId) {
     uiError(err.message, "Couldn't delete photo");
     return;
   }
-  const owner = allFolders.find(f => f.id === img.folderId);
-  const wasThumb = !!owner && owner.thumbImageId === imageId;
-  if (wasThumb) {
-    owner.thumbImageId = null;
-    updateDoc(doc(db, "galleryFolders", owner.id), { thumbImageId: null }).catch(() => {});
-  }
+  allFolders.filter(f => f.thumbImageId === imageId).forEach(f => {
+    f.thumbImageId = null;
+    updateDoc(doc(db, "galleryFolders", f.id), { thumbImageId: null }).catch(() => {});
+  });
   allImages = allImages.filter(x => x.id !== imageId);
   const url = adminPhotoObjectUrls.get(imageId);
   if (url) { URL.revokeObjectURL(url); adminPhotoObjectUrls.delete(imageId); }
