@@ -2,7 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken } from './_lib/http.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, invalidateGalleryIndex } from './_lib/photos.js';
+import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, removeFromGalleryIndex } from './_lib/photos.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -51,7 +51,7 @@ async function deleteMany(db, res, admin, imageIds) {
 
   const failed = [];
   const batch = db.batch();
-  let removed = 0;
+  const removed = [];
   for (const { id, image } of found) {
     const publicId = storedPublicId(image);
     if (publicId && !['deleted', 'not_found'].includes(outcome[publicId])) {
@@ -59,11 +59,11 @@ async function deleteMany(db, res, admin, imageIds) {
       continue;
     }
     queuePhotoDeletion(db, batch, admin, id, image);
-    removed += 1;
+    removed.push(id);
   }
-  if (removed) {
+  if (removed.length) {
     await batch.commit();
-    await invalidateGalleryIndex(db);
+    await removeFromGalleryIndex(db, removed);
   }
   return res.status(200).json({ ok: true, failed });
 }
@@ -111,7 +111,7 @@ export default async function handler(req, res) {
     const batch = db.batch();
     queuePhotoDeletion(db, batch, admin, imageId, image);
     await batch.commit();
-    await invalidateGalleryIndex(db);
+    await removeFromGalleryIndex(db, [imageId]);
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('delete-photo error:', err.message);
