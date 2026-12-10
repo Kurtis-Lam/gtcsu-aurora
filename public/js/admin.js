@@ -28,7 +28,7 @@ import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGener
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
-import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, studentNameHtml, studentLabelText } from './student-roster.js';
+import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, studentNameHtml, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
@@ -347,7 +347,7 @@ function showLogDetailsModal(info) {
 
 prevPageBtn.addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderLogsModal(); } });
 nextPageBtn.addEventListener('click', () => {
-  const maxPages = Math.ceil(allActivityLogs.length / LOGS_PER_PAGE) || 1;
+  const maxPages = Math.ceil(filteredActivityLogs().length / LOGS_PER_PAGE) || 1;
   if (currentPage < maxPages) { currentPage++; renderLogsModal(); }
 });
 
@@ -953,20 +953,28 @@ function renderLogPreview() {
   container.innerHTML = html;
 }
 
+function filteredActivityLogs() {
+  const matches = studentSearch(document.getElementById('logs-search').value);
+  return allActivityLogs.filter(log => matches([log.email], [log.user || 'Visitor (Anonymous)', log.path, log.event]));
+}
+
+document.getElementById('logs-search').addEventListener('input', () => { currentPage = 1; renderLogsModal(); });
+
 function renderLogsModal() {
   const tbody = document.getElementById('logs-table-body');
   const pageInfo = document.getElementById('pagination-info');
-  const totalLogs = allActivityLogs.length;
+  const logs = filteredActivityLogs();
+  const totalLogs = logs.length;
   const totalPages = Math.ceil(totalLogs / LOGS_PER_PAGE) || 1;
 
   if (currentPage > totalPages) currentPage = totalPages;
   if (currentPage < 1) currentPage = 1;
 
   const startIndex = (currentPage - 1) * LOGS_PER_PAGE;
-  const pageLogs = allActivityLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
+  const pageLogs = logs.slice(startIndex, startIndex + LOGS_PER_PAGE);
 
   if (!pageLogs.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No logs available</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">${allActivityLogs.length ? 'No logs match your search.' : 'No logs available'}</td></tr>`;
   } else {
     let rows = '';
     pageLogs.forEach(log => {
@@ -988,7 +996,7 @@ function renderLogsModal() {
     });
     tbody.innerHTML = rows;
   }
-  pageInfo.textContent = `Page ${currentPage} of ${totalPages} (${totalLogs} logs total)`;
+  pageInfo.textContent = `Page ${currentPage} of ${totalPages} (${totalLogs}${totalLogs === allActivityLogs.length ? ' logs total' : ` of ${allActivityLogs.length} logs`})`;
   prevPageBtn.disabled = currentPage <= 1;
   nextPageBtn.disabled = currentPage >= totalPages;
 }
@@ -1537,9 +1545,8 @@ document.getElementById('photo-audit-mode').addEventListener('click', event => {
 });
 
 function renderPhotoDownloadAudit() {
-  const queryText = (document.getElementById('photo-audit-search').value || '').trim().toLowerCase();
-  const logs = photoAuditLogs.filter(item => [item.email, item.uid, item.photoTitle, item.folderPath, item.downloadId, item.watermarkRef, item.batchId]
-    .some(value => String(value || '').toLowerCase().includes(queryText)));
+  const matches = studentSearch(document.getElementById('photo-audit-search').value);
+  const logs = photoAuditLogs.filter(item => matches([item.email], [item.displayName, item.photoTitle, item.folderPath], [item.uid, item.downloadId, item.watermarkRef, item.batchId]));
   renderPhotoAuditActions();
   const logBody = document.getElementById('photo-audit-logs-body');
   const muted = text => `<span style="color:rgba(223,246,242,.5);">${text}</span>`;
@@ -1554,6 +1561,7 @@ function renderPhotoDownloadAudit() {
     <tr>
       <td>${auditEsc(auditHkt(item.eventTime || item.downloadedAt))}</td>
       <td>${auditEsc(item.email || '—')}<br>${muted(auditEsc(item.displayName || ''))}</td>
+      <td>${studentNameHtml(item.email)}</td>
       <td title="${auditEsc(item.uid || '')}">${auditEsc(item.uid || '—')}</td>
       <td>${auditEsc(item.photoTitle || item.photoDocId || '—')}<br>${muted(auditEsc(item.folderPath || 'Uncategorized'))}</td>
       <td title="${auditEsc(item.downloadId || '')}">${auditEsc(item.watermarkRef || item.downloadId || '—')}<br>${muted(`Batch: ${auditEsc(item.batchId || 'single')}`)}</td>
@@ -1561,7 +1569,7 @@ function renderPhotoDownloadAudit() {
       <td title="Keyed IP hash; not a raw IP">${auditEsc(item.networkHash || 'Not configured')}</td>
       <td style="text-align:right;">${item.photoDocId ? previewBtn(item.id) : '—'}</td>
     </tr>`;
-    }).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+    }).join('') : '<tr><td colspan="9">No matching download records.</td></tr>';
   } else {
     document.getElementById('photo-audit-photo-th').textContent = 'Photos';
     logBody.innerHTML = groups.length ? groups.map(group => {
@@ -1574,6 +1582,7 @@ function renderPhotoDownloadAudit() {
     <tr>
       <td>${auditEsc(auditHkt(group.time))}</td>
       <td>${auditEsc(first.email || '—')}<br>${muted(auditEsc(first.displayName || ''))}</td>
+      <td>${studentNameHtml(first.email)}</td>
       <td title="${auditEsc(first.uid || '')}">${auditEsc(first.uid || '—')}</td>
       <td><strong>${group.items.length} photo${group.items.length === 1 ? '' : 's'}</strong><br>${muted(`${titles}${more}`)}</td>
       <td title="${auditEsc(group.batchId || '')}">${auditEsc(refs.length > 1 ? `${refs[0]} +${refs.length - 1}` : (refs[0] || '—'))}<br>${muted(`Batch: ${auditEsc(group.batchId || 'single')}`)}</td>
@@ -1581,7 +1590,7 @@ function renderPhotoDownloadAudit() {
       <td title="Keyed IP hash; not a raw IP">${auditEsc(first.networkHash || 'Not configured')}</td>
       <td style="text-align:right;">${group.items.some(item => item.photoDocId) ? previewBtn(group.key) : '—'}</td>
     </tr>`;
-    }).join('') : '<tr><td colspan="8">No matching download records.</td></tr>';
+    }).join('') : '<tr><td colspan="9">No matching download records.</td></tr>';
   }
   document.getElementById('photo-audit-caption').textContent = photoAuditMode === 'photo'
     ? `Showing ${logs.length} photo downloads from the latest ${photoAuditLogs.length} records. Audit logs are kept permanently.`
@@ -3105,13 +3114,19 @@ function createLogView(cfg) {
   }
 
   function filtered() {
-    const q = view.query.trim().toLowerCase();
+    const matches = studentSearch(view.query);
+    const isIdKey = key => /(Id|Ids|Uid)$/.test(key);
     return view.rows.filter(row => {
       if (view.actor && row.actorEmail !== view.actor) return false;
       if (view.group !== 'all' && (cfg.actions[row.action]?.group) !== view.group) return false;
-      if (!q) return true;
-      return [row.actorEmail, row.actorName, row.target, cfg.actions[row.action]?.label, JSON.stringify(row.details || {})]
-        .some(v => String(v || '').toLowerCase().includes(q));
+      const ids = [row.actorUid];
+      const details = JSON.stringify(row.details || {}, (key, value) => {
+        if (!isIdKey(key)) return value;
+        ids.push(value);
+        return undefined;
+      });
+      const emails = [row.actorEmail, ...(details.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || [])];
+      return matches(emails, [row.actorName, row.target, cfg.actions[row.action]?.label, details], ids);
     });
   }
 
@@ -3179,6 +3194,7 @@ function createLogView(cfg) {
   };
 
   view.setGroup = group => { view.group = group; render(); };
+  view.render = render;
 
   els.search.addEventListener('input', () => { view.query = els.search.value; render(); });
   els.admin.addEventListener('change', () => { view.actor = els.admin.value; render(); });
@@ -3257,4 +3273,5 @@ onStudentRosterChange(() => {
   if (photoAuditLogs.length) renderPhotoDownloadAudit();
   if (allActivityLogs.length) { renderLogPreview(); renderLogsModal(); }
   if (feedbackItems.length) renderFeedbackList();
+  [feedbackLogView, photoLogView].forEach(view => { if (view.loaded) view.render(); });
 });
