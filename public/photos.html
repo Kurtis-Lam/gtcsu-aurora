@@ -15,6 +15,15 @@
 <link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
 <link rel="preload" href="assets/background.mp4" as="video" type="video/mp4">
 
+<!-- Fetch the Firebase modules in parallel instead of discovering them one import at a time -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js">
+<link rel="modulepreload" href="js/firebase-config.js">
+<link rel="modulepreload" href="js/preload.js">
+<link rel="modulepreload" href="js/photos.js">
+
 <script type="module" src="js/load-components.js"></script>
 
 <!-- JSZip & FileSaver for multi-select zip downloads -->
