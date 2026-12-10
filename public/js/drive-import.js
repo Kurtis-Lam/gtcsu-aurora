@@ -4,7 +4,6 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_PHOTOS = 500;
 const MAX_FOLDERS = 100;
 const MAX_DEPTH = 6;
 const WORKERS = 3;
@@ -211,7 +210,6 @@ async function scanFolders(roots, signal, onTick) {
           const size = Number(f.size) || 0;
           if (size > hooks.maxBytes) { stats.tooLarge++; continue; }
           stats.photos++;
-          if (stats.photos > MAX_PHOTOS) throw new Error(`The selection has more than ${MAX_PHOTOS} photos. Pick fewer folders or import them in parts.`);
           stats.bytes += size;
           node.images.push({ id: f.id, name: f.name, mimeType: f.mimeType, size });
         } else stats.unsupported++;
