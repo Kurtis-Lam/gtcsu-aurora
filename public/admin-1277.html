@@ -284,7 +284,7 @@
               <div class="log-toolbar">
                 <div class="search-wrap">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-                  <input type="search" id="fblog-search" class="input-text" placeholder="Search admin, title or author…" autocomplete="off">
+                  <input type="search" id="fblog-search" class="input-text" placeholder="Search name, email, class, title or author…" autocomplete="off">
                 </div>
                 <select id="fblog-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
                 <span class="spacer"></span>
@@ -579,7 +579,7 @@
             </div>
             <div class="search-wrap" style="max-width:520px;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-              <input id="photo-audit-search" class="input-text" type="search" placeholder="Search account, UID, photo, folder or reference…" aria-label="Search download records">
+              <input id="photo-audit-search" class="input-text" type="search" placeholder="Search student name, email, class, ID, photo or folder…" aria-label="Search download records">
             </div>
           </div>
           <div class="chart-card" style="margin-bottom:18px;">
@@ -589,7 +589,7 @@
               <button class="subtab active" type="button" role="tab" aria-selected="true" data-mode="download">Per download</button>
               <button class="subtab" type="button" role="tab" aria-selected="false" data-mode="photo">Per photo</button>
             </div>
-            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>UID</th><th id="photo-audit-photo-th">Photos</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th style="text-align:right;">Preview</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>Student</th><th>UID</th><th id="photo-audit-photo-th">Photos</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th style="text-align:right;">Preview</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="9" class="empty-cell">Loading…</td></tr></tbody></table></div>
             <p id="photo-audit-caption" class="log-note" style="margin-top:12px;"></p>
           </div>
           <div class="chart-card">
@@ -695,7 +695,7 @@
               <div class="log-toolbar">
                 <div class="search-wrap">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-                  <input type="search" id="plog-search" class="input-text" placeholder="Search admin, photo or folder…" autocomplete="off">
+                  <input type="search" id="plog-search" class="input-text" placeholder="Search name, email, class, photo or folder…" autocomplete="off">
                 </div>
                 <select id="plog-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
                 <span class="spacer"></span>
@@ -758,6 +758,10 @@
       <div class="modal-header">
         <h2 class="modal-title">Page Open &amp; Close Activity Logs</h2>
         <button id="close-modal-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="search-wrap" style="flex:0 0 auto;max-width:520px;margin-bottom:14px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input type="search" id="logs-search" class="input-text" placeholder="Search student name, email, class, ID or page…" autocomplete="off" aria-label="Search page activity logs">
       </div>
       <div class="modal-body">
         <table class="logs-table">
