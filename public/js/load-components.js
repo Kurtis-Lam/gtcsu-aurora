@@ -694,7 +694,7 @@ function preconnectApi() {
 // Everything below is optional warm-up and only runs once the page is idle.
 function warmUp() {
   if (canPrefetch()) {
-    ['js/news-page.js', 'js/photos.js'].forEach(href => {
+    ['js/news-page.js', 'js/photos-page.js'].forEach(href => {
       if (document.head.querySelector('link[rel="modulepreload"][href="' + href + '"]')) return;
       const link = document.createElement('link');
       link.rel = 'modulepreload';
