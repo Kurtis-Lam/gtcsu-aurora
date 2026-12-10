@@ -59,7 +59,7 @@ public/                        # served by Firebase Hosting
     ├── info.js                # info popup logic + APP_VERSION / LAST_UPDATED
     ├── analytics.js           # page-view tracking
     ├── news-page.js, news-reads.js          # public news and read receipts
-    ├── photos.js                            # gallery, selection, consent, ZIP download
+    ├── photos-page.js                       # gallery, selection, consent, ZIP download
     ├── admin-news.js, admin-support-logs.js # admin portal modules
     ├── support-crypto.js                    # admin-side log decryption helpers
     ├── security-report.js                   # security report page
@@ -67,7 +67,7 @@ public/                        # served by Firebase Hosting
     └── api-config.js          # API base URL
 
 api/                           # Vercel serverless functions (feedback, support, news, photos, admin)
-└── _lib/                      # shared helpers: auth, http/CORS, rate limits, Firebase, photos, crypto, watermark
+└── _lib/                      # shared helpers: auth, http/CORS, rate limits, Firebase, cloudinary-gallery, crypto, watermark
 scripts/                       # maintenance scripts (CSP hashes, admin claims, watermark extraction)
 firestore.rules                # database access rules
 firebase.json, vercel.json     # hosting config and security headers (incl. CSP)
