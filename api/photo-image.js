@@ -2,7 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, bearerToken } from './_lib/http.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { getGalleryImageForDelivery, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from './_lib/photos.js';
+import { getGalleryImageForDelivery, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from './_lib/cloudinary-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { serveFormImage } from './_lib/form-image-routes.js';
 
