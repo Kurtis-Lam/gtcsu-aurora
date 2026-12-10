@@ -182,6 +182,18 @@ const CHECK_BADGE = '<span class="select-badge" aria-hidden="true"><svg viewBox=
 
 document.getElementById('google-signin-btn').addEventListener('click', () => AuroraAuth.signIn());
 
+// Paint the likely state right away instead of a blank page while Firebase loads.
+// AuroraAuth.onChange below replaces it with the real answer.
+const authHint = AuroraAuth.authHint();
+if (authHint === true) {
+  authContainer.style.display = 'none';
+  galleryContent.style.display = 'block';
+  showMessage('loading', false);
+} else if (authHint === false) {
+  galleryContent.style.display = 'none';
+  authContainer.style.display = 'block';
+}
+
 AuroraAuth.onChange((user) => {
   if (user) {
     authContainer.style.display = 'none';
