@@ -99,6 +99,18 @@ export function studentLabelText(email) {
   return `${student.nameEn || student.nameZh} (${student.studentId})`;
 }
 
+// Builds a search test for log rows. Every word typed must match the row text or
+// the roster entry of a linked account. Random record IDs only match longer words.
+export function studentSearch(term) {
+  const tokens = normalise(term).split(/\s+/).filter(Boolean);
+  return (emails, fields = [], ids = []) => {
+    if (!tokens.length) return true;
+    const text = normalise([...fields, ...emails, ...emails.map((email) => studentForEmail(email)?._search)].join(' '));
+    const idText = normalise(ids.join(' '));
+    return tokens.every((token) => text.includes(token) || (token.length >= 6 && idText.includes(token)));
+  };
+}
+
 // Table cell content: English name, then ID and Chinese name underneath.
 export function studentNameHtml(email) {
   if (!email) return '<span class="stu-muted">—</span>';
@@ -106,7 +118,8 @@ export function studentNameHtml(email) {
   if (!students) return '<span class="stu-muted">Loading…</span>';
   const student = studentForEmail(email);
   if (!student) return '<span class="stu-muted">Not in roster</span>';
-  const second = [student.studentId, student.nameZh].filter(Boolean).join(' · ');
+  const classLabel = [student.classCode, student.classNo].filter(Boolean).join('-');
+  const second = [classLabel, student.studentId, student.nameZh].filter(Boolean).join(' · ');
   return `<div class="stu-name">${esc(student.nameEn || student.nameZh)}</div><div class="stu-sub">${esc(second)}</div>`;
 }
 
