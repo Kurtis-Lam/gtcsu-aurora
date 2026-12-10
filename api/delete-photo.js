@@ -2,7 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken } from './_lib/http.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, removeFromGalleryIndex } from './_lib/photos.js';
+import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, removeFromGalleryIndex } from './_lib/cloudinary-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { FieldValue } from 'firebase-admin/firestore';
 
