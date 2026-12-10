@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 const imagePath = process.argv[2];
 
 if (!imagePath || !existsSync(imagePath)) {
-  console.error('Usage: node upload-kurtis-profile.mjs <path-to-image>');
+  console.error('Usage: node upload-profiles.mjs <path-to-image>');
   process.exit(1);
 }
 
