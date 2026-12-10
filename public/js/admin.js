@@ -30,6 +30,7 @@ import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, studentNameHtml, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
+import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
 const Boot = window.AdminBoot || {
@@ -424,6 +425,7 @@ onAuthStateChanged(auth, async (user) => {
 
   if (!user) {
     clearAnalyticsCache();
+    clearGalleryCache();
     $id('admin-view').classList.add('hidden');
     Boot.finish(null, () => { if (seq === authSeq) showLogin(); }, { quick: true, text: 'Ready to sign in.' });
     return;
@@ -1691,6 +1693,8 @@ const UNSORTED = '__unsorted__';   // photos uploaded before folders were requir
 let selectedFolderId = null;       // folder id, UNSORTED, or null when there are no folders
 
 const folderTreeEl = document.getElementById('folder-tree');
+const folderCrumbsEl = document.getElementById('folder-crumbs');
+const subfolderGridEl = document.getElementById('subfolder-grid');
 const photosGridAdminEl = document.getElementById('photos-grid-admin');
 const currentFolderTitleEl = document.getElementById('current-folder-title');
 const newSubfolderBtn = document.getElementById('new-subfolder-btn');
@@ -1796,12 +1800,12 @@ function observeAdminPhotoImages() {
 async function loadPhotosTabData() {
   folderTreeEl.innerHTML = '<p class="empty-state">Loading folders…</p>';
   try {
-    const [foldersSnap, imagesSnap] = await Promise.all([
+    const [foldersSnap, images] = await Promise.all([
       getDocs(collection(db, "galleryFolders")),
-      getDocs(collection(db, "galleryImages"))
+      loadGalleryImages(auth.currentUser.uid)
     ]);
     allFolders = foldersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-    allImages = imagesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    allImages = images;
   } catch (err) {
     folderTreeEl.innerHTML = `<p class="empty-state" style="color:var(--aurora-red);">Failed to load: ${escapeHtml(err.message)}</p>`;
     return;
@@ -1813,7 +1817,9 @@ async function loadPhotosTabData() {
 // and repaints immediately, then syncs with Firestore in the background.
 function refreshPhotosUi() {
   renderFolderTree();
+  renderSubfolderBrowser();
   renderPhotosGridAdmin();
+  saveGalleryImages(allImages);
 }
 
 // Subfolders: digit-leading names first in numeric order (001, 002, 10), then everything else alphabetically (abc, xyz).
@@ -1863,36 +1869,45 @@ function ensureValidSelection() {
 const markedFolderIds = new Set();
 let markAnchorId = null;
 
+function folderTrail(folderId) {
+  const trail = [];
+  for (let f = allFolders.find(x => x.id === folderId); f && !trail.includes(f); f = allFolders.find(x => x.id === f.parentId)) trail.unshift(f);
+  return trail;
+}
+
+function totalPhotoCount(folderId) {
+  const ids = new Set([folderId, ...descendantIds(folderId)]);
+  return allImages.filter(img => ids.has(img.folderId)).length;
+}
+
 function renderFolderTree() {
   ensureValidSelection();
   markedFolderIds.forEach(id => { if (!allFolders.some(f => f.id === id)) markedFolderIds.delete(id); });
 
-  function renderLevel(parentId, depth) {
-    const sibs = childrenOf(parentId);
-    return sibs.map((folder, i) => `
-      <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId || '')}"${folder.parentId ? '' : ' draggable="true"'} style="padding-left:${12 + depth * 16}px;">
-        ${folder.parentId ? '' : '<span class="folder-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>'}
+  const activeRootId = folderTrail(selectedFolderId)[0]?.id;
+  const roots = childrenOf(null);
+  const rootNodes = roots.map((folder, i) => `
+      <div class="folder-node ${activeRootId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="" draggable="true">
+        <span class="folder-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
         <span class="folder-name">${escapeHtml(folder.name)}</span>
-        <span class="folder-count">${allImages.filter(i => i.folderId === folder.id).length}</span>
-        ${folder.parentId ? '' : `<span class="folder-move">
+        <span class="folder-count">${totalPhotoCount(folder.id)}</span>
+        <span class="folder-move">
           <button type="button" class="folder-move-btn" data-move="-1" aria-label="Move ${escapeHtml(folder.name)} up" title="Move up"${i === 0 ? ' disabled' : ''}>▲</button>
-          <button type="button" class="folder-move-btn" data-move="1" aria-label="Move ${escapeHtml(folder.name)} down" title="Move down"${i === sibs.length - 1 ? ' disabled' : ''}>▼</button>
-        </span>`}
-      </div>
-      ${renderLevel(folder.id, depth + 1)}`).join('');
-  }
+          <button type="button" class="folder-move-btn" data-move="1" aria-label="Move ${escapeHtml(folder.name)} down" title="Move down"${i === roots.length - 1 ? ' disabled' : ''}>▼</button>
+        </span>
+      </div>`).join('');
 
   const unsorted = hasUnsortedImages()
     ? `<div class="folder-node ${selectedFolderId === UNSORTED ? 'active' : ''}" data-folder-id="${UNSORTED}"><span class="folder-name">Unsorted</span><span class="folder-count">${allImages.filter(i => !i.folderId).length}</span></div>`
     : '';
-  const tree = renderLevel(null, 0) + unsorted;
+  const tree = rootNodes + unsorted;
   folderTreeEl.innerHTML = tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>';
 
   renderFolderSelectionBar();
 
   const activeFolder = allFolders.find(f => f.id === selectedFolderId);
   const atRoot = selectedFolderId === null;
-  currentFolderTitleEl.textContent = activeFolder ? activeFolder.path : (selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos');
+  currentFolderTitleEl.textContent = activeFolder ? activeFolder.name : (selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos');
   newSubfolderBtn.classList.toggle('hidden', !activeFolder);
   massRenameBtn.classList.toggle('hidden', !activeFolder);
   massRenameBtn.disabled = uploadsRunning;
@@ -1905,21 +1920,61 @@ function renderFolderTree() {
   [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn].forEach(b => { b.disabled = uploadsRunning; });
 }
 
-folderTreeEl.addEventListener('click', (e) => {
-  const node = e.target.closest('.folder-node');
+function openFolder(folderId) {
+  markedFolderIds.clear();
+  markAnchorId = null;
+  selectedFolderId = folderId;
+  photosGridAdminEl.scrollTop = 0;
+  dropzoneEl.classList.remove('dz-away');
+  refreshPhotosUi();
+}
+
+function renderSubfolderBrowser() {
+  const trail = folderTrail(selectedFolderId);
+  const current = trail[trail.length - 1];
+
+  folderCrumbsEl.classList.toggle('hidden', trail.length < 2);
+  folderCrumbsEl.innerHTML = trail.length < 2 ? '' : `
+    <button type="button" class="nav-btn sm" data-open-folder="${escapeHtml(trail[trail.length - 2].id)}">← Back</button>
+    <ol>${trail.map(f => (f === current
+      ? `<li aria-current="page">${escapeHtml(f.name)}</li>`
+      : `<li><button type="button" data-open-folder="${escapeHtml(f.id)}">${escapeHtml(f.name)}</button></li>`)).join('')}</ol>`;
+
+  const subfolders = current ? childrenOf(current.id) : [];
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  subfolderGridEl.classList.toggle('hidden', !subfolders.length);
+  subfolderGridEl.innerHTML = subfolders.map(folder => {
+    const nested = childrenOf(folder.id).length;
+    return `
+    <button type="button" class="subfolder-card${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId)}" title="${escapeHtml(folder.name)}">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <span class="subfolder-text">
+        <span class="subfolder-name">${escapeHtml(folder.name)}</span>
+        <span class="subfolder-meta">${plural(totalPhotoCount(folder.id), 'photo')}${nested ? `, ${plural(nested, 'folder')}` : ''}</span>
+      </span>
+    </button>`;
+  }).join('');
+}
+
+folderCrumbsEl.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-open-folder]');
+  if (button) openFolder(button.dataset.openFolder);
+});
+
+function handleFolderClick(e) {
+  const node = e.target.closest('[data-folder-id]');
   if (!node) return;
   const moveBtn = e.target.closest('.folder-move-btn');
   if (moveBtn) { moveFolderBy(node.dataset.folderId, Number(moveBtn.dataset.move)); return; }
   const id = node.dataset.folderId;
-  if (id !== UNSORTED && (e.shiftKey || e.metaKey || e.ctrlKey)) { markFolder(id, e.shiftKey); return; }
-  markedFolderIds.clear();
-  markAnchorId = null;
-  selectedFolderId = id;
-  refreshPhotosUi();
-});
+  if (id !== UNSORTED && (e.shiftKey || e.metaKey || e.ctrlKey)) { markFolder(id, e.shiftKey, e.currentTarget); return; }
+  openFolder(id);
+}
+folderTreeEl.addEventListener('click', handleFolderClick);
+subfolderGridEl.addEventListener('click', handleFolderClick);
 
-function markFolder(id, range) {
-  const order = [...folderTreeEl.querySelectorAll('.folder-node')].map(n => n.dataset.folderId).filter(x => x !== UNSORTED);
+function markFolder(id, range, container) {
+  const order = [...container.querySelectorAll('[data-folder-id]')].map(n => n.dataset.folderId).filter(x => x !== UNSORTED);
   const anchor = order.includes(markAnchorId) ? markAnchorId : (order.includes(selectedFolderId) ? selectedFolderId : id);
   if (range) {
     const [from, to] = [order.indexOf(anchor), order.indexOf(id)].sort((a, b) => a - b);
@@ -1932,13 +1987,13 @@ function markFolder(id, range) {
     else markedFolderIds.add(id);
     markAnchorId = id;
   }
-  renderFolderTree();
+  refreshPhotosUi();
 }
 
 function clearFolderMarks() {
   markedFolderIds.clear();
   markAnchorId = null;
-  renderFolderTree();
+  refreshPhotosUi();
 }
 
 function renderFolderSelectionBar() {
@@ -1956,8 +2011,8 @@ document.addEventListener('keydown', e => {
   clearFolderMarks();
 });
 
-folderTreeEl.addEventListener('contextmenu', (e) => {
-  const node = e.target.closest('.folder-node');
+function handleFolderContextMenu(e) {
+  const node = e.target.closest('[data-folder-id]');
   if (!node) return;
   const id = node.dataset.folderId;
   if (id === UNSORTED) { e.preventDefault(); return; }
@@ -1977,7 +2032,9 @@ folderTreeEl.addEventListener('contextmenu', (e) => {
     { label: 'Rename', run: () => renameFolder(id) },
     { label: 'Delete', danger: true, run: () => deleteFolder(id) }
   ]);
-});
+}
+folderTreeEl.addEventListener('contextmenu', handleFolderContextMenu);
+subfolderGridEl.addEventListener('contextmenu', handleFolderContextMenu);
 
 /* ---------- reorder top-level folders (students see exactly this order; subfolders are sorted by name) ---------- */
 let folderReorderBusy = false;
@@ -2137,7 +2194,7 @@ async function renameFolder(folderId) {
     if (!affectedIds.has(img.folderId)) return;
     const folderPath = allFolders.find(f => f.id === img.folderId).path;
     img.folderPath = folderPath;
-    writes.push({ ref: doc(db, "galleryImages", img.id), fields: { folderPath } });
+    writes.push({ ref: doc(db, "galleryImages", img.id), fields: { folderPath, updatedAt: serverTimestamp() } });
   });
   refreshPhotosUi();
 
@@ -2334,7 +2391,9 @@ function renderPhotosGridAdmin() {
   if (imgs.length === 0) {
     photosGridAdminEl.innerHTML = selectedFolderId === null
       ? (allFolders.length ? '' : '<div class="empty-state">No folders yet.<br>Create one, upload a folder, or import one from Google Drive.</div>')
-      : '<div class="empty-state">No photos here yet.<br>Upload photos or a folder, or import from Google Drive.</div>';
+      : childrenOf(selectedFolderId).length && selectedFolderId !== UNSORTED
+        ? '<div class="empty-state">No photos directly in this folder.<br>Open a subfolder above, or upload photos here.</div>'
+        : '<div class="empty-state">No photos here yet.<br>Upload photos or a folder, or import from Google Drive.</div>';
     return;
   }
 
@@ -2523,7 +2582,7 @@ async function massRenameFolder() {
     for (let i = 0; i < plan.length; i += 400) {
       const chunk = plan.slice(i, i + 400);
       const batch = writeBatch(db);
-      chunk.forEach(p => batch.update(doc(db, "galleryImages", p.img.id), { name: p.fileName, title: p.fileName }));
+      chunk.forEach(p => batch.update(doc(db, "galleryImages", p.img.id), { name: p.fileName, title: p.fileName, updatedAt: serverTimestamp() }));
       addAdminLog(batch, 'photoAdminLogs', 'photo.rename', `${chunk[0].fileName} – ${chunk[chunk.length - 1].fileName}`, {
         imageId: 'mass-rename',
         oldTitle: `${chunk.length} photo(s) (mass rename)`,
@@ -2558,7 +2617,7 @@ async function renamePhoto(imageId) {
   renderPhotosGridAdmin();
   try {
     const batch = writeBatch(db);
-    batch.update(doc(db, "galleryImages", imageId), { title });
+    batch.update(doc(db, "galleryImages", imageId), { title, updatedAt: serverTimestamp() });
     addAdminLog(batch, 'photoAdminLogs', 'photo.rename', title, {
       imageId,
       oldTitle: previousTitle || current,
@@ -2812,7 +2871,7 @@ async function recordUploadedPhoto(file, folder, result) {
   };
   const docRef = doc(collection(db, "galleryImages"));
   const batch = writeBatch(db);
-  batch.set(docRef, { ...record, createdAt: serverTimestamp() });
+  batch.set(docRef, { ...record, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   addAdminLog(batch, 'photoAdminLogs', 'photo.upload', record.title, {
     imageId: docRef.id,
     fileName: file.name,
