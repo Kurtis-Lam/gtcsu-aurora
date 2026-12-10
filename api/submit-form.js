@@ -5,7 +5,7 @@ import { guard, body, bearerToken } from './_lib/http.js';
 import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
-import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-images.js';
+import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-image-uploads.js';
 
 export const config = { maxDuration: 30 };
 
