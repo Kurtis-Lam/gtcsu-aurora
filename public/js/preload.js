@@ -3,6 +3,10 @@ import { db, auth } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
 
 const NEWS_KEY = 'aurora_news_cache_v1';
+const RECEIPTS_KEY = 'aurora_news_receipts_v1:';
+const NEWS_FRESH_MS = 10 * 60 * 1000;
+const RECEIPTS_FRESH_MS = 10 * 60 * 1000;
+const PHOTOS_FRESH_MS = 5 * 60 * 1000;
 const PHOTOS_KEY = 'aurora_photos_cache_v1:';
 const THUMB_CACHE = 'aurora-photo-thumbs-v1';
 const BACKEND_NOTICE_KEY = 'aurora_photo_backend_notice_v1';
@@ -59,8 +63,21 @@ export function writeNewsCache(articles) {
   } catch {}
 }
 
+export function newsCacheAge() {
+  const store = storage('local');
+  if (!store) return Infinity;
+  try {
+    const parsed = JSON.parse(store.getItem(NEWS_KEY) || 'null');
+    const savedAt = Number(parsed?.savedAt);
+    return Number.isFinite(savedAt) ? Date.now() - savedAt : Infinity;
+  } catch {
+    return Infinity;
+  }
+}
+
 let newsPromise = null;
-export function preloadNews() {
+export function preloadNews({ maxAgeMs = NEWS_FRESH_MS } = {}) {
+  if (newsCacheAge() < maxAgeMs) return Promise.resolve(readNewsCache());
   if (!newsPromise) {
     newsPromise = getDocs(query(collection(db, 'news'), where('status', '==', 'published'), where('deleted', '==', false)))
       .then(snapshot => {
@@ -68,9 +85,54 @@ export function preloadNews() {
         writeNewsCache(articles);
         return articles;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .finally(() => { newsPromise = null; });
   }
   return newsPromise;
+}
+
+function readReceiptsEntry(uid) {
+  const store = storage('local');
+  if (!store || !uid) return null;
+  try {
+    const parsed = JSON.parse(store.getItem(RECEIPTS_KEY + uid) || 'null');
+    if (!parsed || !Number.isFinite(parsed.savedAt) || typeof parsed.reads !== 'object' || !parsed.reads) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function readReceiptsCache(uid) {
+  const entry = readReceiptsEntry(uid);
+  return entry ? new Map(Object.entries(entry.reads).map(([id, revision]) => [id, Number(revision) || 0])) : null;
+}
+
+export function writeReceiptsCache(uid, reads) {
+  const store = storage('local');
+  if (!store || !uid) return;
+  try {
+    store.setItem(RECEIPTS_KEY + uid, JSON.stringify({ savedAt: Date.now(), reads: Object.fromEntries(reads) }));
+  } catch {}
+}
+
+const receiptPromises = new Map();
+export function preloadReceipts(user, { maxAgeMs = RECEIPTS_FRESH_MS } = {}) {
+  if (!user) return Promise.resolve(new Map());
+  const entry = readReceiptsEntry(user.uid);
+  if (entry && Date.now() - entry.savedAt < maxAgeMs) return Promise.resolve(readReceiptsCache(user.uid));
+  if (!receiptPromises.has(user.uid)) {
+    const request = getDocs(query(collection(db, 'newsReads'), where('uid', '==', user.uid)))
+      .then(snapshot => {
+        const reads = new Map(snapshot.docs.map(item => [item.data().newsId, Number(item.data().revision) || 0]));
+        writeReceiptsCache(user.uid, reads);
+        return reads;
+      })
+      .catch(() => (entry ? readReceiptsCache(user.uid) : null))
+      .finally(() => receiptPromises.delete(user.uid));
+    receiptPromises.set(user.uid, request);
+  }
+  return receiptPromises.get(user.uid);
 }
 
 // -------------------------------------------------------------- photos ----
@@ -220,6 +282,10 @@ export function preloadPhotos(user) {
   const request = (async () => {
     try {
       if (!isPhotoCacheSessionCurrent(user, generation)) return null;
+      const cached = readPhotoCache(user.uid);
+      if (cached && Date.now() - (Number(cached.savedAt) || 0) < PHOTOS_FRESH_MS) {
+        return { images: cached.images, folders: cached.folders };
+      }
       const foldersRequest = getDocs(collection(db, 'galleryFolders'));
       foldersRequest.catch(() => {});
       const token = await user.getIdToken();
