@@ -445,6 +445,15 @@ function totalPhotoCount(folderId) {
   return allImages.filter(img => ids.has(img.folderId)).length;
 }
 
+function isInsideFolder(folderId, ancestorId) {
+  const seen = new Set();
+  for (let f = allFolders.find(x => x.id === folderId); f && !seen.has(f.id); f = allFolders.find(x => x.id === f.parentId)) {
+    if (f.id === ancestorId) return true;
+    seen.add(f.id);
+  }
+  return false;
+}
+
 function hasUnsorted() {
   return allImages.some(img => !img.folderId);
 }
@@ -500,7 +509,7 @@ function renderFolderList(parentId) {
 
   const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   folderListEl.innerHTML = entries.map(entry => {
-    const hasThumb = entry.thumbId && allImages.some(img => img.id === entry.thumbId && img.folderId === entry.id);
+    const hasThumb = entry.thumbId && entry.id !== UNSORTED && allImages.some(img => img.id === entry.thumbId && (img.folderId === entry.id || isInsideFolder(img.folderId, entry.id)));
     const thumb = hasThumb
       ? `<img data-photo-image="${escapeHtml(entry.thumbId)}" alt="" loading="lazy" draggable="false">`
       : '<span aria-hidden="true">📁</span>';
