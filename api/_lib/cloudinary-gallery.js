@@ -14,7 +14,7 @@ export const IMAGE_DOC_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 export const cloudinaryClient = cloudinary;
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
-const IMAGE_DOC_CACHE_MS = 60 * 1000;
+const IMAGE_DOC_CACHE_MS = 15 * 60 * 1000;
 const VARIANT_CACHE_MS = 10 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 2000;
 const imageDocCache = new Map();
@@ -24,13 +24,17 @@ const INDEX_COLLECTION = 'apiCache';
 const INDEX_DOC_ID = 'galleryIndex';
 const INDEX_VERSION = 2;
 const INDEX_MEMORY_MS = 5 * 60 * 1000;
-const INDEX_FRESH_MS = 60 * 1000;
+const INDEX_FRESH_MS = 5 * 60 * 1000;
+const INDEX_REBUILD_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const DELIVERY_MEMORY_MS = 15 * 60 * 1000;
 const INDEX_FULL_REBUILD_MS = 7 * 24 * 60 * 60 * 1000;
 const INDEX_CHUNK_SIZE = 1000;
 const INDEX_OVERLAP_MS = 2 * 1000;
 const SETTLE_MS = 60 * 1000;
 let indexMemory = null;
 let indexInflight = null;
+let deliveryMemory = null;
+let deliveryInflight = null;
 
 function readCache(map, key) {
   const entry = map.get(key);
@@ -154,7 +158,10 @@ async function refreshIndex(db, stored, now) {
   await pullChanges();
   const total = (await db.collection('galleryImages').count().get()).data().count;
   if (entries.size < total) await pullChanges();
-  if (entries.size !== total) return rebuildIndex(db, now);
+  if (entries.size !== total) {
+    if (now - (Number(stored.fullAt) || 0) >= INDEX_REBUILD_COOLDOWN_MS) return rebuildIndex(db, now);
+    console.error('gallery index count mismatch; full rebuild deferred', entries.size, total);
+  }
 
   const list = [...entries.values()];
   if (changed) {
@@ -193,6 +200,7 @@ export async function loadGalleryIndex(db) {
 
 export async function removeFromGalleryIndex(db, imageIds) {
   indexMemory = null;
+  deliveryMemory = null;
   imageDocCache.clear();
   try {
     const stored = await readStoredIndex(db);
@@ -204,13 +212,28 @@ export async function removeFromGalleryIndex(db, imageIds) {
   }
 }
 
+async function loadDeliveryMap(db) {
+  const now = Date.now();
+  const candidates = [indexMemory, deliveryMemory].filter((memory) => memory && now - memory.at < DELIVERY_MEMORY_MS);
+  if (candidates.length) return candidates.sort((a, b) => b.at - a.at)[0].byId;
+  if (!deliveryInflight) {
+    deliveryInflight = (async () => {
+      const stored = await withTimeout(readStoredIndex(db), 8000, 'gallery index read');
+      const byId = stored ? makeIndex(stored.entries).byId : new Map();
+      deliveryMemory = { at: Date.now(), byId };
+      return byId;
+    })().finally(() => { deliveryInflight = null; });
+  }
+  return deliveryInflight;
+}
+
 export async function getGalleryImageForDelivery(imageId) {
   if (typeof imageId !== 'string' || !IMAGE_DOC_ID_PATTERN.test(imageId)) return null;
   const cachedImage = readCache(imageDocCache, imageId);
   if (cachedImage) return cachedImage;
   try {
-    const index = await loadGalleryIndex(getServices().db);
-    const entry = index.byId.get(imageId);
+    const byId = await loadDeliveryMap(getServices().db);
+    const entry = byId.get(imageId);
     if (entry) return { id: entry.id, publicId: entry.publicId };
   } catch (error) {
     console.error('gallery index unavailable for delivery:', error?.code || '', error?.message || error);
