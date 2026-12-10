@@ -279,37 +279,39 @@ function watchUnreadNews(user) {
   window.addEventListener(NEWS_READ_EVENT, onLocalRead);
   stopLocalReadWatch = () => window.removeEventListener(NEWS_READ_EVENT, onLocalRead);
 
-  const { collection, onSnapshot, query, where } = fb.firestoreApi;
-  const { db } = fb.config;
+  let cancelled = false;
+  newsUnsubscribers = [() => { cancelled = true; }];
 
-  newsUnsubscribers = [
-    onSnapshot(query(collection(db, 'news'), where('status', '==', 'published'), where('deleted', '==', false)), snapshot => {
-      news = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+  fb.preload.preloadNews()
+    .then(items => {
+      if (cancelled) return;
+      if (!items) { failed = true; } else { news = items; }
       newsReady = true;
       render();
-    }, error => {
-      failed = true;
-      console.error('Could not watch news updates:', error);
-      render();
-    }),
-    onSnapshot(query(collection(db, 'newsReads'), where('uid', '==', user.uid)), snapshot => {
-      reads = new Map(snapshot.docs.map(item => [item.data().newsId, Number(item.data().revision) || 0]));
+    });
+  fb.preload.preloadReceipts(user)
+    .then(serverReads => {
+      if (cancelled) return;
+      if (serverReads) reads = serverReads;
       readsReady = true;
       render();
-    }, error => {
-      console.error('Could not watch news read status:', error);
-      readsReady = true;
-      render();
-    })
-  ];
+    });
 }
+
+const SUBSCRIPTION_KEY = 'aurora_news_subscription_v1:';
 
 async function createNewsSubscription(user) {
   const { doc, getDoc, serverTimestamp, setDoc } = fb.firestoreApi;
   const subscriptionRef = doc(fb.config.db, 'newsSubscriptions', user.uid);
   try {
+    if (window.localStorage.getItem(SUBSCRIPTION_KEY + user.uid) === '1') return;
+  } catch {}
+  try {
     const existing = await getDoc(subscriptionRef);
-    if (existing.exists()) return;
+    if (existing.exists()) {
+      try { window.localStorage.setItem(SUBSCRIPTION_KEY + user.uid, '1'); } catch {}
+      return;
+    }
     await setDoc(subscriptionRef, {
       uid: user.uid,
       email: user.email,
@@ -317,6 +319,7 @@ async function createNewsSubscription(user) {
       subscribed: true,
       createdAt: serverTimestamp()
     });
+    try { window.localStorage.setItem(SUBSCRIPTION_KEY + user.uid, '1'); } catch {}
   } catch (error) {
     console.error('Could not subscribe to Aurora news:', error);
   }
