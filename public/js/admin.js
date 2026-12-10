@@ -1860,13 +1860,17 @@ function ensureValidSelection() {
   selectedFolderId = first ? first.id : (hasUnsortedImages() ? UNSORTED : null);
 }
 
+const markedFolderIds = new Set();
+let markAnchorId = null;
+
 function renderFolderTree() {
   ensureValidSelection();
+  markedFolderIds.forEach(id => { if (!allFolders.some(f => f.id === id)) markedFolderIds.delete(id); });
 
   function renderLevel(parentId, depth) {
     const sibs = childrenOf(parentId);
     return sibs.map((folder, i) => `
-      <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId || '')}"${folder.parentId ? '' : ' draggable="true"'} style="padding-left:${12 + depth * 16}px;">
+      <div class="folder-node ${selectedFolderId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId || '')}"${folder.parentId ? '' : ' draggable="true"'} style="padding-left:${12 + depth * 16}px;">
         ${folder.parentId ? '' : '<span class="folder-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>'}
         <span class="folder-name">${escapeHtml(folder.name)}</span>
         <span class="folder-count">${allImages.filter(i => i.folderId === folder.id).length}</span>
@@ -1883,6 +1887,8 @@ function renderFolderTree() {
     : '';
   const tree = renderLevel(null, 0) + unsorted;
   folderTreeEl.innerHTML = tree || '<p class="empty-state">No folders yet.<br>Use New Folder to create one.</p>';
+
+  renderFolderSelectionBar();
 
   const activeFolder = allFolders.find(f => f.id === selectedFolderId);
   const atRoot = selectedFolderId === null;
@@ -1904,8 +1910,100 @@ folderTreeEl.addEventListener('click', (e) => {
   if (!node) return;
   const moveBtn = e.target.closest('.folder-move-btn');
   if (moveBtn) { moveFolderBy(node.dataset.folderId, Number(moveBtn.dataset.move)); return; }
-  selectedFolderId = node.dataset.folderId;
+  const id = node.dataset.folderId;
+  if (id !== UNSORTED && (e.shiftKey || e.metaKey || e.ctrlKey)) { markFolder(id, e.shiftKey); return; }
+  markedFolderIds.clear();
+  markAnchorId = null;
+  selectedFolderId = id;
   refreshPhotosUi();
+});
+
+function markFolder(id, range) {
+  const order = [...folderTreeEl.querySelectorAll('.folder-node')].map(n => n.dataset.folderId).filter(x => x !== UNSORTED);
+  const anchor = order.includes(markAnchorId) ? markAnchorId : (order.includes(selectedFolderId) ? selectedFolderId : id);
+  if (range) {
+    const [from, to] = [order.indexOf(anchor), order.indexOf(id)].sort((a, b) => a - b);
+    markedFolderIds.clear();
+    order.slice(from, to + 1).forEach(x => markedFolderIds.add(x));
+    markAnchorId = anchor;
+  } else {
+    if (!markedFolderIds.size && order.includes(selectedFolderId)) markedFolderIds.add(selectedFolderId);
+    if (markedFolderIds.has(id)) markedFolderIds.delete(id);
+    else markedFolderIds.add(id);
+    markAnchorId = id;
+  }
+  renderFolderTree();
+}
+
+function clearFolderMarks() {
+  markedFolderIds.clear();
+  markAnchorId = null;
+  renderFolderTree();
+}
+
+function renderFolderSelectionBar() {
+  const count = markedFolderIds.size;
+  document.getElementById('folder-select-bar').classList.toggle('hidden', !count);
+  document.getElementById('folder-select-count').textContent = `${count} folder${count === 1 ? '' : 's'} selected`;
+}
+
+async function deleteMarkedFolders() {
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  const chosen = allFolders.filter(f => markedFolderIds.has(f.id));
+  if (!chosen.length) return;
+  const withPhotos = new Set(allImages.map(img => img.folderId));
+  const targetIds = new Set();
+  chosen.forEach(f => {
+    const subtree = [f.id, ...descendantIds(f.id)];
+    if (!subtree.some(id => withPhotos.has(id))) subtree.forEach(id => targetIds.add(id));
+  });
+  const skipped = chosen.filter(f => !targetIds.has(f.id));
+  const names = list => list.slice(0, 5).map(f => `"${f.name}"`).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : '');
+  if (!targetIds.size) { uiAlert(`Delete the photos first. These folders still contain photos: ${names(skipped)}.`, { title: 'Folders not empty' }); return; }
+
+  const targets = allFolders.filter(f => targetIds.has(f.id)).sort((a, b) => String(b.path).split('/').length - String(a.path).split('/').length);
+  const extra = targets.filter(f => !markedFolderIds.has(f.id)).length;
+  const message = `${targets.length} folder${targets.length === 1 ? '' : 's'} will be deleted: ${names(targets)}.`
+    + (extra ? ` This includes ${extra} empty subfolder${extra === 1 ? '' : 's'} you did not select.` : '')
+    + (skipped.length ? ` Skipped because they contain photos: ${names(skipped)}.` : '');
+  if (!await uiConfirm(message, { title: 'Delete folders?', okText: 'Delete' })) return;
+  if (uploadsRunning || allImages.some(img => targetIds.has(img.folderId))) { toast('Those folders changed. Please select them again.', true); return; }
+
+  let parentId = selectedFolderId;
+  while (targetIds.has(parentId)) parentId = allFolders.find(f => f.id === parentId)?.parentId || null;
+  selectedFolderId = parentId;
+  allFolders = allFolders.filter(f => !targetIds.has(f.id));
+  markedFolderIds.clear();
+  markAnchorId = null;
+  refreshPhotosUi();
+
+  let done = 0;
+  try {
+    const CHUNK = 150;
+    while (done < targets.length) {
+      const part = targets.slice(done, done + CHUNK);
+      const batch = writeBatch(db);
+      part.forEach(f => {
+        batch.delete(doc(db, "galleryFolders", f.id));
+        addAdminLog(batch, 'photoAdminLogs', 'folder.delete', f.path, { folderId: f.id, folderName: f.name });
+      });
+      await batch.commit();
+      done += part.length;
+    }
+    toast(`${done} folder${done === 1 ? '' : 's'} deleted`);
+  } catch (err) {
+    allFolders = allFolders.concat(targets.slice(done));
+    refreshPhotosUi();
+    uiError(err.message, "Couldn't delete all folders");
+  }
+}
+
+document.getElementById('folder-select-delete').addEventListener('click', deleteMarkedFolders);
+document.getElementById('folder-select-clear').addEventListener('click', clearFolderMarks);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !markedFolderIds.size) return;
+  if (!document.getElementById('ui-dialog').classList.contains('hidden')) return;
+  clearFolderMarks();
 });
 
 folderTreeEl.addEventListener('contextmenu', (e) => {
@@ -1913,6 +2011,13 @@ folderTreeEl.addEventListener('contextmenu', (e) => {
   if (!node) return;
   const id = node.dataset.folderId;
   if (id === UNSORTED) { e.preventDefault(); return; }
+  if (markedFolderIds.size > 1 && markedFolderIds.has(id)) {
+    openContextMenu(e, node, [
+      { label: `Delete ${markedFolderIds.size} folders`, danger: true, run: () => deleteMarkedFolders() },
+      { label: 'Clear selection', run: () => clearFolderMarks() }
+    ]);
+    return;
+  }
   const isTopLevel = !node.dataset.parentId;
   openContextMenu(e, node, [
     ...(isTopLevel ? [
