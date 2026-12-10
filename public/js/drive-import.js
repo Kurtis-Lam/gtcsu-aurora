@@ -111,7 +111,7 @@ function requestToken() {
 }
 const ensureToken = () => (token && Date.now() < tokenExp ? Promise.resolve(token) : requestToken());
 
-function pickFolder() {
+function pickFolders() {
   return new Promise(resolve => {
     const g = window.google.picker;
     const makeView = () => new g.DocsView(g.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes(FOLDER_MIME);
@@ -120,14 +120,14 @@ function pickFolder() {
     const builder = new g.PickerBuilder()
       .setOAuthToken(token)
       .setDeveloperKey(DRIVE_API_KEY)
-      .setTitle('Choose a folder to import')
+      .setTitle('Choose one or more folders to import')
       .addView(mine)
       .addView(shared)
       .enableFeature(g.Feature.SUPPORT_DRIVES)
+      .enableFeature(g.Feature.MULTISELECT_ENABLED)
       .setCallback(data => {
         if (data.action === g.Action.PICKED) {
-          const d = data.docs[0];
-          resolve({ id: d.id, name: d.name });
+          resolve(data.docs.map(d => ({ id: d.id, name: d.name })));
         } else if (data.action === g.Action.CANCEL) resolve(null);
       });
     if (String(DRIVE_APP_ID).trim()) builder.setAppId(String(DRIVE_APP_ID).trim());
@@ -186,8 +186,8 @@ async function driveFetch(url, { signal, tries = 5 } = {}) {
   }
 }
 
-async function scanFolder(root, signal, onTick) {
-  const stats = { folders: 1, photos: 0, bytes: 0, unsupported: 0, tooLarge: 0 };
+async function scanFolders(roots, signal, onTick) {
+  const stats = { folders: 0, photos: 0, bytes: 0, unsupported: 0, tooLarge: 0, empty: 0 };
   async function walk(id, name, depth) {
     const node = { driveId: id, name, images: [], children: [] };
     let pageToken = '';
@@ -205,13 +205,13 @@ async function scanFolder(root, signal, onTick) {
         if (f.mimeType === FOLDER_MIME) {
           if (depth >= MAX_DEPTH) { stats.unsupported++; continue; }
           stats.folders++;
-          if (stats.folders > MAX_FOLDERS) throw new Error(`This folder has more than ${MAX_FOLDERS} subfolders. Pick a smaller folder.`);
+          if (stats.folders > MAX_FOLDERS) throw new Error(`The selection has more than ${MAX_FOLDERS} folders. Pick fewer or smaller folders.`);
           node.children.push(await walk(f.id, f.name, depth + 1));
         } else if (IMAGE_TYPES.has(f.mimeType)) {
           const size = Number(f.size) || 0;
           if (size > hooks.maxBytes) { stats.tooLarge++; continue; }
           stats.photos++;
-          if (stats.photos > MAX_PHOTOS) throw new Error(`This folder has more than ${MAX_PHOTOS} photos. Pick a smaller folder or import it in parts.`);
+          if (stats.photos > MAX_PHOTOS) throw new Error(`The selection has more than ${MAX_PHOTOS} photos. Pick fewer folders or import them in parts.`);
           stats.bytes += size;
           node.images.push({ id: f.id, name: f.name, mimeType: f.mimeType, size });
         } else stats.unsupported++;
@@ -221,8 +221,15 @@ async function scanFolder(root, signal, onTick) {
     } while (pageToken);
     return node;
   }
-  const tree = prune(await walk(root.id, root.name, 0));
-  return { tree, stats };
+  const trees = [];
+  for (const root of roots) {
+    stats.folders++;
+    if (stats.folders > MAX_FOLDERS) throw new Error(`The selection has more than ${MAX_FOLDERS} folders. Pick fewer or smaller folders.`);
+    const tree = prune(await walk(root.id, root.name, 0));
+    if (tree) trees.push(tree);
+    else stats.empty++;
+  }
+  return { trees, stats };
 }
 
 function prune(node) {
@@ -234,20 +241,20 @@ function prune(node) {
 function flatten(node, parent = null, out = []) {
   node.key = out.length;
   node.parentKey = parent ? parent.key : null;
-  node.relPath = parent ? `${parent.relPath}/${node.siteName}` : '';
+  node.relPath = parent ? `${parent.relPath}/${node.siteName}` : node.siteName;
   out.push(node);
   node.children.forEach(c => flatten(c, node, out));
   return out;
 }
 
-function assignSiteNames(node) {
+function assignSiteNames(nodes) {
   const used = new Set();
-  node.children.forEach(child => {
-    let base = cleanName(child.name), name = base, n = 2;
+  nodes.forEach(node => {
+    let base = cleanName(node.name), name = base, n = 2;
     while (used.has(name.toLowerCase())) { name = `${base.slice(0, 74)} (${n++})`; }
     used.add(name.toLowerCase());
-    child.siteName = name;
-    assignSiteNames(child);
+    node.siteName = name;
+    assignSiteNames(node.children);
   });
 }
 
@@ -282,10 +289,10 @@ function showModeChooser() {
   setView('mode', `
     <div class="di-head">
       <div class="di-badge">${ICON_DRIVE}</div>
-      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">Choose images or a folder to import.</div></div>
+      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">Choose images or folders to import.</div></div>
     </div>
     <div class="di-choices">
-      <button type="button" class="di-choice" data-mode="folder"><b>Folder</b><span>Import a folder and preserve its subfolders.</span></button>
+      <button type="button" class="di-choice" data-mode="folder"><b>Folders</b><span>Import one or more folders and preserve their subfolders.</span></button>
       <button type="button" class="di-choice" data-mode="photos"><b>Images</b><span>Select one or more images and add them to a folder of your choice.</span></button>
     </div>
     <div class="di-actions"><button type="button" class="btn btn-ghost" id="di-cancel">Cancel</button></div>`);
@@ -305,8 +312,8 @@ async function chooseAndRun(mode = lastMode) {
       const docs = await pickPhotos();
       if (docs) showPhotosReview(docs);
     } else {
-      const picked = await pickFolder();
-      if (picked) await runFlow(picked);
+      const picked = await pickFolders();
+      if (picked?.length) await runFlow(picked);
     }
   } catch (err) {
     if (err instanceof CancelError) return;
@@ -315,42 +322,43 @@ async function chooseAndRun(mode = lastMode) {
 }
 
 async function runFlow(picked) {
+  const source = picked.length === 1 ? `\u201C${picked[0].name}\u201D` : plural(picked.length, 'folder');
   openOverlay();
   setView('scan', `
     <div class="di-center">
       <div class="di-spinner" aria-hidden="true"></div>
-      <div class="di-title">Looking inside \u201C${esc(picked.name)}\u201D\u2026</div>
-      <div class="di-sub" id="di-scan-text">Opening the folder</div>
+      <div class="di-title">Looking inside ${esc(source)}\u2026</div>
+      <div class="di-sub" id="di-scan-text">Opening the selection</div>
       <div class="di-actions"><button type="button" class="btn btn-ghost" id="di-cancel">Cancel</button></div>
     </div>`);
   scanAbort = new AbortController();
   box.querySelector('#di-cancel').addEventListener('click', () => scanAbort.abort());
   const textEl = box.querySelector('#di-scan-text');
   try {
-    const { tree, stats } = await scanFolder(picked, scanAbort.signal, s => {
+    const { trees, stats } = await scanFolders(picked, scanAbort.signal, s => {
       textEl.textContent = `${plural(s.photos, 'photo')} in ${plural(s.folders, 'folder')} so far`;
     });
-    if (!tree) {
+    if (!trees.length) {
       setView('empty', `
         <div class="di-center">
           <div class="di-title">No photos found</div>
-          <div class="di-sub">\u201C${esc(picked.name)}\u201D has no JPG, PNG or WebP photos under ${fmtBytes(hooks.maxBytes)}.</div>
+          <div class="di-sub">No JPG, PNG or WebP photos in ${esc(source)}.</div>
           <div class="di-actions">
             <button type="button" class="btn btn-ghost" id="di-close">Close</button>
-            <button type="button" class="btn btn-publish" id="di-again">Choose another folder</button>
+            <button type="button" class="btn btn-publish" id="di-again">Choose again</button>
           </div>
         </div>`);
       box.querySelector('#di-close').addEventListener('click', closeOverlay);
       box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun('folder'); });
       return;
     }
-    showReview(picked, tree, stats);
+    showReview(source, trees, stats);
   } catch (err) {
     if (err instanceof CancelError || scanAbort.signal.aborted) { closeOverlay(); return; }
     if (err instanceof DriveAuthError) token = null;
     setView('error', `
       <div class="di-center">
-        <div class="di-title">Couldn\u2019t read that folder</div>
+        <div class="di-title">Couldn\u2019t read the selection</div>
         <div class="di-sub">${esc(err.message || String(err))}</div>
         <div class="di-actions"><button type="button" class="btn btn-publish" id="di-close">Close</button></div>
       </div>`);
@@ -358,80 +366,123 @@ async function runFlow(picked) {
   }
 }
 
-function showReview(picked, tree, stats) {
+function showReview(source, trees, stats) {
   const folders = hooks.getFolders();
   const sorted = [...folders].sort((a, b) => String(a.path).localeCompare(String(b.path), undefined, { numeric: true, sensitivity: 'base' }));
   const parentOptions = ['<option value="">Top level</option>']
     .concat(sorted.map(f => `<option value="${esc(f.id)}">${esc(f.path)}</option>`)).join('');
-  tree.siteName = cleanName(picked.name);
-  assignSiteNames(tree);
-  const subs = flatten(tree).slice(1);
-  const subRows = subs.slice(0, 6).map(n => `<li><span>${esc(n.relPath)}</span><em>${plural(n.total, 'photo')}</em></li>`).join('');
-  const subMore = subs.length > 6 ? `<li class="di-more">+ ${plural(subs.length - 6, 'more subfolder')}</li>` : '';
+  const many = trees.length > 1;
+  assignSiteNames(trees);
+  const flat = [];
+  trees.forEach(t => flatten(t, null, flat));
+  const subCount = flat.length - trees.length;
+  const total = trees.reduce((n, t) => n + t.total, 0);
   const notes = [];
+  if (stats.empty) notes.push(`${plural(stats.empty, 'folder')} skipped (no photos)`);
   if (stats.unsupported) notes.push(`${plural(stats.unsupported, 'file')} skipped (not JPG, PNG or WebP)`);
   if (stats.tooLarge) notes.push(`${plural(stats.tooLarge, 'photo')} skipped (over ${fmtBytes(hooks.maxBytes)})`);
+  const nameInputs = trees.map((t, i) => `<input class="input-text di-name" data-index="${i}" maxlength="80" autocomplete="off" spellcheck="false" aria-label="Name for ${esc(t.name)}" value="${esc(t.siteName)}">`).join('');
 
   setView('review', `
     <div class="di-head">
       <div class="di-badge">${ICON_DRIVE}</div>
-      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">Source: \u201C${esc(picked.name)}\u201D</div></div>
+      <div><div class="di-title">Import from Google Drive</div><div class="di-sub">Source: ${esc(source)}</div></div>
     </div>
     <div class="di-chips">
-      <span class="di-chip"><b>${tree.total}</b> photos</span>
-      <span class="di-chip"><b>${subs.length}</b> ${subs.length === 1 ? 'subfolder' : 'subfolders'}</span>
+      <span class="di-chip"><b>${total}</b> ${total === 1 ? 'photo' : 'photos'}</span>
+      <span class="di-chip"><b>${trees.length}</b> ${many ? 'folders' : 'folder'}</span>
+      <span class="di-chip"><b>${subCount}</b> ${subCount === 1 ? 'subfolder' : 'subfolders'}</span>
       <span class="di-chip"><b>${fmtBytes(stats.bytes)}</b> total</span>
     </div>
-    <label class="di-label" for="di-name">Folder name on the website</label>
-    <input id="di-name" class="input-text" maxlength="80" autocomplete="off" spellcheck="false" value="${esc(tree.siteName)}">
-    <label class="di-label" for="di-parent">Create it inside</label>
-    <select id="di-parent" class="select-input">${parentOptions}</select>
+    <label class="di-label" for="di-parent">Create ${many ? 'them' : 'it'} inside</label>
+    <select id="di-parent" class="select-input">${parentOptions}<option value="__new__">+ A new folder\u2026</option></select>
+    <div id="di-newwrap">
+      <label class="di-label" for="di-newparent">New folder name</label>
+      <input id="di-newparent" class="input-text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="e.g. Sports Day">
+    </div>
+    <div class="di-label">${many ? 'Subfolder names' : 'Folder name'} on the website</div>
+    <div class="di-names">${nameInputs}</div>
     <div class="di-path" id="di-path"></div>
     <div class="di-error" id="di-error" role="alert"></div>
-    ${subs.length ? `<ul class="di-tree">${subRows}${subMore}</ul>` : ''}
+    <ul class="di-tree" id="di-preview"></ul>
     ${notes.length ? `<div class="di-note">${notes.map(esc).join('<br>')}</div>` : ''}
     <div class="di-actions">
       <button type="button" class="btn btn-ghost" id="di-cancel">Cancel</button>
-      <button type="button" class="btn btn-ghost" id="di-again">Choose another</button>
-      <button type="button" class="btn btn-publish" id="di-start">Import ${plural(tree.total, 'photo')}</button>
+      <button type="button" class="btn btn-ghost" id="di-again">Choose again</button>
+      <button type="button" class="btn btn-publish" id="di-start">Import ${plural(total, 'photo')}</button>
     </div>`);
 
-  const nameEl = box.querySelector('#di-name');
+  const nameEls = [...box.querySelectorAll('.di-name')];
   const parentEl = box.querySelector('#di-parent');
-  parentEl.value = hooks.getCurrentFolderId() || '';
+  const newWrap = box.querySelector('#di-newwrap');
+  const newEl = box.querySelector('#di-newparent');
   const pathEl = box.querySelector('#di-path');
   const errEl = box.querySelector('#di-error');
+  const previewEl = box.querySelector('#di-preview');
   const startBtn = box.querySelector('#di-start');
+  parentEl.value = hooks.getCurrentFolderId() || '';
+
+  const nameError = raw => {
+    if (!raw) return 'Enter a folder name.';
+    if (raw.includes('/')) return 'Folder names cannot contain \u201C/\u201D.';
+    if (raw.length > 80) return 'Folder names can be at most 80 characters.';
+    return '';
+  };
+  const exists = (name, parentId) => folders.some(f => (f.parentId || null) === parentId && f.name.toLowerCase() === name.toLowerCase());
 
   function validate() {
-    const raw = nameEl.value.trim();
-    const parentId = parentEl.value || null;
+    const isNew = parentEl.value === '__new__';
+    newWrap.classList.toggle('hidden', !isNew);
+    const parentId = isNew ? null : parentEl.value || null;
     const parent = folders.find(f => f.id === parentId);
+    const newName = isNew ? newEl.value.trim() : '';
     let error = '';
-    if (!raw) error = 'Enter a folder name.';
-    else if (raw.includes('/')) error = 'Folder names cannot contain \u201C/\u201D.';
-    else if (raw.length > 80) error = 'Folder names can be at most 80 characters.';
-    else if (folders.some(f => (f.parentId || null) === parentId && f.name.toLowerCase() === raw.toLowerCase())) error = 'A folder with that name already exists there.';
+
+    if (isNew) {
+      error = nameError(newName) || (exists(newName, null) ? `\u201C${newName}\u201D already exists at the top level. Select it in the list instead.` : '');
+      newEl.classList.toggle('di-invalid', !!error && !!newName);
+    }
+
+    const names = nameEls.map(el => el.value.trim());
+    nameEls.forEach((el, i) => {
+      const name = names[i];
+      let problem = nameError(name);
+      if (!problem && names.some((other, j) => j !== i && other.toLowerCase() === name.toLowerCase())) problem = `\u201C${name}\u201D is used more than once.`;
+      if (!problem && !isNew && exists(name, parentId)) problem = `\u201C${name}\u201D already exists there.`;
+      el.classList.toggle('di-invalid', !!problem);
+      error = error || problem;
+    });
+
+    const base = isNew ? newName : parent?.path || '';
+    const shownBase = base || (isNew ? 'New folder' : 'Top level');
+    pathEl.innerHTML = `Will be created inside <b>${esc(shownBase)}</b>`;
+
+    trees.forEach((t, i) => { t.siteName = names[i] || cleanName(t.name); });
+    flat.forEach(n => {
+      const up = n.parentKey === null ? null : flat[n.parentKey];
+      n.relPath = up ? `${up.relPath}/${n.siteName}` : n.siteName;
+    });
+    const rows = flat.slice(0, 50).map(n => `<li><span>${esc(n.relPath)}</span><em>${plural(n.total, 'photo')}</em></li>`).join('');
+    const more = flat.length > 50 ? `<li class="di-more">+ ${plural(flat.length - 50, 'more folder')}</li>` : '';
+    previewEl.innerHTML = rows + more;
+
     errEl.textContent = error;
-    pathEl.innerHTML = raw ? `Will be created as <b>${esc(parent ? `${parent.path}/${raw}` : raw)}</b>` : '';
-    nameEl.classList.toggle('di-invalid', !!error);
     startBtn.disabled = !!error;
-    return error ? null : { name: raw, parentId };
+    return error ? null : { parentId, newName };
   }
-  nameEl.addEventListener('input', validate);
-  parentEl.addEventListener('change', validate);
-  nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startBtn.click(); } });
+
+  parentEl.addEventListener('change', () => { validate(); if (parentEl.value === '__new__') newEl.focus(); });
+  [newEl, ...nameEls].forEach(el => {
+    el.addEventListener('input', validate);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startBtn.click(); } });
+  });
   box.querySelector('#di-cancel').addEventListener('click', closeOverlay);
   box.querySelector('#di-again').addEventListener('click', () => { closeOverlay(); chooseAndRun('folder'); });
   startBtn.addEventListener('click', () => {
     const v = validate();
-    if (!v) return;
-    tree.siteName = v.name;
-    startImport(v.name, v.parentId, tree);
+    if (v) startImport(trees, v);
   });
   validate();
-  nameEl.focus();
-  nameEl.select();
 }
 
 function showPhotosReview(docs) {
@@ -613,16 +664,23 @@ function buildProgressView(rootName, total) {
 
 const beforeUnload = e => { e.preventDefault(); e.returnValue = ''; };
 
-async function startImport(rootName, parentId, tree) {
+async function startImport(trees, dest) {
   hooks.setBusy(true);
   window.addEventListener('beforeunload', beforeUnload);
-  const flat = flatten(tree);
-  buildProgressView(rootName, tree.total);
-  session = { rootName, tree, jobs: [], rootFolder: null, cancelled: false, authFailed: false, abort: new AbortController() };
+  const flat = [];
+  trees.forEach(t => flatten(t, null, flat));
+  const rootName = dest.newName || (trees.length === 1 ? trees[0].siteName : plural(trees.length, 'folder'));
+  buildProgressView(rootName, trees.reduce((n, t) => n + t.total, 0));
+  session = { rootName, jobs: [], rootFolder: null, destLabel: '', cancelled: false, authFailed: false, abort: new AbortController() };
   try {
-    const items = flat.map(n => ({ key: n.key, name: n.siteName, parentKey: n.parentKey }));
-    const made = await hooks.createFolderTree(items, parentId);
-    session.rootFolder = made.get(0);
+    const topKey = dest.newName ? 'dest' : null;
+    const items = flat.map(n => ({ key: n.key, name: n.siteName, parentKey: n.parentKey ?? topKey }));
+    if (dest.newName) items.unshift({ key: 'dest', name: dest.newName, parentKey: null });
+    const made = await hooks.createFolderTree(items, dest.parentId);
+    const parent = dest.newName ? made.get('dest') : hooks.getFolders().find(f => f.id === dest.parentId);
+    const first = made.get(trees[0].key);
+    session.rootFolder = trees.length === 1 && !dest.newName ? first : parent || first;
+    session.destLabel = trees.length === 1 && !dest.newName ? first.path : parent?.path || 'Top level';
     flat.forEach(n => n.images.forEach(meta => session.jobs.push({
       meta, size: meta.size || 1, folder: made.get(n.key), status: 'pending', phase: '', dl: 0, ul: 0, error: ''
     })));
@@ -834,7 +892,7 @@ function showResult() {
     <div class="di-center di-result ${allGood ? 'ok' : 'warn'}">
       <div class="di-check">${allGood ? ICON_CHECK : ICON_WARN}</div>
       <div class="di-title">${esc(title)}</div>
-      <div class="di-sub">${plural(ok, 'photo')} imported into \u201C${esc(session.rootFolder.path)}\u201D${allGood ? '' : ` \u00B7 ${left} left`}</div>
+      <div class="di-sub">${plural(ok, 'photo')} imported into \u201C${esc(session.destLabel || session.rootFolder.path)}\u201D${allGood ? '' : ` \u00B7 ${left} left`}</div>
       ${failed.length ? `<ul class="di-tree di-fails">${failRows}${failMore}</ul>` : ''}
       <div class="di-actions">
         ${allGood ? '' : `<button type="button" class="btn btn-ghost" id="di-resume">${session.authFailed ? 'Sign in again & continue' : `Continue (${left} left)`}</button>`}
