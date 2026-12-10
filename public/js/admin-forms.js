@@ -29,7 +29,7 @@ import {
   renderQuestions
 } from './forms-core.js';
 import { onStudentRosterChange, studentNameHtml } from './student-roster.js';
-import { hydrateImages } from './form-images.js';
+import { hydrateImages } from './form-images-client.js';
 import { imageGridHtml, isFormImageId } from './forms-core.js';
 
 const esc = escapeHtml;
