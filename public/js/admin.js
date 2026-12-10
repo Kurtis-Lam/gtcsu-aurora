@@ -1726,6 +1726,10 @@ const uploadActionsEl = document.getElementById('upload-actions');
 const uploadPhotosBtn = document.getElementById('act-upload-photos');
 const uploadFolderBtn = document.getElementById('act-upload-folder');
 const driveBtnEl = document.getElementById('drive-import-btn');
+const uploadThumbBtn = document.getElementById('act-upload-thumb');
+const uploadThumbLabelEl = document.getElementById('act-upload-thumb-label');
+const removeThumbBtn = document.getElementById('act-remove-thumb');
+const thumbInputEl = document.getElementById('upload-thumb-input');
 
 async function apiPost(path, payload) {
   const token = await auth.currentUser.getIdToken();
@@ -1890,7 +1894,7 @@ function folderTrail(folderId) {
 
 function totalPhotoCount(folderId) {
   const ids = new Set([folderId, ...descendantIds(folderId)]);
-  return allImages.filter(img => ids.has(img.folderId)).length;
+  return allImages.filter(img => !img.thumbnailOnly && ids.has(img.folderId)).length;
 }
 
 function renderFolderTree() {
@@ -1928,9 +1932,13 @@ function renderFolderTree() {
   document.getElementById('upload-target-label').textContent = activeFolder ? activeFolder.path : 'Top level';
   uploadActionsEl.classList.toggle('hidden', selectedFolderId === UNSORTED);
   uploadPhotosBtn.classList.toggle('hidden', selectedFolderId === UNSORTED);
+  const coverImg = activeFolder ? allImages.find(img => img.id === activeFolder.thumbImageId && img.thumbnailOnly) : null;
+  uploadThumbBtn.classList.toggle('hidden', !activeFolder);
+  uploadThumbLabelEl.textContent = coverImg ? 'Replace folder thumbnail' : 'Upload folder thumbnail';
+  removeThumbBtn.classList.toggle('hidden', !coverImg);
   dropzoneEl.classList.toggle('hidden', !activeFolder);
   if (!uploadsRunning) document.getElementById('dz-title').textContent = 'Drag & drop photos or folders here';
-  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn].forEach(b => { b.disabled = uploadsRunning; });
+  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn, uploadThumbBtn, removeThumbBtn].forEach(b => { b.disabled = uploadsRunning; });
 }
 
 function openFolder(folderId) {
@@ -2361,7 +2369,7 @@ function adminVisibleImages() {
   if (selectedFolderId === null) return [];
   if (selectedFolderId === UNSORTED) return allImages.filter(img => !img.folderId).sort(byPhotoLabel);
   const thumbId = allFolders.find(f => f.id === selectedFolderId)?.thumbImageId || null;
-  return sortedFolderImages(allImages.filter(img => img.folderId === selectedFolderId), thumbId);
+  return sortedFolderImages(allImages.filter(img => !img.thumbnailOnly && img.folderId === selectedFolderId), thumbId);
 }
 
 const STAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>';
@@ -2386,6 +2394,7 @@ async function toggleFolderThumbnail(imageId, folderId) {
   renderPhotosGridAdmin();
   try {
     await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: next });
+    await discardCoverImage(previous);
     toast(next ? 'Folder thumbnail set' : 'Folder thumbnail removed');
   } catch (err) {
     folder.thumbImageId = previous;
@@ -2580,7 +2589,7 @@ async function massRenameFolder() {
     walk(child, next);
   });
   walk(folder, []);
-  groups.forEach(g => { g.images = sortedFolderImages(allImages.filter(img => img.folderId === g.folder.id), g.folder.thumbImageId || null); });
+  groups.forEach(g => { g.images = sortedFolderImages(allImages.filter(img => !img.thumbnailOnly && img.folderId === g.folder.id), g.folder.thumbImageId || null); });
   const total = groups.reduce((n, g) => n + g.images.length, 0);
   if (!total) { toast('No photos in this folder.', true); return; }
   const hasSub = groups.length > 1;
@@ -2689,6 +2698,76 @@ async function deletePhoto(imageId) {
   refreshPhotosUi();
   toast('Photo deleted');
 }
+
+/* ---------- uploaded folder thumbnails (thumbnail-only images, hidden from the photo gallery) ---------- */
+// Deletes an uploaded thumbnail (never a regular gallery photo) and forgets it locally.
+async function discardCoverImage(imageId) {
+  const cover = imageId && allImages.find(x => x.id === imageId && x.thumbnailOnly);
+  if (!cover) return;
+  try {
+    await apiPost('/api/delete-photo', { imageId });
+  } catch (err) {
+    console.error('Could not delete the old folder thumbnail:', err);
+    return;
+  }
+  allImages = allImages.filter(x => x.id !== imageId);
+  const url = adminPhotoObjectUrls.get(imageId);
+  if (url) { URL.revokeObjectURL(url); adminPhotoObjectUrls.delete(imageId); }
+}
+
+async function handleThumbnailUpload(file) {
+  if (!file || !file.type.startsWith('image/')) { toast('Choose an image file for the thumbnail.', true); return; }
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  const folder = allFolders.find(f => f.id === selectedFolderId);
+  if (!folder) { toast('Open a folder first, then upload its thumbnail.', true); return; }
+  const previous = folder.thumbImageId || null;
+  setUploadsBusy(true);
+  toast('Uploading folder thumbnail…');
+  try {
+    const result = await uploadToCloudinary(file, null);
+    const record = await recordUploadedPhoto(file, folder, result, { thumbnailOnly: true });
+    const created = allImages[allImages.length - 1];
+    if (!created || created.publicId !== record.publicId) throw new Error('Thumbnail was saved but could not be linked.');
+    await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: created.id });
+    folder.thumbImageId = created.id;
+    await discardCoverImage(previous);
+    toast('Folder thumbnail set');
+  } catch (err) {
+    console.error(err);
+    uiError(err.message, "Couldn't upload folder thumbnail");
+  } finally {
+    setUploadsBusy(false);
+    refreshPhotosUi();
+  }
+}
+
+async function removeUploadedThumbnail() {
+  const folder = allFolders.find(f => f.id === selectedFolderId);
+  const previous = folder?.thumbImageId || null;
+  if (!folder || !allImages.some(x => x.id === previous && x.thumbnailOnly)) return;
+  if (!await uiConfirm('The uploaded thumbnail will be permanently deleted. The folder goes back to the default icon.', { title: 'Remove thumbnail?', okText: 'Remove' })) return;
+  try {
+    await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: null });
+    folder.thumbImageId = null;
+    await discardCoverImage(previous);
+    toast('Folder thumbnail removed');
+  } catch (err) {
+    uiError(err.message, "Couldn't remove folder thumbnail");
+  } finally {
+    refreshPhotosUi();
+  }
+}
+
+uploadThumbBtn.addEventListener('click', () => {
+  if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
+  thumbInputEl.click();
+});
+thumbInputEl.addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) void handleThumbnailUpload(file);
+});
+removeThumbBtn.addEventListener('click', () => { void removeUploadedThumbnail(); });
 
 /* ---------- right-click menu ---------- */
 let ctxMenuEl = null;
@@ -2895,14 +2974,15 @@ function markRow(row, ok, msg) {
   }
 }
 
-async function recordUploadedPhoto(file, folder, result) {
+async function recordUploadedPhoto(file, folder, result, { thumbnailOnly = false } = {}) {
   const record = {
     folderId: folder.id,
     folderPath: folder.path,
     publicId: result.public_id,
     name: file.name,
     title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
-    bytes: Number(result.bytes) || Number(file.size) || 0
+    bytes: Number(result.bytes) || Number(file.size) || 0,
+    ...(thumbnailOnly ? { thumbnailOnly: true } : {})
   };
   const docRef = doc(collection(db, "galleryImages"));
   const batch = writeBatch(db);
@@ -2924,7 +3004,7 @@ let uploadsRunning = false;
 function setUploadsBusy(on) {
   uploadsRunning = on;
   dropzoneEl.classList.toggle('busy', on);
-  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn].forEach(b => { b.disabled = on; });
+  [uploadPhotosBtn, uploadFolderBtn, driveBtnEl, chooseUploadFolderBtn, chooseUploadZipBtn, uploadThumbBtn, removeThumbBtn].forEach(b => { b.disabled = on; });
 }
 
 // entries: [{ file, folder }]. Callers have already checked uploadsRunning and set it.
