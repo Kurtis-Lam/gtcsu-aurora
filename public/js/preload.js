@@ -220,10 +220,12 @@ export function preloadPhotos(user) {
   const request = (async () => {
     try {
       if (!isPhotoCacheSessionCurrent(user, generation)) return null;
+      const foldersRequest = getDocs(collection(db, 'galleryFolders'));
+      foldersRequest.catch(() => {});
       const token = await user.getIdToken();
       const [response, foldersSnap] = await Promise.all([
         fetchPhotoList(token),
-        getDocs(collection(db, 'galleryFolders'))
+        foldersRequest
       ]);
       if (!response.ok || !isPhotoCacheSessionCurrent(user, generation)) return null;
       if (loadBackendNotice()) setBackendNotice(null);
