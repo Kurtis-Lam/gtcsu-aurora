@@ -88,6 +88,7 @@ const T = {
     empty: 'No photos available in this folder.',
     folders: 'Folders',
     allFolders: 'All folders',
+    folderCount: (n) => (n === 1 ? '1 folder' : `${n} folders`),
     noFolders: 'No folders available yet.',
     photoCount: (n) => (n === 1 ? '1 photo' : `${n} photos`),
     untitled: 'Untitled',
@@ -129,6 +130,7 @@ const T = {
     empty: '此資料夾暫無相片。',
     folders: '資料夾',
     allFolders: '所有資料夾',
+    folderCount: (n) => `${n} 個資料夾`,
     noFolders: '暫無資料夾。',
     photoCount: (n) => `${n} 張相片`,
     untitled: '無標題',
@@ -392,8 +394,12 @@ async function initGallery() {
 
 // Top-level folders follow the order the admin sets in the panel (unordered ones last, A-Z).
 // Subfolders are always sorted by name: digit-leading names first in numeric order (001, 002, 10),
-// then everything else alphabetically (abc, xyz). Subfolders sit directly under their parent.
-function sortedFolders() {
+// then everything else alphabetically (abc, xyz). Subfolders are only listed inside their parent.
+function parentOf(folder) {
+  return folder?.parentId ? allFolders.find(f => f.id === folder.parentId) || null : null;
+}
+
+function childFolders(parentId) {
   const byName = (a, b) => {
     const na = String(a.name || '').trim();
     const nb = String(b.name || '').trim();
@@ -409,23 +415,22 @@ function sortedFolders() {
     const oa = orderOf(a), ob = orderOf(b);
     return oa !== ob ? (oa < ob ? -1 : 1) : byName(a, b);
   };
-  const ids = new Set(allFolders.map(f => f.id));
-  const kids = new Map();
-  allFolders.forEach(f => {
-    const key = f.parentId && ids.has(f.parentId) ? f.parentId : null;
-    if (!kids.has(key)) kids.set(key, []);
-    kids.get(key).push(f);
-  });
-  const out = [];
-  const seen = new Set();
-  const walk = parentId => (kids.get(parentId) || []).sort(parentId === null ? byOrder : byName).forEach(f => {
-    if (seen.has(f.id)) return;
-    seen.add(f.id);
-    out.push(f);
-    walk(f.id);
-  });
-  walk(null);
-  return out;
+  return allFolders
+    .filter(f => (parentOf(f)?.id ?? null) === parentId)
+    .sort(parentId === null ? byOrder : byName);
+}
+
+function totalPhotoCount(folderId) {
+  const ids = new Set([folderId]);
+  const queue = [folderId];
+  while (queue.length) {
+    childFolders(queue.pop()).forEach(child => {
+      if (ids.has(child.id)) return;
+      ids.add(child.id);
+      queue.push(child.id);
+    });
+  }
+  return allImages.filter(img => ids.has(img.folderId)).length;
 }
 
 function hasUnsorted() {
@@ -446,15 +451,13 @@ function renderFilters() {
   }
   const folder = allFolders.find(f => f.id === activeFolderId);
   const name = activeFolderId === UNSORTED ? t().unsorted : (folder?.name || '');
-  filtersEl.innerHTML = `<button type="button" class="folder-back-btn" data-folder-back>← ${escapeHtml(t().allFolders)}</button><h2 class="folder-title">📁 ${escapeHtml(name)}</h2>`;
+  const backLabel = parentOf(folder)?.name || t().allFolders;
+  filtersEl.innerHTML = `<button type="button" class="folder-back-btn" data-folder-back>← ${escapeHtml(backLabel)}</button><h2 class="folder-title">📁 ${escapeHtml(name)}</h2>`;
 }
 
 filtersEl.addEventListener('click', (e) => {
   if (!e.target.closest('[data-folder-back]')) return;
-  activeFolderId = null;
-  currentImageId = null;
-  renderFilters();
-  renderGallery();
+  openFolder(parentOf(allFolders.find(f => f.id === activeFolderId))?.id ?? null);
 });
 
 function openFolder(folderId) {
@@ -465,40 +468,31 @@ function openFolder(folderId) {
   filtersEl.scrollIntoView({ block: 'nearest' });
 }
 
-function renderFolderList() {
-  currentImageId = null;
-  gridEl.style.display = 'none';
-  gridEl.innerHTML = '';
-  viewToolbarEl.style.display = 'none';
-  actionBarEl.style.display = 'none';
-  folderListEl.style.display = '';
-
-  const counts = new Map();
-  allImages.forEach(img => {
-    const key = img.folderId || UNSORTED;
-    counts.set(key, (counts.get(key) || 0) + 1);
-  });
-  const entries = sortedFolders().map(folder => ({
+function renderFolderList(parentId) {
+  const entries = childFolders(parentId).map(folder => ({
     id: folder.id,
     name: folder.name || '',
-    path: folder.path && folder.path !== folder.name ? folder.path : '',
     thumbId: folder.thumbImageId || null,
-    count: counts.get(folder.id) || 0
+    count: totalPhotoCount(folder.id),
+    subfolders: childFolders(folder.id).length
   }));
-  if (hasUnsorted()) entries.push({ id: UNSORTED, name: t().unsorted, path: '', thumbId: null, count: counts.get(UNSORTED) || 0 });
+  if (parentId === null && hasUnsorted()) {
+    entries.push({ id: UNSORTED, name: t().unsorted, thumbId: null, count: allImages.filter(img => !img.folderId).length, subfolders: 0 });
+  }
 
+  folderListEl.style.display = entries.length || parentId === null ? '' : 'none';
   if (entries.length === 0) {
-    folderListEl.innerHTML = `<p class="folder-empty">${escapeHtml(t().noFolders)}</p>`;
-    return;
+    folderListEl.innerHTML = parentId === null ? `<p class="folder-empty">${escapeHtml(t().noFolders)}</p>` : '';
+    return 0;
   }
 
   const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   folderListEl.innerHTML = entries.map(entry => {
-    const hasThumb = entry.thumbId && allImages.some(img => img.id === entry.thumbId && (img.folderId || UNSORTED) === entry.id);
+    const hasThumb = entry.thumbId && allImages.some(img => img.id === entry.thumbId && img.folderId === entry.id);
     const thumb = hasThumb
       ? `<img data-photo-image="${escapeHtml(entry.thumbId)}" alt="" loading="lazy" draggable="false">`
       : '<span aria-hidden="true">📁</span>';
-    const meta = [entry.path, t().photoCount(entry.count)].filter(Boolean).join(' · ');
+    const meta = [entry.subfolders ? t().folderCount(entry.subfolders) : '', t().photoCount(entry.count)].filter(Boolean).join(' · ');
     return `
     <button type="button" class="folder-row" data-folder-id="${escapeHtml(entry.id)}">
       <span class="folder-thumb">${thumb}</span>
@@ -510,6 +504,7 @@ function renderFolderList() {
     </button>`;
   }).join('');
   observeThumbnails(folderListEl);
+  return entries.length;
 }
 
 folderListEl.addEventListener('click', (e) => {
@@ -553,16 +548,28 @@ function rowsHead() {
   return `<div class="rows-head"><span></span>${col('name', 'col-name', t().colName)}${col('size', 'col-size', t().colSize)}<span class="col-folder">${escapeHtml(t().colFolder)}</span>${col('date', 'col-date', t().colDate)}</div>`;
 }
 
+function hidePhotoArea() {
+  gridEl.style.display = 'none';
+  gridEl.innerHTML = '';
+  viewToolbarEl.style.display = 'none';
+  actionBarEl.style.display = 'none';
+}
+
 function renderGallery() {
   revokeImageObjectUrls(true);
   ensureActiveFolder();
   if (activeFolderId === null) {
-    renderFolderList();
+    currentImageId = null;
+    hidePhotoArea();
+    renderFolderList(null);
     updateToolbar();
     return;
   }
-  folderListEl.style.display = 'none';
-  folderListEl.innerHTML = '';
+  const subfolderCount = activeFolderId === UNSORTED ? 0 : renderFolderList(activeFolderId);
+  if (activeFolderId === UNSORTED) {
+    folderListEl.style.display = 'none';
+    folderListEl.innerHTML = '';
+  }
   gridEl.style.display = '';
   viewToolbarEl.style.display = '';
   actionBarEl.style.display = '';
@@ -571,7 +578,8 @@ function renderGallery() {
   gridEl.classList.toggle('rows', viewMode === 'rows');
 
   if (filtered.length === 0) {
-    showMessage('empty', false);
+    if (subfolderCount) hidePhotoArea();
+    else showMessage('empty', false);
     updateToolbar();
     return;
   }
