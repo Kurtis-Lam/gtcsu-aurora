@@ -449,6 +449,22 @@ section.view { animation: rise .35s var(--ease); }
 .folder-select-bar span { flex: 1; }
 .folder-select-bar .btn { padding: 7px 12px; font-size: 0.78rem; }
 .folder-node.dragging { opacity: .45; }
+.folder-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.folder-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.82rem; font-weight: 700; color: #fff; min-width: 0; }
+.folder-crumbs li { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.folder-crumbs li + li::before { content: "/"; color: var(--muted); }
+.folder-crumbs li button { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--muted); cursor: pointer; }
+.folder-crumbs li button:hover { color: var(--aurora-teal); }
+.subfolder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; max-height: 232px; overflow-y: auto; padding: 2px; margin-bottom: 14px; }
+.subfolder-card { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 12px; text-align: left; font: inherit; color: var(--aurora-teal); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.subfolder-card:hover { background: var(--surface-hover); border-color: var(--aurora-teal); }
+.subfolder-card:focus-visible, .folder-crumbs button:focus-visible { outline: 2px solid var(--aurora-cyan); outline-offset: 2px; }
+.subfolder-card.marked { background: rgba(127, 233, 240, 0.18); border-color: var(--aurora-cyan); }
+.subfolder-card.ctx-open { border-color: var(--aurora-cyan); }
+.subfolder-card svg { flex: none; }
+.subfolder-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.subfolder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; font-weight: 700; color: #fff; }
+.subfolder-meta { font-size: 0.72rem; color: var(--muted); }
 .folder-node.drop-before { box-shadow: 0 -2px 0 0 var(--aurora-cyan); }
 .folder-node.drop-after { box-shadow: 0 2px 0 0 var(--aurora-cyan); }
 .folder-count { font-size: 0.7rem; font-weight: 800; color: var(--muted); background: rgba(127, 233, 240, 0.1); padding: 2px 9px; border-radius: 999px; }
