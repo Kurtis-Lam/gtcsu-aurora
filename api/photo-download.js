@@ -4,7 +4,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { guard, body, bearerToken, clientIp, hashIp } from './_lib/http.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
-import { getGalleryImage, fetchDownloadSource } from './_lib/photos.js';
+import { getGalleryImage, fetchDownloadSource } from './_lib/cloudinary-gallery.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from './_lib/watermark.js';
 
 const CONSENT_VERSION = '2026-10-v1';
