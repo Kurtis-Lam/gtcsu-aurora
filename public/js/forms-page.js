@@ -6,7 +6,7 @@ import {
   FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers,
   validateAnswers, showErrors, formatAnswer, imageGridHtml, isFormImageId
 } from '/js/forms-core.js';
-import { bindImageUploads, hydrateImages, pendingImageFields } from '/js/form-images.js';
+import { bindImageUploads, hydrateImages, pendingImageFields } from '/js/form-images-client.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
