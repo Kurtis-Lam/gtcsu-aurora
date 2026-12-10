@@ -620,6 +620,11 @@
                   <h3 class="chart-title">Folders</h3>
                   <button class="nav-btn sm" id="new-root-folder-btn" type="button">+ New folder</button>
                 </div>
+                <div id="folder-select-bar" class="folder-select-bar hidden">
+                  <span id="folder-select-count" aria-live="polite"></span>
+                  <button class="nav-btn sm" id="folder-select-clear" type="button">Clear</button>
+                  <button class="btn btn-danger" id="folder-select-delete" type="button">Delete</button>
+                </div>
                 <div id="folder-tree" class="folder-tree">
                   <p class="empty-state">Loading folders…</p>
                 </div>
@@ -634,7 +639,7 @@
                   </div>
                 </div>
 
-                <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.</span></div>
+                <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it. Shift-click to select several folders.</span></div>
 
                 <div id="upload-actions" class="upload-actions">
                   <button type="button" class="di-launch-btn" id="act-upload-photos">
