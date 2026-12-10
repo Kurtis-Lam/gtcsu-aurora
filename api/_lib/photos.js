@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from 'cloudinary';
+import { Timestamp } from 'firebase-admin/firestore';
 import { getServices, withTimeout } from './firebase.js';
 
 cloudinary.config({
@@ -21,9 +22,13 @@ const variantUrlCache = new Map();
 
 const INDEX_COLLECTION = 'apiCache';
 const INDEX_DOC_ID = 'galleryIndex';
+const INDEX_VERSION = 2;
 const INDEX_MEMORY_MS = 5 * 60 * 1000;
-const INDEX_STORE_MS = 30 * 60 * 1000;
-const INDEX_MAX_BYTES = 800 * 1024;
+const INDEX_FRESH_MS = 60 * 1000;
+const INDEX_FULL_REBUILD_MS = 7 * 24 * 60 * 60 * 1000;
+const INDEX_CHUNK_SIZE = 1000;
+const INDEX_OVERLAP_MS = 2 * 1000;
+const SETTLE_MS = 60 * 1000;
 let indexMemory = null;
 let indexInflight = null;
 
@@ -61,7 +66,9 @@ function safeString(value, maxLength, fallback = '') {
 
 function toIndexEntry(document) {
   const data = document.data() || {};
-  if (!IMAGE_DOC_ID_PATTERN.test(document.id) || typeof data.publicId !== 'string' || !GALLERY_ID_PATTERN.test(data.publicId)) return null;
+  if (!IMAGE_DOC_ID_PATTERN.test(document.id) || typeof data.publicId !== 'string' || !GALLERY_ID_PATTERN.test(data.publicId)) {
+    return { id: document.id, invalid: true };
+  }
   return {
     id: document.id,
     publicId: data.publicId,
@@ -74,46 +81,100 @@ function toIndexEntry(document) {
   };
 }
 
-function makeIndex(images) {
+function makeIndex(entries) {
+  const images = entries.filter((entry) => !entry.invalid).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { images, byId: new Map(images.map((image) => [image.id, image])) };
 }
 
-async function readStoredIndex(db, now) {
-  const stored = await db.collection(INDEX_COLLECTION).doc(INDEX_DOC_ID).get();
+function latestChange(documents, floor = 0) {
+  return documents.reduce((latest, document) => {
+    const data = document.data() || {};
+    return Math.max(latest, data.createdAt?.toMillis?.() || 0, data.updatedAt?.toMillis?.() || 0);
+  }, floor);
+}
+
+const indexRef = (db) => db.collection(INDEX_COLLECTION).doc(INDEX_DOC_ID);
+const chunkRef = (db, position) => db.collection(INDEX_COLLECTION).doc(`${INDEX_DOC_ID}_${position}`);
+
+async function readStoredIndex(db) {
+  const stored = await indexRef(db).get();
   if (!stored.exists) return null;
-  const data = stored.data() || {};
-  if (!Array.isArray(data.images) || !Number.isFinite(data.builtAt) || now - data.builtAt >= INDEX_STORE_MS) return null;
+  const meta = stored.data() || {};
+  if (meta.version !== INDEX_VERSION || !Number.isSafeInteger(meta.chunks) || meta.chunks < 0) return null;
+  const snapshots = meta.chunks
+    ? await db.getAll(...Array.from({ length: meta.chunks }, (_, position) => chunkRef(db, position)))
+    : [];
+  if (snapshots.some((snapshot) => !snapshot.exists)) return null;
   try {
-    const aggregate = await db.collection('galleryImages').count().get();
-    if (aggregate.data().count !== data.count) return null;
-  } catch (error) {
-    console.error('gallery index count check failed:', error?.code || '', error?.message || error);
+    return { ...meta, entries: snapshots.flatMap((snapshot) => JSON.parse(snapshot.data().json)) };
+  } catch {
+    return null;
   }
-  return data.images;
+}
+
+async function writeStoredIndex(db, { entries, watermark, fullAt, checkedAt }) {
+  const chunks = Math.ceil(entries.length / INDEX_CHUNK_SIZE);
+  try {
+    const batch = db.batch();
+    for (let position = 0; position < chunks; position += 1) {
+      const part = entries.slice(position * INDEX_CHUNK_SIZE, (position + 1) * INDEX_CHUNK_SIZE);
+      batch.set(chunkRef(db, position), { json: JSON.stringify(part) });
+    }
+    batch.set(indexRef(db), { version: INDEX_VERSION, chunks, watermark, fullAt, checkedAt });
+    await batch.commit();
+  } catch (error) {
+    console.error('gallery index store failed:', error?.code || '', error?.message || error);
+  }
 }
 
 async function rebuildIndex(db, now) {
-  const snapshot = await withTimeout(db.collection('galleryImages').get(), 10000, 'gallery listing');
-  const images = snapshot.docs.flatMap((document) => {
-    const entry = toIndexEntry(document);
-    return entry ? [entry] : [];
-  });
-  if (Buffer.byteLength(JSON.stringify(images), 'utf8') < INDEX_MAX_BYTES) {
-    try {
-      await db.collection(INDEX_COLLECTION).doc(INDEX_DOC_ID).set({ builtAt: now, count: snapshot.size, images });
-    } catch (error) {
-      console.error('gallery index store failed:', error?.code || '', error?.message || error);
+  const snapshot = await withTimeout(db.collection('galleryImages').get(), 20000, 'gallery listing');
+  const entries = snapshot.docs.map(toIndexEntry);
+  await writeStoredIndex(db, { entries, watermark: latestChange(snapshot.docs), fullAt: now, checkedAt: now });
+  return entries;
+}
+
+async function refreshIndex(db, stored, now) {
+  const entries = new Map(stored.entries.map((entry) => [entry.id, entry]));
+  let watermark = Number(stored.watermark) || 0;
+  let changed = false;
+
+  const pullChanges = async () => {
+    const overlap = now - watermark < SETTLE_MS ? INDEX_OVERLAP_MS : 0;
+    const since = Timestamp.fromMillis(Math.max(0, watermark - overlap));
+    const snapshot = await db.collection('galleryImages').where('updatedAt', '>', since).get();
+    for (const document of snapshot.docs) {
+      const entry = toIndexEntry(document);
+      if (JSON.stringify(entries.get(entry.id)) !== JSON.stringify(entry)) changed = true;
+      entries.set(entry.id, entry);
     }
+    watermark = latestChange(snapshot.docs, watermark);
+  };
+
+  await pullChanges();
+  const total = (await db.collection('galleryImages').count().get()).data().count;
+  if (entries.size < total) await pullChanges();
+  if (entries.size !== total) return rebuildIndex(db, now);
+
+  const list = [...entries.values()];
+  if (changed) {
+    await writeStoredIndex(db, { entries: list, watermark, fullAt: stored.fullAt, checkedAt: now });
+  } else {
+    await indexRef(db).update({ checkedAt: now, watermark })
+      .catch((error) => console.error('gallery index touch failed:', error?.code || '', error?.message || error));
   }
-  return images;
+  return list;
 }
 
 async function resolveIndex(db) {
   const now = Date.now();
   try {
-    const stored = await withTimeout(readStoredIndex(db, now), 8000, 'gallery index read');
-    const images = stored || await rebuildIndex(db, now);
-    indexMemory = { at: now, ...makeIndex(images) };
+    const stored = await withTimeout(readStoredIndex(db), 8000, 'gallery index read');
+    let entries;
+    if (!stored || now - stored.fullAt >= INDEX_FULL_REBUILD_MS) entries = await rebuildIndex(db, now);
+    else if (now - stored.checkedAt < INDEX_FRESH_MS) entries = stored.entries;
+    else entries = await withTimeout(refreshIndex(db, stored, now), 20000, 'gallery index refresh');
+    indexMemory = { at: now, ...makeIndex(entries) };
     return indexMemory;
   } catch (error) {
     if (indexMemory) {
@@ -130,13 +191,16 @@ export async function loadGalleryIndex(db) {
   return indexInflight;
 }
 
-export async function invalidateGalleryIndex(db) {
+export async function removeFromGalleryIndex(db, imageIds) {
   indexMemory = null;
   imageDocCache.clear();
   try {
-    await db.collection(INDEX_COLLECTION).doc(INDEX_DOC_ID).delete();
+    const stored = await readStoredIndex(db);
+    if (!stored) return;
+    const gone = new Set(imageIds);
+    await writeStoredIndex(db, { ...stored, entries: stored.entries.filter((entry) => !gone.has(entry.id)) });
   } catch (error) {
-    console.error('gallery index invalidation failed:', error?.code || '', error?.message || error);
+    console.error('gallery index removal failed:', error?.code || '', error?.message || error);
   }
 }
 
