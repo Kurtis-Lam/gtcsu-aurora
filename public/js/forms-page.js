@@ -4,9 +4,9 @@ import { doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.2
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {
   FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers,
-  validateAnswers, showErrors, formatAnswer, imageGridHtml, isFormImageId
+  validateAnswers, showErrors
 } from '/js/forms-core.js';
-import { bindImageUploads, hydrateImages, pendingImageFields } from '/js/form-images-client.js';
+import { bindImageUploads, pendingImageFields } from '/js/form-images-client.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -26,7 +26,7 @@ const T = {
     closedFullTitle: 'This form is full', closedFullBody: 'It reached its response limit and is no longer accepting responses.',
     closedManualTitle: 'This form has closed', closedManualBody: 'It is no longer accepting responses.',
     alreadyTitle: 'You have already submitted this form', alreadyBody: 'Each person can submit once. Your response was received on {date} and cannot be changed.',
-    yourAnswers: 'Your answers', noAnswer: 'No answer',
+    alreadyNote: 'For privacy, your answers are not shown again. A copy was emailed to you when you submitted.',
     closes: 'Closes {date}', spots: '{n} spots left', oneSpot: '1 spot left', onceOnly: 'One response per person',
     submit: 'Submit', submitting: 'Submitting…',
     subNote: 'By submitting you will also be subscribed to Aurora news emails. You can unsubscribe from any email.',
@@ -34,6 +34,8 @@ const T = {
     confirmTitle: 'Submit your response?', confirmBody: 'You can only submit once and cannot change your answers afterwards.', confirmYes: 'Submit', cancel: 'Cancel',
     thanksTitle: 'Thank you! Response received', thanksBody: 'Your response has been recorded.',
     thanksSub: 'You are now subscribed to Aurora news emails. Every email has an unsubscribe link.',
+    thanksEmail: 'We emailed a copy of the form with your answers to {email}.',
+    thanksNoEmail: 'Your response is saved, but we could not email you a copy right now.',
     justClosed: 'This form has just closed and is no longer accepting responses.',
     updated: 'This form was updated while you were filling it in.', reload: 'Reload',
     network: 'Could not reach the server. Your answers are still here, please try again.',
@@ -56,7 +58,7 @@ const T = {
     closedFullTitle: '此表格已額滿', closedFullBody: '回覆人數已達上限，不再接受回覆。',
     closedManualTitle: '此表格已關閉', closedManualBody: '已不再接受回覆。',
     alreadyTitle: '你已提交過此表格', alreadyBody: '每人只可提交一次。你的回覆已於 {date} 收到，無法更改。',
-    yourAnswers: '你的答案', noAnswer: '沒有回答',
+    alreadyNote: '為保障私隱，系統不會再次顯示你的答案。提交時我們已將副本電郵給你。',
     closes: '截止：{date}', spots: '尚餘 {n} 個名額', oneSpot: '尚餘 1 個名額', onceOnly: '每人只可提交一次',
     submit: '提交', submitting: '提交中……',
     subNote: '提交後，你亦會自動訂閱 Aurora 最新消息電郵。你可以在任何一封電郵中取消訂閱。',
@@ -64,6 +66,8 @@ const T = {
     confirmTitle: '確定提交？', confirmBody: '每人只可提交一次，提交後無法更改答案。', confirmYes: '提交', cancel: '取消',
     thanksTitle: '多謝！已收到你的回覆', thanksBody: '你的回覆已成功記錄。',
     thanksSub: '你已訂閱 Aurora 最新消息電郵，每封電郵都附有取消訂閱連結。',
+    thanksEmail: '我們已將附有你答案的表格副本電郵至 {email}。',
+    thanksNoEmail: '你的回覆已儲存，但我們暫時未能將副本電郵給你。',
     justClosed: '此表格剛剛已關閉，不再接受回覆。',
     updated: '你填寫期間，此表格已被更新。', reload: '重新載入',
     network: '無法連接伺服器。你的答案仍然保留，請再試一次。',
@@ -89,7 +93,7 @@ const state = {
   seenRevision: 0,
   submitting: false,
   closeTimer: null,
-  thanksSubscribed: false
+  thanksData: null
 };
 
 const t = (key, vars = {}) => String(T[state.lang][key] ?? T.en[key] ?? key)
@@ -194,34 +198,30 @@ function renderClosed(reason) {
   applyChrome();
 }
 
-function answersHtml(list) {
-  return `<h2 class="answers-title">${escapeHtml(t('yourAnswers'))}</h2><dl class="answers">${(list || []).map((item) => {
-    if (Array.isArray(item.value) && item.value.length && item.value.every(isFormImageId)) {
-      return `<div class="ans"><dt>${escapeHtml(item.label)}</dt><dd class="ans-imgs"><div class="img-grid">${imageGridHtml(item.value, { interactive: true, lang: state.lang })}</div></dd></div>`;
-    }
-    const text = formatAnswer(item.value);
-    return `<div class="ans"><dt>${escapeHtml(item.label)}</dt><dd${text ? '' : ' class="none"'}>${text ? escapeHtml(text) : escapeHtml(t('noAnswer'))}</dd></div>`;
-  }).join('')}</dl>`;
-}
-
 function renderSubmitted(mine) {
   const when = formatHkt(mine?.submittedAt, state.lang);
   setView('submitted', `<section class="card form-head"><h1>${escapeHtml(state.form?.title || '')}</h1></section>`
-    + messageCard({ icon: 'check', title: t('alreadyTitle'), body: escapeHtml(t('alreadyBody', { date: when })) })
-    + answersHtml(mine?.answers));
-  hydrateImages(app, getToken, { lang: () => state.lang });
+    + messageCard({
+      icon: 'check',
+      title: t('alreadyTitle'),
+      body: escapeHtml(t('alreadyBody', { date: when })),
+      extra: `<p class="sub">${escapeHtml(t('alreadyNote'))}</p>`
+    }));
   applyChrome();
 }
 
 function renderThanks(data) {
-  state.thanksSubscribed = data?.subscribed === true;
+  state.thanksData = data || {};
+  const emailLine = data?.emailed === true
+    ? `<p class="sub">${escapeHtml(t('thanksEmail', { email: state.user?.email || '' }))}</p>`
+    : `<p class="sub">${escapeHtml(t('thanksNoEmail'))}</p>`;
   const confirmation = String(state.form?.confirmation || '').trim();
   setView('thanks', `<section class="card form-head"><h1>${escapeHtml(state.form?.title || '')}</h1></section>`
     + messageCard({
       icon: 'check',
       title: t('thanksTitle'),
       body: escapeHtml(t('thanksBody')),
-      extra: `${confirmation ? `<div class="confirmation">${escapeHtml(confirmation)}</div>` : ''}${data?.subscribed ? `<p class="sub">${escapeHtml(t('thanksSub'))}</p>` : ''}`
+      extra: `${confirmation ? `<div class="confirmation">${escapeHtml(confirmation)}</div>` : ''}${emailLine}${data?.subscribed ? `<p class="sub">${escapeHtml(t('thanksSub'))}</p>` : ''}`
     }));
   applyChrome();
 }
@@ -351,9 +351,9 @@ function setSubmitting(on) {
 async function showMine() {
   try {
     const snap = await getDoc(doc(db, 'forms', state.formId, 'responses', state.user.uid));
-    state.mine = snap.exists() ? snap.data() : { answers: [], submittedAt: null };
+    state.mine = { submittedAt: snap.exists() ? (snap.data().submittedAt ?? null) : null };
   } catch {
-    state.mine = { answers: [], submittedAt: null };
+    state.mine = { submittedAt: null };
   }
   renderSubmitted(state.mine);
 }
@@ -427,7 +427,7 @@ function loadForm() {
   setView('loading', '<div class="card skeleton" aria-hidden="true"><div class="sk sk-title"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div><div class="sk sk-block"></div></div>');
 
   const mineRequest = getDoc(doc(db, 'forms', state.formId, 'responses', user.uid))
-    .then((snap) => (snap.exists() ? snap.data() : null))
+    .then((snap) => (snap.exists() ? { submittedAt: snap.data().submittedAt ?? null } : null))
     .catch(() => null);
 
   let first = true;
@@ -499,7 +499,7 @@ function switchLanguage() {
     case 'gate': renderGate(); break;
     case 'closed': decide(); break;
     case 'submitted': renderSubmitted(state.mine); break;
-    case 'thanks': renderThanks({ subscribed: state.thanksSubscribed }); break;
+    case 'thanks': renderThanks(state.thanksData); break;
     case 'noId':
     case 'badId':
     case 'unavailable': renderStatic(state.view); break;
