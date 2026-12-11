@@ -1706,6 +1706,8 @@ const UNSORTED = '__unsorted__';   // photos uploaded before folders were requir
 let selectedFolderId = null;       // folder id, UNSORTED, or null when there are no folders
 
 const folderTreeEl = document.getElementById('folder-tree');
+let folderDrag = null;
+let swallowFolderClick = false;
 const folderCrumbsEl = document.getElementById('folder-crumbs');
 const subfolderGridEl = document.getElementById('subfolder-grid');
 const photosGridAdminEl = document.getElementById('photos-grid-admin');
@@ -1898,20 +1900,17 @@ function totalPhotoCount(folderId) {
 }
 
 function renderFolderTree() {
+  cancelFolderDrag();
   ensureValidSelection();
   markedFolderIds.forEach(id => { if (!allFolders.some(f => f.id === id)) markedFolderIds.delete(id); });
 
   const activeRootId = folderTrail(selectedFolderId)[0]?.id;
   const roots = childrenOf(null);
-  const rootNodes = roots.map((folder, i) => `
-      <div class="folder-node ${activeRootId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="" draggable="true">
+  const rootNodes = roots.map(folder => `
+      <div class="folder-node ${activeRootId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="">
         <span class="folder-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
         <span class="folder-name">${escapeHtml(folder.name)}</span>
         <span class="folder-count">${totalPhotoCount(folder.id)}</span>
-        <span class="folder-move">
-          <button type="button" class="folder-move-btn" data-move="-1" aria-label="Move ${escapeHtml(folder.name)} up" title="Move up"${i === 0 ? ' disabled' : ''}>▲</button>
-          <button type="button" class="folder-move-btn" data-move="1" aria-label="Move ${escapeHtml(folder.name)} down" title="Move down"${i === roots.length - 1 ? ' disabled' : ''}>▼</button>
-        </span>
       </div>`).join('');
 
   const unsorted = hasUnsortedImages()
@@ -1983,10 +1982,9 @@ folderCrumbsEl.addEventListener('click', (e) => {
 });
 
 function handleFolderClick(e) {
+  if (swallowFolderClick) { swallowFolderClick = false; return; }
   const node = e.target.closest('[data-folder-id]');
   if (!node) return;
-  const moveBtn = e.target.closest('.folder-move-btn');
-  if (moveBtn) { moveFolderBy(node.dataset.folderId, Number(moveBtn.dataset.move)); return; }
   const id = node.dataset.folderId;
   if (id !== UNSORTED && (e.shiftKey || e.metaKey || e.ctrlKey)) { markFolder(id, e.shiftKey, e.currentTarget); return; }
   openFolder(id);
@@ -2100,48 +2098,149 @@ function moveFolderBy(folderId, delta) {
   if (index >= 0) reorderFolder(folderId, index + delta);
 }
 
-// Drag and drop: folders can only be moved among their own siblings.
-let draggedFolderId = null;
-function clearFolderDropMarks() {
-  folderTreeEl.querySelectorAll('.drop-before, .drop-after, .dragging').forEach(n => n.classList.remove('drop-before', 'drop-after', 'dragging'));
+// Drag to reorder (mouse, pen and touch): the row follows the pointer, siblings slide aside live,
+// and the row eases into its slot on release. Folders can only be moved among their own siblings.
+const FOLDER_DRAG_THRESHOLD = 5;
+const FOLDER_DRAG_EDGE = 44;
+
+function cancelFolderDrag() {
+  const d = folderDrag;
+  if (!d) return;
+  folderDrag = null;
+  cancelAnimationFrame(d.raf);
+  clearTimeout(d.settleTimer);
+  window.removeEventListener('pointermove', onFolderDragMove);
+  window.removeEventListener('pointerup', onFolderDragEnd);
+  window.removeEventListener('pointercancel', onFolderDragCancel);
+  window.removeEventListener('keydown', onFolderDragKey, true);
+  try { d.node.releasePointerCapture(d.pointerId); } catch (_) { /* already released */ }
+  folderTreeEl.classList.remove('is-reordering');
+  (d.items || [d.node]).forEach(el => {
+    el.style.transform = '';
+    el.classList.remove('dragging', 'settling');
+  });
 }
-folderTreeEl.addEventListener('dragstart', (e) => {
-  const node = e.target.closest?.('.folder-node');
-  if (!node || node.dataset.folderId === UNSORTED || node.dataset.parentId || folderReorderBusy) { e.preventDefault(); return; }
-  draggedFolderId = node.dataset.folderId;
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', draggedFolderId);
-  node.classList.add('dragging');
-});
-folderTreeEl.addEventListener('dragover', (e) => {
-  if (!draggedFolderId) return;
+
+folderTreeEl.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || folderDrag || folderReorderBusy) return;
+  if (e.shiftKey || e.metaKey || e.ctrlKey) return;
   const node = e.target.closest('.folder-node');
-  const dragged = allFolders.find(f => f.id === draggedFolderId);
-  folderTreeEl.querySelectorAll('.drop-before, .drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
-  if (!node || !dragged || node.dataset.folderId === draggedFolderId || node.dataset.folderId === UNSORTED) return;
-  if ((node.dataset.parentId || '') !== (dragged.parentId || '')) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-  const rect = node.getBoundingClientRect();
-  node.classList.add(e.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
+  if (!node || node.dataset.folderId === UNSORTED || node.dataset.parentId) return;
+  if (e.pointerType === 'touch' && !e.target.closest('.folder-grip')) return;
+  if (childrenOf(null).length < 2) return;
+  folderDrag = { node, id: node.dataset.folderId, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, clientY: e.clientY, active: false };
+  window.addEventListener('pointermove', onFolderDragMove);
+  window.addEventListener('pointerup', onFolderDragEnd);
+  window.addEventListener('pointercancel', onFolderDragCancel);
 });
-folderTreeEl.addEventListener('drop', (e) => {
-  const node = e.target.closest('.folder-node');
-  const id = draggedFolderId;
-  const before = node?.classList.contains('drop-before');
-  const after = node?.classList.contains('drop-after');
-  clearFolderDropMarks();
-  draggedFolderId = null;
-  if (!node || !id || (!before && !after)) return;
-  e.preventDefault();
-  const dragged = allFolders.find(f => f.id === id);
-  const target = allFolders.find(f => f.id === node.dataset.folderId);
-  if (!dragged || !target) return;
-  const rest = childrenOf(dragged.parentId).filter(f => f.id !== id);
-  const targetIndex = rest.findIndex(f => f.id === target.id);
-  reorderFolder(id, targetIndex + (after ? 1 : 0));
-});
-folderTreeEl.addEventListener('dragend', () => { clearFolderDropMarks(); draggedFolderId = null; });
+
+function beginFolderDrag() {
+  const d = folderDrag;
+  const items = [...folderTreeEl.querySelectorAll('.folder-node[data-parent-id=""]')];
+  const from = items.indexOf(d.node);
+  if (from < 0) { cancelFolderDrag(); return; }
+  const treeTop = folderTreeEl.getBoundingClientRect().top;
+  const gap = parseFloat(getComputedStyle(folderTreeEl).rowGap) || 0;
+  d.items = items;
+  d.from = from;
+  d.to = from;
+  d.gap = gap;
+  d.startScroll = folderTreeEl.scrollTop;
+  d.tops = items.map(el => el.getBoundingClientRect().top - treeTop + folderTreeEl.scrollTop);
+  d.heights = items.map(el => el.offsetHeight);
+  d.active = true;
+  try { d.node.setPointerCapture(d.pointerId); } catch (_) { /* pointer already gone */ }
+  folderTreeEl.classList.add('is-reordering');
+  d.node.classList.add('dragging');
+  window.addEventListener('keydown', onFolderDragKey, true);
+  d.raf = requestAnimationFrame(folderDragFrame);
+}
+
+function onFolderDragMove(e) {
+  const d = folderDrag;
+  if (!d || e.pointerId !== d.pointerId) return;
+  d.clientY = e.clientY;
+  if (!d.active) {
+    if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < FOLDER_DRAG_THRESHOLD) return;
+    beginFolderDrag();
+  }
+}
+
+function folderDragFrame() {
+  const d = folderDrag;
+  if (!d || !d.active) return;
+  const rect = folderTreeEl.getBoundingClientRect();
+  if (folderTreeEl.scrollHeight > folderTreeEl.clientHeight) {
+    const fromTop = d.clientY - rect.top;
+    const fromBottom = rect.bottom - d.clientY;
+    if (fromTop < FOLDER_DRAG_EDGE) folderTreeEl.scrollTop -= Math.ceil((FOLDER_DRAG_EDGE - fromTop) / 4);
+    else if (fromBottom < FOLDER_DRAG_EDGE) folderTreeEl.scrollTop += Math.ceil((FOLDER_DRAG_EDGE - fromBottom) / 4);
+  }
+  const { items, from, tops, heights, gap } = d;
+  const last = items.length - 1;
+  const minDy = tops[0] - tops[from];
+  const maxDy = tops[last] + heights[last] - heights[from] - tops[from];
+  const rawDy = d.clientY - d.startY + (folderTreeEl.scrollTop - d.startScroll);
+  const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+  d.node.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
+
+  const center = tops[from] + heights[from] / 2 + dy;
+  let to = 0;
+  items.forEach((_, i) => { if (i !== from && tops[i] + heights[i] / 2 < center) to++; });
+  if (to !== d.to) {
+    d.to = to;
+    const shift = heights[from] + gap;
+    items.forEach((el, i) => {
+      if (i === from) return;
+      let offset = 0;
+      if (from < to && i > from && i <= to) offset = -shift;
+      else if (from > to && i >= to && i < from) offset = shift;
+      el.style.transform = offset ? `translate3d(0, ${offset}px, 0)` : '';
+    });
+  }
+  d.raf = requestAnimationFrame(folderDragFrame);
+}
+
+function onFolderDragEnd(e) {
+  const d = folderDrag;
+  if (!d || e.pointerId !== d.pointerId) return;
+  if (!d.active) { cancelFolderDrag(); return; }
+  cancelAnimationFrame(d.raf);
+  swallowFolderClick = true;
+  setTimeout(() => { swallowFolderClick = false; }, 0);
+  window.removeEventListener('pointermove', onFolderDragMove);
+  window.removeEventListener('pointerup', onFolderDragEnd);
+  window.removeEventListener('pointercancel', onFolderDragCancel);
+
+  const { items, from, to, tops, heights, gap, node, id } = d;
+  let settle = 0;
+  if (to > from) for (let i = from + 1; i <= to; i++) settle += heights[i] + gap;
+  else if (to < from) for (let i = to; i < from; i++) settle -= heights[i] + gap;
+  node.classList.add('settling');
+  node.style.transform = `translate3d(0, ${settle}px, 0)`;
+
+  let done = false;
+  const finish = (ev) => {
+    if (ev && ev.propertyName !== 'transform') return;
+    if (done) return;
+    done = true;
+    node.removeEventListener('transitionend', finish);
+    if (folderDrag !== d) return;
+    cancelFolderDrag();
+    if (to !== from) reorderFolder(id, to);
+  };
+  node.addEventListener('transitionend', finish);
+  d.settleTimer = setTimeout(() => finish(), 320);
+}
+
+function onFolderDragCancel(e) {
+  if (folderDrag && e.pointerId === folderDrag.pointerId) cancelFolderDrag();
+}
+function onFolderDragKey(e) {
+  if (e.key !== 'Escape' || !folderDrag) return;
+  e.stopPropagation();
+  cancelFolderDrag();
+}
 
 // Folder names become part of the "a/b/c" path stored on every photo.
 async function cleanFolderName(raw, parentId, ignoreId) {
