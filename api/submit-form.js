@@ -6,8 +6,11 @@ import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-image-uploads.js';
+import { sendFormConfirmation } from './_lib/form-confirmation-email.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 };
+
+const EMAIL_BUDGET_MS = 20000;
 
 const FORM_ID = /^[a-z0-9]{12}$/;
 const FIELD_ID = /^[A-Za-z0-9_-]{1,32}$/;
@@ -234,10 +237,33 @@ export default async function handler(req, res) {
         subscribed = subscriptionSnap.data().subscribed === true;
       }
 
-      return { subscribed, spotsLeft: limit === null ? null : Math.max(0, limit - count - 1) };
+      return {
+        subscribed,
+        spotsLeft: limit === null ? null : Math.max(0, limit - count - 1),
+        snapshot: { form: { title: form.title, description: form.description, fields: form.fields }, answers }
+      };
     }, { maxAttempts: 8 }), 20000, 'form submission');
 
-    return res.status(200).json({ ok: true, ...result, submittedAt: Date.now() });
+    const { snapshot, ...publicResult } = result;
+    const submittedAt = Date.now();
+
+    // The response is already saved. The confirmation email is best effort and
+    // is awaited (a serverless function may be frozen once it responds), but
+    // within a budget, and its outcome never changes the saved response.
+    let budgetTimer;
+    const mail = await Promise.race([
+      sendFormConfirmation({
+        to: user.email,
+        name: user.name || user.email,
+        form: snapshot.form,
+        answers: snapshot.answers,
+        language: language === 'zh' ? 'zh' : 'en',
+        submittedAtMs: submittedAt
+      }),
+      new Promise((resolve) => { budgetTimer = setTimeout(() => resolve({ sent: false, reason: 'timeout' }), EMAIL_BUDGET_MS); })
+    ]).finally(() => clearTimeout(budgetTimer));
+
+    return res.status(200).json({ ok: true, ...publicResult, emailed: mail.sent === true, submittedAt });
   } catch (error) {
     if (error instanceof FormError) {
       return res.status(error.status).json({ error: error.message, code: error.code, ...error.extra });
