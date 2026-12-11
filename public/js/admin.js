@@ -86,6 +86,7 @@ let dailyViewsChartInstance = null;
 // Analytics route order matches the public navigation and requested admin view.
 const DESTINATION_ORDER = [
   '/',
+  '/disclaimer',
   '/aboutus',
   '/news',
   '/activities',
@@ -93,8 +94,7 @@ const DESTINATION_ORDER = [
   '/schedule',
   '/welfare',
   '/photos',
-  '/feedbacks',
-  '/disclaimer'
+  '/feedbacks'
 ];
 const DESTINATION_LABELS = {
   '/':'Home',
