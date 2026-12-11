@@ -1402,7 +1402,19 @@ async function onClick(event) {
       }
       break;
     case 'save':
-      if (await persist()) toast(editor.status === 'draft' ? 'Draft saved.' : 'Changes saved.');
+      {
+        const wasDraft = editor.status === 'draft';
+        if (await persist()) {
+          toast(wasDraft ? 'Draft saved.' : 'Changes saved.');
+          if (wasDraft) {
+            if (!(await leaveEditor())) return;
+            closeResponseModal();
+            resp = null;
+            logsState = null;
+            renderListShell();
+          }
+        }
+      }
       break;
     case 'publish': publishFlow(); break;
     case 'close-form':
