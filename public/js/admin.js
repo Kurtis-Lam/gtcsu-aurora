@@ -1127,13 +1127,12 @@ function fbKind(item) {
 
 function renderFeedbackList() {
   const container = document.getElementById('admin-container');
-  const q = fbQuery.trim().toLowerCase();
+  const matchesQuery = studentSearch(fbQuery);
   const list = feedbackItems.filter(item => {
     if (fbFilter === 'named' && !(item.isAnonymous === false && (item.userName || item.userEmail))) return false;
     if (fbFilter === 'anon' && !(item.isAnonymous !== false || !(item.userName || item.userEmail))) return false;
     if (fbFilter === 'unchecked' && item.moderation !== 'unchecked') return false;
-    if (!q) return true;
-    return [item.title, item.description, item.userName, item.userEmail].some(v => String(v || '').toLowerCase().includes(q));
+    return matchesQuery([item.userEmail], [item.title, item.description, item.userName]);
   });
   document.getElementById('fb-count').textContent = `${list.length} of ${feedbackItems.length} message${feedbackItems.length === 1 ? '' : 's'}`;
 
