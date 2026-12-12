@@ -29,6 +29,7 @@ import {
   renderQuestions
 } from './forms-core.js';
 import { hydrateImages } from './form-images-client.js';
+import { studentSearch, onStudentRosterChange } from './student-roster.js';
 import { imageGridHtml, isFormImageId } from './forms-core.js';
 
 const esc = escapeHtml;
@@ -962,7 +963,7 @@ function renderResponsesShell() {
       </div>
     </div>
     <div class="fm-toolbar" id="fm-resp-toolbar">
-      <div class="search-wrap">${ico.search}<input id="fm-resp-search" class="input-text" type="search" placeholder="Search name, email or answers…" autocomplete="off" value="${esc(resp.search || '')}"></div>
+      <div class="search-wrap">${ico.search}<input id="fm-resp-search" class="input-text" type="search" placeholder="Search name, email, student ID, class &amp; number (11a 23), nickname, teacher or answers…" autocomplete="off" value="${esc(resp.search || '')}"></div>
       <span class="fm-count" id="fm-resp-count-text"></span>
     </div>
     <div class="fm-table-wrap" id="fm-person-view"><table class="fm-table"><thead id="fm-resp-head"></thead><tbody id="fm-resp-body"></tbody></table></div>
@@ -1008,9 +1009,9 @@ function renderResponsesBody() {
 
   head.innerHTML = '<tr><th>#</th><th>Name</th><th>Email</th><th>Submitted (HKT)</th><th></th></tr>';
 
-  const needle = (resp.search || '').trim().toLowerCase();
+  const matchesQuery = studentSearch(resp.search || '');
   const visible = rows.map((row, index) => ({ row, index }))
-    .filter(({ row }) => !needle || `${row.name} ${row.email} ${(row.answers || []).map((answer) => formatAnswer(answer.value)).join(' ')}`.toLowerCase().includes(needle));
+    .filter(({ row }) => matchesQuery([row.email], [row.name, ...(row.answers || []).map((answer) => formatAnswer(answer.value))]));
 
   $('fm-resp-count-text').textContent = rows.length >= 2000
     ? `Showing the first 2000 responses`
@@ -1302,7 +1303,7 @@ async function openActivity() {
       <div class="fm-bar-actions"><button class="nav-btn" type="button" data-act="logs-refresh">Refresh</button></div>
     </div>
     <div class="fm-toolbar">
-      <div class="search-wrap">${ico.search}<input id="fm-log-search" class="input-text" type="search" placeholder="Search admin, form or action…" autocomplete="off"></div>
+      <div class="search-wrap">${ico.search}<input id="fm-log-search" class="input-text" type="search" placeholder="Search admin (name, email, student ID, class, nickname), form or action…" autocomplete="off"></div>
       <select id="fm-log-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
       <span class="fm-count" id="fm-log-count"></span>
     </div>
@@ -1340,10 +1341,10 @@ function renderLogs() {
   if (!body || !logsState) return;
   if (logsState.error) { body.innerHTML = `<tr><td class="fm-empty-cell" colspan="5">Could not load the log. ${esc(logsState.error)}</td></tr>`; return; }
   if (!logsState.rows) { body.innerHTML = '<tr><td class="fm-empty-cell" colspan="5">Loading…</td></tr>'; return; }
-  const needle = logsState.search.trim().toLowerCase();
+  const matchesQuery = studentSearch(logsState.search);
   const rows = logsState.rows
     .filter((row) => !logsState.admin || row.actorEmail === logsState.admin)
-    .filter((row) => !needle || `${row.actorName} ${row.actorEmail} ${ACTION_LABELS[row.action] || row.action} ${row.details?.title || ''} ${row.target}`.toLowerCase().includes(needle));
+    .filter((row) => matchesQuery([row.actorEmail], [row.actorName, ACTION_LABELS[row.action] || row.action, row.details?.title, row.target]));
   $('fm-log-count').textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`;
   body.innerHTML = rows.length ? rows.map((row) => {
     const exists = forms.some((form) => form.id === row.target);
@@ -1697,6 +1698,10 @@ export function initAdminForms(options) {
     container.addEventListener('click', onClick);
     container.addEventListener('input', onInput);
     container.addEventListener('change', onChange);
+    onStudentRosterChange(() => {
+      if (resp?.rows) renderResponsesBody();
+      if (logsState?.rows) renderLogs();
+    });
     container.addEventListener('keydown', onKeydown);
     window.addEventListener('beforeunload', (event) => {
       if (editor?.dirty) { event.preventDefault(); event.returnValue = ''; }
