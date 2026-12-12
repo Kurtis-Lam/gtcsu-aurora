@@ -5,7 +5,8 @@ import { collection, getDocs } from 'https://www.gstatic.com/firebasejs/13.2.0/f
 import { db } from './firebase-config.js';
 
 const SCHOOL_DOMAIN = 'gtcollege.edu.hk';
-const ROSTER_CACHE_KEY = 'aurora_admin_roster_v1';
+const ROSTER_CACHE_KEY = 'aurora_admin_roster_v2';
+const OLD_ROSTER_CACHE_KEYS = ['aurora_admin_roster_v1'];
 const ROSTER_CACHE_MS = 6 * 60 * 60 * 1000;
 
 function readRosterCache() {
@@ -25,12 +26,16 @@ function writeRosterCache(list) {
 }
 
 function clearRosterCache() {
-  try { window.sessionStorage.removeItem(ROSTER_CACHE_KEY); } catch {}
+  try {
+    window.sessionStorage.removeItem(ROSTER_CACHE_KEY);
+    OLD_ROSTER_CACHE_KEYS.forEach((key) => window.sessionStorage.removeItem(key));
+  } catch {}
 }
 
 let students = null;
 let byEmail = new Map();
 let byId = new Map();
+let classCodes = [];
 let pending = null;
 let failed = false;
 const listeners = new Set();
@@ -40,6 +45,8 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
 }[c]));
 
 const normalise = (text) => String(text ?? '').normalize('NFKC').toLowerCase().trim();
+const compact = (text) => normalise(text).replace(/[\s\-_.,;/()'"]+/g, '');
+const stripZeros = (text) => String(text ?? '').trim().replace(/^0+(?=\d)/, '');
 
 function classSort(a, b) {
   return a.classCode.localeCompare(b.classCode, undefined, { numeric: true })
@@ -70,7 +77,11 @@ export function toStudent(id, data) {
     `${student.classCode} ${student.classNo}`,
     student.teachers,
     student.classroom,
-    student.email
+    student.email,
+    compact(student.nameEn),
+    compact(student.nickname),
+    compact(student.teachers),
+    student.email.split('@')[0]
   ].join(' '));
   return student;
 }
@@ -78,10 +89,14 @@ export function toStudent(id, data) {
 function buildIndex(list) {
   byEmail = new Map();
   byId = new Map();
+  const codes = new Set();
   for (const student of list) {
     byId.set(student.studentId, student);
     if (student.email) byEmail.set(student.email, student);
+    const code = compact(student.classCode);
+    if (code) codes.add(code);
   }
+  classCodes = [...codes].sort((a, b) => b.length - a.length);
 }
 
 function notify() {
@@ -121,15 +136,84 @@ export function studentLabelText(email) {
   return `${student.nameEn || student.nameZh} (${student.studentId})`;
 }
 
-// Builds a search test for log rows. Every word typed must match the row text or
-// the roster entry of a linked account. Random record IDs only match longer words.
+const CLASS_SEPARATORS = /^[-_./#]+/;
+
+// Reads one typed word as a class reference: "11a", "11a23", "11A-12". Returns the
+// class code and whatever number follows it, or null when it is not a class.
+function readClassToken(token) {
+  for (const code of classCodes) {
+    if (!token.startsWith(code)) continue;
+    const rest = token.slice(code.length).replace(CLASS_SEPARATORS, '');
+    if (rest === '' || /^\d{1,3}$/.test(rest)) return { code, rest };
+  }
+  const match = /^(\d{1,2}[a-z])(?:[-_./#]*(\d{1,3}))?$/.exec(token);
+  return match ? { code: match[1], rest: match[2] || '' } : null;
+}
+
+// Turns what the admin typed into clauses that must ALL match. A class code with a
+// class number ("11a 23", "11a23", "11A-12") is one clause, so the number only
+// matches that class's number and not a student ID that happens to contain it.
+export function parseStudentQuery(term) {
+  const words = normalise(term).split(/[\s,;\uFF0C\u3001]+/).filter(Boolean);
+  const clauses = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    const found = readClassToken(word);
+    if (found) {
+      let number = found.rest;
+      if (!number && /^\d{1,3}$/.test(words[i + 1] || '')) {
+        i += 1;
+        number = words[i];
+      }
+      clauses.push({ type: 'class', code: found.code, number, raw: `${found.code}${number}` });
+      continue;
+    }
+    const idMatch = /^s(\d+)$/.exec(word);
+    clauses.push({ type: 'text', token: word, idDigits: idMatch ? idMatch[1] : '' });
+  }
+  return clauses;
+}
+
+function studentHasClass(student, clause) {
+  if (compact(student.classCode) !== clause.code) return false;
+  return !clause.number || stripZeros(student.classNo) === stripZeros(clause.number);
+}
+
+function studentHasText(student, clause) {
+  if (student._search.includes(clause.token)) return true;
+  // "s232080" finds student ID 232080 even when the roster stores it without the s.
+  return Boolean(clause.idDigits) && normalise(student.studentId).includes(clause.idDigits);
+}
+
+function studentSatisfies(student, clause) {
+  return clause.type === 'class' ? studentHasClass(student, clause) : studentHasText(student, clause);
+}
+
+// Builds a test for one roster entry. Student ID (with or without "s"), class and
+// class number, nickname, teacher and name (English or Chinese) all work together.
+export function studentMatcher(term) {
+  const clauses = parseStudentQuery(term);
+  return (student) => clauses.every((clause) => studentSatisfies(student, clause));
+}
+
+// Builds a search test for log rows. Every typed clause must match the row text or
+// ONE roster entry of a linked account, so "jasper 11a 23" cannot be satisfied by
+// two different students. Random record IDs only match longer words.
 export function studentSearch(term) {
-  const tokens = normalise(term).split(/\s+/).filter(Boolean);
-  return (emails, fields = [], ids = []) => {
-    if (!tokens.length) return true;
-    const text = normalise([...fields, ...emails, ...emails.map((email) => studentForEmail(email)?._search)].join(' '));
+  const clauses = parseStudentQuery(term);
+  return (emails = [], fields = [], ids = []) => {
+    if (!clauses.length) return true;
+    const list = Array.isArray(emails) ? emails : [emails];
+    const rowText = normalise([...fields, ...list].join(' '));
+    const compactText = compact(rowText);
     const idText = normalise(ids.join(' '));
-    return tokens.every((token) => text.includes(token) || (token.length >= 6 && idText.includes(token)));
+    const linked = [...new Set(list.map((email) => studentForEmail(email)).filter(Boolean))];
+    const candidates = linked.length ? linked : [null];
+    const rowHas = (clause) => {
+      if (clause.type === 'class') return compactText.includes(clause.raw);
+      return rowText.includes(clause.token) || (clause.token.length >= 6 && idText.includes(clause.token));
+    };
+    return candidates.some((student) => clauses.every((clause) => (student && studentSatisfies(student, clause)) || rowHas(clause)));
   };
 }
 
@@ -189,6 +273,7 @@ export function clearStudentRoster() {
   students = null;
   byEmail = new Map();
   byId = new Map();
+  classCodes = [];
   failed = false;
   notify();
 }
