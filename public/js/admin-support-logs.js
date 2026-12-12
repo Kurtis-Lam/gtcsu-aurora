@@ -2,6 +2,7 @@ import { collection, limit, onSnapshot, orderBy, query } from "https://www.gstat
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
 import { db, auth } from './firebase-config.js';
 import { parseEncryptionKey, importAesKey, decryptField } from './support-crypto.js';
+import { studentSearch, onStudentRosterChange } from './student-roster.js';
 
 const PAGE_SIZE = 100;
 const KEY_IDLE_MS = 15 * 60 * 1000;
@@ -130,19 +131,17 @@ function init() {
     else setStatus(`Decrypted all ${ok} logs. The key stays in this tab only and is cleared after 15 minutes idle.`, 'ok');
   }
 
-  function rowMatches(log, needle) {
-    if (!needle) return true;
+  function rowMatches(log, matchesQuery) {
     const entry = results.get(log.id);
-    const haystack = [
-      formatTime(toDate(log.createdAt)), log.email, log.uid, entry?.ip,
+    return matchesQuery([log.email], [
+      formatTime(toDate(log.createdAt)), log.uid, entry?.ip,
       entry ? deviceSummary(entry.device) : ''
-    ].join(' ').toLowerCase();
-    return haystack.includes(needle);
+    ]);
   }
 
   function render() {
-    const needle = filterInput.value.trim().toLowerCase();
-    const shown = logs.filter((log) => rowMatches(log, needle));
+    const matchesQuery = studentSearch(filterInput.value);
+    const shown = logs.filter((log) => rowMatches(log, matchesQuery));
     countEl.textContent = logs.length ? `${shown.length} of ${logs.length} loaded` : '';
     moreBtn.classList.toggle('hidden', logs.length < limitCount);
 
@@ -241,6 +240,7 @@ function init() {
   showKeyBox.addEventListener('change', () => { keyInput.type = showKeyBox.checked ? 'text' : 'password'; });
   clearBtn.addEventListener('click', () => clearKey());
   filterInput.addEventListener('input', render);
+  onStudentRosterChange(render);
   moreBtn.addEventListener('click', () => {
     limitCount += PAGE_SIZE;
     stop();
