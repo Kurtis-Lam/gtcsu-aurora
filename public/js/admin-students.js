@@ -1,5 +1,5 @@
 // Admin "Student Lookup" panel. Uses the shared roster in student-roster.js.
-import { getStudents, loadStudentRoster, onStudentRosterChange, isStudentRosterFailed } from './student-roster.js';
+import { getStudents, loadStudentRoster, onStudentRosterChange, isStudentRosterFailed, studentMatcher } from './student-roster.js';
 
 const MAX_RESULTS = 200;
 
@@ -11,10 +11,6 @@ const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
-
-function searchTokens(term) {
-  return String(term ?? '').normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
-}
 
 function rowHtml(s) {
   return `<tr>
@@ -50,14 +46,15 @@ function render() {
     return;
   }
 
-  const tokens = searchTokens($('stu-search').value);
-  if (!tokens.length) {
+  const term = $('stu-search').value;
+  if (!term.trim()) {
     count.textContent = `${students.length.toLocaleString()} students in the roster.`;
-    body.innerHTML = '<tr><td colspan="7" class="empty-cell">Type a student ID, name, nickname, class, teacher or classroom.</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" class="empty-cell">Type a student ID (232080 or s232080), class and number (11a 23), nickname, teacher or name.</td></tr>';
     return;
   }
 
-  const hits = students.filter((student) => tokens.every((token) => student._search.includes(token)));
+  const matches = studentMatcher(term);
+  const hits = students.filter(matches);
   if (!hits.length) {
     count.textContent = '0 results.';
     body.innerHTML = '<tr><td colspan="7" class="empty-cell">No student matches that search.</td></tr>';
