@@ -1,4 +1,5 @@
 import { apiFetch } from './api-config.js';
+import { studentSearch, onStudentRosterChange } from './student-roster.js';
 
 import {
   addDoc,
@@ -77,7 +78,7 @@ const messages = {
     attachNone:'No form', formClosedTag:'closed', formDraftTag:'draft',
     noLogs:'No activity has been recorded.', saveFirst:'Start typing to create an auto-saved draft.',
     subscribers:'News subscribers', subActive:'active', subLoading:'Loading subscribers…',
-    subFailed:'Could not load subscribers.', subSearch:'Search by email…', subRefresh:'Refresh',
+    subFailed:'Could not load subscribers.', subSearch:'Search email, student ID, class, nickname, teacher or name…', subRefresh:'Refresh',
     subFilterActive:'Active only', subFilterUnsub:'Unsubscribed only', subFilterAll:'All',
     subStatActive:'Active subscribers', subStatUnsub:'Unsubscribed', subStatTotal:'Total sign-ups',
     subEmail:'Email', subLanguage:'Language', subStatus:'Status', subSince:'Subscribed on', subUntil:'Unsubscribed on',
@@ -334,11 +335,11 @@ function renderSubscribers() {
     return;
   }
 
-  const query = $('news-sub-search').value.trim().toLowerCase();
+  const matchesQuery = studentSearch($('news-sub-search').value);
   const filter = $('news-sub-filter').value;
   const rows = subscribers
     .filter(item => filter === 'all' || (filter === 'active' ? item.subscribed === true : item.subscribed !== true))
-    .filter(item => !query || String(item.email || '').toLowerCase().includes(query))
+    .filter(item => matchesQuery([item.email]))
     .sort((a, b) => timeMillis(b.createdAt) - timeMillis(a.createdAt));
 
   if (!rows.length) {
@@ -822,6 +823,7 @@ export function initAdminNews(options) {
     $('news-sub-search').addEventListener('input', renderSubscribers);
     $('news-sub-filter').addEventListener('change', renderSubscribers);
     $('news-sub-refresh').addEventListener('click', loadSubscribers);
+    onStudentRosterChange(() => { if (subscribersLoaded) renderSubscribers(); });
     renderNewsList();
     renderSubscribers();
     fields.forEach(field => $(fieldElements[field]).addEventListener('input', scheduleSave));
