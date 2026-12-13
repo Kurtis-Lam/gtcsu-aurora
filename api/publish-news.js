@@ -220,21 +220,45 @@ export default async function handler(req, res) {
     }
 
     const { db } = getServices();
-    const quota = await takeRateLimit(db, RATE_LIMITS.publishNews, String(admin.uid));
+    const { newsId, test, draft } = body(req);
+    const isTest = test === true;
+    const quota = await takeRateLimit(db, isTest ? RATE_LIMITS.testNews : RATE_LIMITS.publishNews, String(admin.uid));
     if (!quota.allowed) {
       res.setHeader('Retry-After', String(quota.retryAfterSeconds));
       return res.status(429).json({ error: 'Newsletter delivery limit reached. Try again later.' });
     }
 
-    const { newsId } = body(req);
     if (typeof newsId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(newsId)) {
       return res.status(400).json({ error: 'Provide a valid news ID.' });
     }
 
-    const articleRef = db.collection('news').doc(newsId);
+    const articleRef = db.collection(isTest && draft === true ? 'newsDrafts' : 'news').doc(newsId);
     const articleSnapshot = await articleRef.get();
     if (!articleSnapshot.exists) return res.status(404).json({ error: 'Announcement not found.' });
     const article = articleSnapshot.data();
+    if (isTest) {
+      const gmail = process.env.GMAIL_USER?.trim();
+      const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+      if (!gmail || !pass || Buffer.byteLength(process.env.NEWS_UNSUBSCRIBE_SECRET || '', 'utf8') < 32) {
+        return res.status(503).json({ error: 'Gmail delivery is not configured. Set GMAIL_USER, GMAIL_APP_PASSWORD, and NEWS_UNSUBSCRIBE_SECRET.' });
+      }
+      if (!admin.email) return res.status(400).json({ error: 'Your account has no email address.' });
+      const message = makeEmail(article, unsubscribeUrl(admin.uid));
+      await nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: gmail, pass },
+        connectionTimeout: 15000,
+        greetingTimeout: 15000,
+        socketTimeout: 20000
+      }).sendMail({
+        from: { name: 'Aurora', address: gmail },
+        to: admin.email,
+        subject: `[TEST] ${message.subject}`.slice(0, 250),
+        html: message.html,
+        text: message.text
+      });
+      return res.status(200).json({ test: true, to: admin.email });
+    }
     if (article.status !== 'published' || article.deleted === true) {
       return res.status(409).json({ error: 'Only published announcements can be emailed.' });
     }
