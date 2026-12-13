@@ -20,7 +20,8 @@ const ENV_VARS = [
   { name: 'SUPPORT_ENCRYPTION_KEY', required: false },
   { name: 'OPENROUTER_API_KEY', required: false },
   { name: 'ALLOWED_ORIGINS', required: false },
-  { name: 'APP_CHECK_MODE', required: false }
+  { name: 'APP_CHECK_MODE', required: false },
+  { name: 'CRON_SECRET', required: false, minBytes: 32 }
 ];
 
 async function runCheck(id, name, task) {
