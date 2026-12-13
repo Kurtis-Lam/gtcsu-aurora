@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.14.0] - 2026-12-13
+
+### Added
+- The admin Site Analytics tab now tracks visits and time spent on the Forms pages, shown together as "Forms" in the charts and page activity logs.
+
 ## [3.13.0] - 2026-12-13
 
 ### Added
