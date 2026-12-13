@@ -1,0 +1,508 @@
+import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { API_BASE, apiFetch } from './api-config.js';
+import { getAppCheckToken } from './firebase-config.js';
+import { APP_VERSION, LAST_UPDATED } from './info.js';
+
+const HISTORY_SIZE = 60;
+const FULL_CHECK_EVERY_MS = 5 * 60 * 1000;
+const PING_TIMEOUT_MS = 10000;
+const SLOW_MS = 1200;
+const ROUTES = [
+  'delete-photo', 'feedback', 'list-admins', 'list-photos', 'pageview', 'photo-download',
+  'photo-image', 'publish-news', 'sign-upload', 'submit-form', 'support', 'unsubscribe-news'
+];
+const SERVER_SERVICES = [
+  ['firestore', 'Firestore database'],
+  ['auth', 'Firebase Authentication'],
+  ['cloudinary', 'Cloudinary API'],
+  ['cloudinary-usage', 'Cloudinary usage'],
+  ['email', 'Gmail sending'],
+  ['moderation', 'Feedback moderation (OpenRouter)']
+];
+const BROWSER_SERVICES = [
+  ['hosting', 'Website hosting'],
+  ['cdn', 'Cloudinary image delivery'],
+  ['client-firestore', 'Firestore from this browser'],
+  ['token', 'Sign-in token refresh'],
+  ['appcheck', 'App Check token']
+];
+const STATE_LABELS = { ok: 'Online', warn: 'Degraded', down: 'Down', off: 'Not set', checking: 'Not checked' };
+
+const $ = (id) => document.getElementById(id);
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+
+let context = null;
+let active = false;
+let bound = false;
+let chart = null;
+let pingTimer = null;
+let fullTimer = null;
+let pinging = false;
+let checking = false;
+let generation = 0;
+let state = freshState();
+
+function freshState() {
+  return {
+    history: [],
+    services: new Map(),
+    endpoints: new Map(),
+    report: null,
+    reportRoundTrip: null,
+    reportError: '',
+    clockSkew: null,
+    fullAt: 0,
+    region: null,
+    events: [],
+    overall: 'checking',
+    client: {}
+  };
+}
+
+async function timed(task, timeoutMs = PING_TIMEOUT_MS) {
+  const startedAt = performance.now();
+  let timer;
+  try {
+    const value = await Promise.race([
+      task(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Timed out')), timeoutMs); })
+    ]);
+    return { ok: true, ms: Math.round(performance.now() - startedAt), value };
+  } catch (error) {
+    return { ok: false, ms: Math.round(performance.now() - startedAt), error: error?.code || error?.message || 'Failed' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function latencyState(ms) {
+  return ms > SLOW_MS ? 'warn' : 'ok';
+}
+
+async function pingApi() {
+  return timed(async () => {
+    const response = await fetch(`${API_BASE}/api/list-admins?view=ping&t=${Date.now()}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(PING_TIMEOUT_MS)
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data.ok || typeof data.time !== 'number') throw new Error('Unexpected reply, deploy the latest API');
+    return data;
+  });
+}
+
+async function pingHosting() {
+  return timed(async () => {
+    const response = await fetch(`assets/aurora-logo.png?ping=${Date.now()}`, { method: 'HEAD', cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  });
+}
+
+async function pingCycle() {
+  if (pinging) return;
+  pinging = true;
+  const run = generation;
+  const sentAt = Date.now();
+  const [api, hosting] = await Promise.all([pingApi(), pingHosting()]);
+  pinging = false;
+  if (run !== generation) return;
+  state.history.push({ at: Date.now(), api: api.ok ? api.ms : null, hosting: hosting.ok ? hosting.ms : null, error: api.ok ? '' : api.error });
+  if (state.history.length > HISTORY_SIZE) state.history.shift();
+  if (api.ok) {
+    state.region = api.value.region;
+    state.clockSkew = Math.round(api.value.time - (sentAt + api.ms / 2));
+  }
+  state.services.set('hosting', hosting.ok
+    ? { state: latencyState(hosting.ms), latencyMs: hosting.ms, detail: location.host }
+    : { state: 'down', latencyMs: null, detail: hosting.error });
+  render();
+}
+
+function schedulePing() {
+  clearTimeout(pingTimer);
+  if (!active || document.hidden || !$('st-auto').checked) return;
+  pingTimer = setTimeout(async () => {
+    await pingCycle();
+    schedulePing();
+  }, Number($('st-interval').value));
+}
+
+async function serverCheck(deep, run) {
+  const result = await timed(async () => {
+    const token = await context.auth.currentUser.getIdToken();
+    const response = await apiFetch(`${API_BASE}/api/list-admins?view=status${deep ? '&deep=1' : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    if (!Array.isArray(data.services)) throw new Error('Deploy the latest API to see server checks');
+    return data;
+  }, 30000);
+  if (run !== generation) return;
+  if (!result.ok) {
+    state.reportError = result.error;
+    return;
+  }
+  state.reportError = '';
+  state.report = result.value;
+  state.reportRoundTrip = result.ms;
+  for (const service of result.value.services) state.services.set(service.id, { ...service, at: Date.now() });
+}
+
+async function browserChecks(run) {
+  const record = (id, result, detail) => {
+    if (run !== generation) return;
+    state.services.set(id, result.ok
+      ? { state: latencyState(result.ms), latencyMs: result.ms, detail }
+      : { state: 'down', latencyMs: null, detail: result.error });
+  };
+  await Promise.all([
+    timed(() => fetch(`https://res.cloudinary.com/demo/image/upload/w_1/sample.jpg?ping=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' }))
+      .then((result) => record('cdn', result, 'res.cloudinary.com reachable')),
+    timed(() => getDocFromServer(doc(context.db, 'photoDownloadStats', 'summary')))
+      .then((result) => record('client-firestore', result, 'Read one document')),
+    timed(() => context.auth.currentUser.getIdToken(true))
+      .then((result) => record('token', result, 'New ID token issued')),
+    timed(async () => {
+      if (!(await getAppCheckToken())) throw new Error('No token returned');
+    }).then((result) => record('appcheck', result, 'Token available'))
+  ]);
+  const tokenResult = await timed(() => context.auth.currentUser.getIdTokenResult());
+  const storage = await timed(async () => navigator.storage?.estimate?.());
+  if (run !== generation) return;
+  state.client.tokenExpires = tokenResult.ok ? Date.parse(tokenResult.value.expirationTime) : null;
+  state.client.storage = storage.ok ? storage.value : null;
+}
+
+async function probeEndpoints(run) {
+  await Promise.all(ROUTES.map(async (route) => {
+    const result = await timed(async () => {
+      const response = await preflight(`${API_BASE}/api/${route}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.status;
+    });
+    if (run !== generation) return;
+    state.endpoints.set(route, result.ok
+      ? { state: latencyState(result.ms), latencyMs: result.ms, detail: `HTTP ${result.value}` }
+      : { state: 'down', latencyMs: null, detail: result.error });
+  }));
+}
+
+function preflight(url) {
+  return fetch(url, { method: 'OPTIONS', cache: 'no-store', signal: AbortSignal.timeout(PING_TIMEOUT_MS) });
+}
+
+async function fullCheck({ deep = false, routes = false } = {}) {
+  if (checking || !context?.auth.currentUser) return;
+  checking = true;
+  const run = generation;
+  const button = $('st-run');
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  try {
+    await Promise.all([
+      pingCycle(),
+      serverCheck(deep, run),
+      browserChecks(run),
+      routes ? probeEndpoints(run) : Promise.resolve()
+    ]);
+    if (run === generation) state.fullAt = Date.now();
+  } finally {
+    checking = false;
+    button.disabled = false;
+    button.textContent = 'Run full check';
+    if (run === generation) render();
+  }
+}
+
+function formatBytes(value) {
+  if (value === null || value === undefined) return 'Unknown';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = value;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit ? 1 : 0)} ${units[unit]}`;
+}
+
+function formatDuration(seconds) {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  return [d && `${d}d`, h && `${h}h`, m && `${m}m`, `${s}s`].filter(Boolean).join(' ');
+}
+
+function formatTime(value) {
+  if (!value) return 'Unknown';
+  return new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false }) + ' HKT';
+}
+
+function stats() {
+  const values = state.history.map((h) => h.api).filter((v) => v !== null);
+  const sorted = [...values].sort((a, b) => a - b);
+  const jitter = values.length > 1
+    ? values.slice(1).reduce((sum, v, i) => sum + Math.abs(v - values[i]), 0) / (values.length - 1)
+    : null;
+  return {
+    current: state.history.at(-1)?.api ?? null,
+    average: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null,
+    min: sorted[0] ?? null,
+    max: sorted.at(-1) ?? null,
+    median: sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null,
+    p95: sorted.length ? sorted[Math.ceil(sorted.length * 0.95) - 1] : null,
+    jitter: jitter === null ? null : Math.round(jitter),
+    success: state.history.length ? Math.round((values.length / state.history.length) * 1000) / 10 : null,
+    failed: state.history.length - values.length,
+    total: state.history.length
+  };
+}
+
+function overallState() {
+  const last = state.history.at(-1);
+  if (!last) return { key: 'checking', text: 'Checking the backend…' };
+  if (last.api === null) return { key: 'down', text: 'The API is not responding' };
+  const entries = [...state.services.entries(), ...state.endpoints.entries()];
+  const down = entries.filter(([, s]) => s.state === 'down').length;
+  if (down) return { key: 'down', text: `${down} check${down === 1 ? ' is' : 's are'} failing` };
+  if (state.reportError) return { key: 'warn', text: 'Server checks are unavailable' };
+  const slow = entries.filter(([, s]) => s.state === 'warn').length + (last.api > SLOW_MS ? 1 : 0);
+  if (slow) return { key: 'warn', text: `Running, with ${slow} warning${slow === 1 ? '' : 's'}` };
+  return { key: 'ok', text: 'All systems operational' };
+}
+
+const pill = (key) => `<span class="st-pill" data-state="${key}">${STATE_LABELS[key] || key}</span>`;
+const ms = (value) => (value === null || value === undefined ? '—' : `${value} ms`);
+const list = (rows) => rows.map(([term, value]) => `<div><dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value ?? 'Unknown')}</dd></div>`).join('');
+const emptyList = (text) => `<div><dt>${escapeHtml(text)}</dt><dd></dd></div>`;
+
+function renderHero(summary) {
+  const overall = overallState();
+  if (overall.key !== state.overall) {
+    if (overall.key !== 'checking') {
+      state.events.unshift({ at: Date.now(), key: overall.key, text: overall.text });
+      state.events.length = Math.min(state.events.length, 50);
+    }
+    state.overall = overall.key;
+  }
+  $('st-hero').dataset.state = overall.key;
+  if ($('st-overall').textContent !== overall.text) $('st-overall').textContent = overall.text;
+  const last = state.history.at(-1);
+  $('st-updated').textContent = last
+    ? `Last ping ${formatTime(last.at)}${state.fullAt ? `, last full check ${formatTime(state.fullAt)}` : ''}${state.reportError ? `. ${state.reportError}` : ''}`
+    : 'Waiting for the first reply';
+  const peak = Math.max(summary.max || 0, 400);
+  $('st-strip').innerHTML = state.history.map((h) => {
+    const key = h.api === null ? 'down' : latencyState(h.api);
+    const height = h.api === null ? 100 : Math.max(12, Math.round((h.api / peak) * 100));
+    return `<span data-state="${key}" style="height:${height}%" title="${escapeHtml(`${formatTime(h.at)}: ${h.api === null ? h.error : `${h.api} ms`}`)}"></span>`;
+  }).join('');
+}
+
+function renderKpis(summary) {
+  const report = state.report;
+  const cards = [
+    ['API ping', ms(summary.current), state.region ? `Region ${state.region}` : 'Round trip to Vercel', ''],
+    ['Average', ms(summary.average), `Median ${ms(summary.median)}`, 'k-cyan'],
+    ['95th percentile', ms(summary.p95), `Min ${ms(summary.min)}, max ${ms(summary.max)}`, 'k-violet'],
+    ['Jitter', ms(summary.jitter), 'Average change between pings', 'k-blue'],
+    ['Success rate', summary.success === null ? '—' : `${summary.success}%`, `${summary.failed} failed of ${summary.total}`, 'k-amber'],
+    ['Server processing', ms(report?.processingMs), `Full round trip ${ms(state.reportRoundTrip)}`, ''],
+    ['Admin verification', ms(report?.authMs), 'ID token and revocation check', 'k-cyan'],
+    ['Instance uptime', report ? formatDuration(report.runtime.uptimeSeconds) : '—', report ? (report.runtime.coldStart ? 'Cold start' : 'Warm instance') : 'Serverless instance', 'k-violet']
+  ];
+  $('st-kpis').innerHTML = cards.map(([title, value, sub, tone]) => `
+    <div class="kpi-card ${tone}">
+      <span class="kpi-title">${escapeHtml(title)}</span>
+      <span class="kpi-value">${escapeHtml(value)}</span>
+      <span class="kpi-subtitle">${escapeHtml(sub)}</span>
+    </div>`).join('');
+}
+
+function renderTables() {
+  const serviceRow = (from) => ([id, name]) => {
+    const s = state.services.get(id) || { state: 'checking', latencyMs: null, detail: 'Press Run full check' };
+    return `<tr><td>${escapeHtml(name)}</td><td>${from}</td><td>${pill(s.state)}</td><td>${ms(s.latencyMs)}</td><td>${escapeHtml(s.detail)}</td></tr>`;
+  };
+  $('st-services').innerHTML = SERVER_SERVICES.map(serviceRow('Server')).join('') + BROWSER_SERVICES.map(serviceRow('Browser')).join('');
+  $('st-endpoints').innerHTML = ROUTES.map((route) => {
+    const s = state.endpoints.get(route) || { state: 'checking', latencyMs: null, detail: 'Press Run full check' };
+    return `<tr><td><code>/api/${route}</code></td><td>${pill(s.state)}</td><td>${ms(s.latencyMs)}</td><td>${escapeHtml(s.detail)}</td></tr>`;
+  }).join('');
+}
+
+function renderDetails() {
+  const r = state.report?.runtime;
+  $('st-runtime').innerHTML = r ? list([
+    ['Environment', r.environment],
+    ['Region', r.region],
+    ['Node.js', r.node],
+    ['Platform', r.platform],
+    ['Branch', r.branch],
+    ['Commit', r.commit],
+    ['Commit message', r.commitMessage],
+    ['Deployment', r.deploymentId],
+    ['Deployment URL', r.deploymentUrl],
+    ['Instance started', formatTime(r.instanceStartedAt)],
+    ['Status checks on this instance', r.requestsServed],
+    ['CPU cores', r.cpuCount],
+    ['Load average', r.loadAverage.map((v) => v.toFixed(2)).join(' / ')],
+    ['Process memory', formatBytes(r.memoryRss)],
+    ['Heap used', `${formatBytes(r.heapUsed)} of ${formatBytes(r.heapTotal)}`],
+    ['External memory', formatBytes(r.externalMemory)],
+    ['System memory free', `${formatBytes(r.systemMemoryFree)} of ${formatBytes(r.systemMemoryTotal)}`],
+    ['Event loop delay', `${r.eventLoopDelayMs.toFixed(2)} ms`],
+    ['App Check mode', r.appCheckMode],
+    ['Firestore quota resets', formatTime(r.quotaResetAt)]
+  ]) : emptyList(state.reportError || 'Not loaded yet');
+
+  const c = state.report?.cloudinary;
+  $('st-cloudinary').innerHTML = c ? list([
+    ['Plan', c.plan],
+    ['Monthly credits', c.creditsUsed === null ? null : `${c.creditsUsed} of ${c.creditsLimit ?? 'unlimited'} (${c.creditsPercent ?? 0}%)`],
+    ['Storage', formatBytes(c.storageBytes)],
+    ['Bandwidth', formatBytes(c.bandwidthBytes)],
+    ['Transformations', c.transformations],
+    ['Requests', c.requests],
+    ['Original files', c.resources],
+    ['Derived files', c.derivedResources],
+    ['Admin API calls left this hour', c.apiRemaining === null ? null : `${c.apiRemaining} of ${c.apiLimit}`],
+    ['Figures updated', c.lastUpdated]
+  ]) : emptyList('Not loaded yet');
+
+  const connection = navigator.connection;
+  $('st-client').innerHTML = list([
+    ['Network', navigator.onLine ? 'Online' : 'Offline'],
+    ['Connection type', connection?.effectiveType || 'Not reported by this browser'],
+    ['Estimated downlink', connection?.downlink ? `${connection.downlink} Mbps` : 'Not reported'],
+    ['Estimated round trip', connection?.rtt !== undefined ? `${connection.rtt} ms` : 'Not reported'],
+    ['Clock difference from server', state.clockSkew === null ? null : `${state.clockSkew} ms`],
+    ['Sign-in token expires', formatTime(state.client.tokenExpires)],
+    ['Browser storage used', state.client.storage ? `${formatBytes(state.client.storage.usage)} of ${formatBytes(state.client.storage.quota)}` : null],
+    ['Time zone', Intl.DateTimeFormat().resolvedOptions().timeZone],
+    ['Screen', `${window.innerWidth} × ${window.innerHeight} at ${window.devicePixelRatio}x`],
+    ['CPU threads', navigator.hardwareConcurrency],
+    ['Site version', `v${APP_VERSION}`],
+    ['Site last updated', formatTime(LAST_UPDATED)],
+    ['User agent', navigator.userAgent]
+  ]);
+
+  $('st-env').innerHTML = state.report ? state.report.environment.map((item) => `
+    <div><dt><code>${escapeHtml(item.name)}</code></dt><dd>${item.state === 'ok' ? '<span class="st-pill" data-state="ok">Set</span>'
+      : item.state === 'warn' ? '<span class="st-pill" data-state="warn">Too short</span>'
+      : item.state === 'down' ? '<span class="st-pill" data-state="down">Missing</span>'
+      : '<span class="st-pill" data-state="off">Optional, not set</span>'}</dd></div>`).join('') : emptyList('Not loaded yet');
+
+  $('st-events').innerHTML = state.events.length
+    ? state.events.map((e) => `<li>${pill(e.key)}<span>${escapeHtml(e.text)}</span><time>${escapeHtml(formatTime(e.at))}</time></li>`).join('')
+    : '<li>No changes yet.</li>';
+}
+
+function renderChart() {
+  if (!window.Chart) return;
+  const labels = state.history.map((h) => new Date(h.at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false }));
+  const api = state.history.map((h) => h.api);
+  const hosting = state.history.map((h) => h.hosting);
+  if (!chart) {
+    const line = (label, color, data) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 2, tension: 0.25 });
+    chart = new window.Chart($('st-chart'), {
+      type: 'line',
+      data: { labels, datasets: [line('API', '#2fe6b8', api), line('Website hosting', '#9a97f5', hosting)] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true } } }
+    });
+    return;
+  }
+  chart.data.labels = labels;
+  chart.data.datasets[0].data = api;
+  chart.data.datasets[1].data = hosting;
+  chart.update('none');
+}
+
+function render() {
+  if (!active) return;
+  const summary = stats();
+  renderHero(summary);
+  renderKpis(summary);
+  renderTables();
+  renderDetails();
+  renderChart();
+}
+
+async function copyReport() {
+  const button = $('st-copy');
+  const report = {
+    generatedAt: new Date().toISOString(),
+    overall: $('st-overall').textContent,
+    siteVersion: APP_VERSION,
+    ping: stats(),
+    services: Object.fromEntries(state.services),
+    endpoints: Object.fromEntries(state.endpoints),
+    server: state.report,
+    browser: { userAgent: navigator.userAgent, online: navigator.onLine, clockSkewMs: state.clockSkew }
+  };
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+    button.textContent = 'Copied';
+  } catch {
+    button.textContent = 'Copy failed';
+  }
+  setTimeout(() => { button.textContent = 'Copy report'; }, 1800);
+}
+
+function resume() {
+  if (!active || document.hidden) return;
+  const stale = Date.now() - state.fullAt > FULL_CHECK_EVERY_MS;
+  if (!state.fullAt || (stale && $('st-auto').checked)) void fullCheck({ routes: !state.endpoints.size }).then(schedulePing);
+  else if ($('st-auto').checked) void pingCycle().then(schedulePing);
+  clearInterval(fullTimer);
+  fullTimer = setInterval(() => {
+    if ($('st-auto').checked && !document.hidden) void fullCheck();
+  }, FULL_CHECK_EVERY_MS);
+}
+
+function pause() {
+  clearTimeout(pingTimer);
+  clearInterval(fullTimer);
+}
+
+function bind() {
+  if (bound) return;
+  bound = true;
+  $('st-run').addEventListener('click', () => void fullCheck({ deep: true, routes: true }));
+  $('st-copy').addEventListener('click', () => void copyReport());
+  $('st-auto').addEventListener('change', () => ($('st-auto').checked ? resume() : pause()));
+  $('st-interval').addEventListener('change', schedulePing);
+  document.addEventListener('visibilitychange', () => (document.hidden ? pause() : resume()));
+  window.addEventListener('online', () => { if (active) void pingCycle(); });
+  window.addEventListener('offline', () => { if (active) void pingCycle(); });
+}
+
+export function showAdminStatus(options) {
+  context = options;
+  bind();
+  if (active) return;
+  active = true;
+  render();
+  resume();
+}
+
+export function hideAdminStatus() {
+  active = false;
+  pause();
+}
+
+export function resetAdminStatus() {
+  hideAdminStatus();
+  generation += 1;
+  state = freshState();
+  if (chart) {
+    chart.destroy();
+    chart = null;
+  }
+}
