@@ -110,7 +110,7 @@ Otherwise the browser will block your code in production. Prefer external script
 - Don't commit real photos, member data or exports from the admin portal.
 - Found a security problem? Please **don't** open a public issue. Use GitHub's private vulnerability reporting (the repository's *Security* tab) or contact the maintainer directly.
 
-**Versioning.** Committing and pushing never change the version. If your change is user-visible, the maintainer bumps it with `npm run bump patch|minor|major|<x.y.z>` (this updates `APP_VERSION` and `LAST_UPDATED` in `public/js/info.js` and the version line in both READMEs); please don't edit those by hand. The version also busts the cache of the shared components, so a bump is needed for edits to `panel.html`, `background.html` or `info.html` to reach returning visitors.
+**Versioning.** Committing and pushing never change the version. A new version pushed to `main` is published as a GitHub release, using its section in `CHANGELOG.md`. If your change is user-visible, the maintainer (or an AI assistant following `AGENTS.md`) bumps it with `npm run bump patch|minor|major|<x.y.z>` (this updates `APP_VERSION` and `LAST_UPDATED` in `public/js/info.js` and the version line in both READMEs); please don't edit those by hand. The version also busts the cache of the shared components, so a bump is needed for edits to `panel.html`, `background.html` or `info.html` to reach returning visitors.
 
 ## Pull request checklist
 
