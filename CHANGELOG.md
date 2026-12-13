@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.13.0] - 2026-12-13
+
+### Added
+- Form submissions now appear in the admin Forms activity log, including ones sent before this update, with the student's name, email and time.
+- Each form's own activity log also lists who submitted it.
+- The Forms tab has an "Activity log" button, and the log can be filtered to submissions or admin actions.
+
 ## [3.12.0] - 2026-12-13
 
 ### Added
