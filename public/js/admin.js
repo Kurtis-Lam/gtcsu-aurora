@@ -97,7 +97,8 @@ const DESTINATION_ORDER = [
   '/schedule',
   '/welfare',
   '/photos',
-  '/feedbacks'
+  '/feedbacks',
+  '/forms'
 ];
 const DESTINATION_LABELS = {
   '/':'Home',
@@ -109,6 +110,7 @@ const DESTINATION_LABELS = {
   '/welfare':'Welfare',
   '/photos':'Photos',
   '/feedbacks':'Feedbacks',
+  '/forms':'Forms',
   '/disclaimer':'Disclaimer'
 };
 
@@ -130,6 +132,7 @@ const routeColors = {
   '/photos': '#25f4e1',     // Cyan
   '/feedbacks': '#25f46d',  // Green
   '/feedback': '#25f46d',
+  '/forms': '#b6f425',      // Lime
   '/disclaimer': '#ff9f1c'  // Amber
 };
 
@@ -591,6 +594,7 @@ const ALLOWED_DESTINATIONS = new Set([
   '/photos',
   '/feedbacks',
   '/feedback',
+  '/forms',
   '/disclaimer',
   '/admin-1277'
 ]);
