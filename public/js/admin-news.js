@@ -32,6 +32,8 @@ let editorDirty = false;
 let saveTimer = null;
 let pendingSave = null;
 let statusListenerStarted = false;
+const logCache = new Map();
+const openLogs = new Set();
 
 const $ = id => document.getElementById(id);
 const fields = ['titleEn', 'bodyEn', 'titleZh', 'bodyZh'];
@@ -271,6 +273,7 @@ async function loadNewsData() {
     if (formSnapshot) allForms = formSnapshot.docs.map(item => ({ id:item.id, ...item.data() }));
     if (statusSnapshot) emailStatus = new Map(statusSnapshot.docs.map(item => [item.id, item.data()]));
     renderNewsList();
+    preloadAllLogs();
     loadSubscribers();
   } catch (error) {
     console.error('Could not load news management data:', error);
@@ -502,9 +505,9 @@ function renderNewsList() {
         ${removed
           ? `<button class="nav-btn" data-restore-news="${id}">${escapeHtml(t().restore)}</button>`
           : `${emailButton(item)}<button class="nav-btn nav-btn-danger" data-delete-news="${id}">${escapeHtml(t().remove)}</button>`}
-        <button class="nav-btn" data-show-logs="${id}">${escapeHtml(t().logs)}</button>
+        <button class="nav-btn nx-log-toggle" data-show-logs="${id}" aria-expanded="${openLogs.has(item.id)}">${escapeHtml(t().logs)}</button>
       </div>
-      <ol class="news-log-list hidden" data-log-list="${id}"></ol>
+      <div class="nx-logs${openLogs.has(item.id) ? ' open' : ''}" data-log-wrap="${id}"><div class="nx-logs-inner"><ol class="news-log-list" data-log-list="${id}">${logItemsHtml(item.id)}</ol></div></div>
     </article>`;
   }).join('');
   list.innerHTML = draftCards + articleCards;
@@ -635,27 +638,61 @@ async function setDeleted(newsId, deleted) {
   }
 }
 
-async function showLogs(newsId) {
-  const logList = document.querySelector(`[data-log-list="${CSS.escape(newsId)}"]`);
-  if (!logList) return;
-  if (!logList.classList.contains('hidden')) {
-    logList.classList.add('hidden');
-    return;
-  }
-  logList.classList.remove('hidden');
-  logList.textContent = t().loading;
+const logDateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' });
+
+function logItemsHtml(newsId) {
+  const cached = logCache.get(newsId);
+  if (!cached) return `<li>${escapeHtml(t().loading)}</li>`;
+  if (cached.error) return `<li>${escapeHtml(cached.error)}</li>`;
+  if (!cached.logs.length) return `<li>${escapeHtml(t().noLogs)}</li>`;
+  return cached.logs.map(entry => {
+    const date = entry.timestamp?.toDate?.();
+    const dateText = date ? logDateFormat.format(date) : '';
+    return `<li>${escapeHtml(entry.action)} — ${escapeHtml(entry.actorName || entry.actorEmail)} ${entry.actorEmail ? `(${escapeHtml(entry.actorEmail)})` : ''} ${dateText ? `· ${escapeHtml(dateText)} HKT` : ''}</li>`;
+  }).join('');
+}
+
+function paintLogs(newsId) {
+  const list = document.querySelector(`[data-log-list="${CSS.escape(newsId)}"]`);
+  if (list) list.innerHTML = logItemsHtml(newsId);
+}
+
+async function fetchLogs(newsId, revision) {
+  const cached = logCache.get(newsId);
+  if (cached && !cached.error && cached.revision === revision) return;
   try {
     const snapshot = await getDocs(collection(services.db, 'news', newsId, 'logs'));
     const logs = snapshot.docs.map(item => item.data()).sort((a,b) => timeMillis(b.timestamp) - timeMillis(a.timestamp));
-    logList.innerHTML = logs.length ? logs.map(entry => {
-      const action = entry.action;
-      const date = entry.timestamp?.toDate?.();
-      const dateText = date ? new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' }).format(date) : '';
-      return `<li>${escapeHtml(action)} — ${escapeHtml(entry.actorName || entry.actorEmail)} ${entry.actorEmail ? `(${escapeHtml(entry.actorEmail)})` : ''} ${dateText ? `· ${escapeHtml(dateText)} HKT` : ''}</li>`;
-    }).join('') : `<li>${escapeHtml(t().noLogs)}</li>`;
+    logCache.set(newsId, { revision, logs });
   } catch (error) {
     console.error('Could not load news audit log:', error);
-    logList.textContent = error.message;
+    logCache.set(newsId, { revision, error:error.message, logs:[] });
+  }
+  paintLogs(newsId);
+}
+
+// Every announcement's log is fetched as soon as the list loads, so opening one is instant.
+async function preloadAllLogs() {
+  const queue = newsItems.map(item => [item.id, item.revision ?? null]);
+  const worker = async () => {
+    while (queue.length) {
+      const [id, revision] = queue.shift();
+      await fetchLogs(id, revision);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+function showLogs(newsId) {
+  const wrap = document.querySelector(`[data-log-wrap="${CSS.escape(newsId)}"]`);
+  if (!wrap) return;
+  const open = !wrap.classList.contains('open');
+  wrap.classList.toggle('open', open);
+  document.querySelector(`[data-show-logs="${CSS.escape(newsId)}"]`)?.setAttribute('aria-expanded', String(open));
+  if (open) openLogs.add(newsId); else openLogs.delete(newsId);
+  if (open && !logCache.get(newsId)?.logs?.length && !logCache.get(newsId)?.error) {
+    const article = newsItems.find(item => item.id === newsId);
+    fetchLogs(newsId, article?.revision ?? null);
   }
 }
 
