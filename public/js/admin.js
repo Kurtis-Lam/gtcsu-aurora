@@ -2491,7 +2491,16 @@ async function toggleFolderThumbnail(imageId, folderId) {
   folder.thumbImageId = next;
   renderPhotosGridAdmin();
   try {
-    await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: next });
+    const batch = writeBatch(db);
+    batch.update(doc(db, "galleryFolders", folder.id), { thumbImageId: next });
+    addAdminLog(batch, 'photoAdminLogs', 'folder.thumbnail', folder.path, {
+      folderId: folder.id,
+      folderPath: folder.path,
+      photoTitle: img.title || img.name,
+      imageId,
+      removed: !next
+    });
+    await batch.commit();
     await discardCoverImage(previous);
     toast(next ? 'Folder thumbnail set' : 'Folder thumbnail removed');
   } catch (err) {
@@ -2723,19 +2732,36 @@ async function massRenameFolder() {
   plan.forEach(p => { p.img.name = p.fileName; p.img.title = p.fileName; });
   renderPhotosGridAdmin();
   try {
-    for (let i = 0; i < plan.length; i += 400) {
-      const chunk = plan.slice(i, i + 400);
-      const batch = writeBatch(db);
-      chunk.forEach(p => batch.update(doc(db, "galleryImages", p.img.id), { name: p.fileName, title: p.fileName, updatedAt: serverTimestamp() }));
-      addAdminLog(batch, 'photoAdminLogs', 'photo.rename', `${chunk[0].fileName} – ${chunk[chunk.length - 1].fileName}`, {
-        imageId: 'mass-rename',
-        oldTitle: `${chunk.length} photo(s) (mass rename)`,
-        newTitle: `${chunk[0].fileName} – ${chunk[chunk.length - 1].fileName}`,
-        fileName: `${prefix}_*`,
-        folderPath: folder.path
-      });
-      await batch.commit();
+    let renamed = 0;
+    let failure = null;
+    try {
+      for (let i = 0; i < plan.length; i += 400) {
+        const chunk = plan.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(p => batch.update(doc(db, "galleryImages", p.img.id), { name: p.fileName, title: p.fileName, updatedAt: serverTimestamp() }));
+        await batch.commit();
+        renamed += chunk.length;
+      }
+    } catch (err) {
+      failure = err;
     }
+    if (renamed) {
+      try {
+        const logBatch = writeBatch(db);
+        addAdminLog(logBatch, 'photoAdminLogs', 'photo.massrename', folder.path, {
+          count: renamed,
+          planned: plan.length,
+          prefix,
+          folderPath: folder.path,
+          folderCount: groups.filter(g => g.images.length).length
+        });
+        await logBatch.commit();
+      } catch (logErr) {
+        console.error('Could not save the mass rename activity entry:', logErr);
+        toast('Photos were renamed, but the activity log entry could not be saved.', true);
+      }
+    }
+    if (failure) throw failure;
     toast(`Renamed ${plan.length} photo(s)`);
   } catch (err) {
     // Roll the screen back for anything the server did not accept.
@@ -2826,7 +2852,15 @@ async function handleThumbnailUpload(file) {
     const record = await recordUploadedPhoto(file, folder, result, { thumbnailOnly: true });
     const created = allImages[allImages.length - 1];
     if (!created || created.publicId !== record.publicId) throw new Error('Thumbnail was saved but could not be linked.');
-    await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: created.id });
+    const batch = writeBatch(db);
+    batch.update(doc(db, "galleryFolders", folder.id), { thumbImageId: created.id });
+    addAdminLog(batch, 'photoAdminLogs', 'folder.thumbnail', folder.path, {
+      folderId: folder.id,
+      folderPath: folder.path,
+      photoTitle: file.name,
+      uploaded: true
+    });
+    await batch.commit();
     folder.thumbImageId = created.id;
     await discardCoverImage(previous);
     toast('Folder thumbnail set');
@@ -2845,7 +2879,15 @@ async function removeUploadedThumbnail() {
   if (!folder || !allImages.some(x => x.id === previous && x.thumbnailOnly)) return;
   if (!await uiConfirm('The uploaded thumbnail will be permanently deleted. The folder goes back to the default icon.', { title: 'Remove thumbnail?', okText: 'Remove' })) return;
   try {
-    await updateDoc(doc(db, "galleryFolders", folder.id), { thumbImageId: null });
+    const batch = writeBatch(db);
+    batch.update(doc(db, "galleryFolders", folder.id), { thumbImageId: null });
+    addAdminLog(batch, 'photoAdminLogs', 'folder.thumbnail', folder.path, {
+      folderId: folder.id,
+      folderPath: folder.path,
+      removed: true,
+      uploaded: true
+    });
+    await batch.commit();
     folder.thumbImageId = null;
     await discardCoverImage(previous);
     toast('Folder thumbnail removed');
@@ -3083,18 +3125,44 @@ async function recordUploadedPhoto(file, folder, result, { thumbnailOnly = false
     ...(thumbnailOnly ? { thumbnailOnly: true } : {})
   };
   const docRef = doc(collection(db, "galleryImages"));
-  const batch = writeBatch(db);
-  batch.set(docRef, { ...record, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  addAdminLog(batch, 'photoAdminLogs', 'photo.upload', record.title, {
-    imageId: docRef.id,
-    fileName: file.name,
-    folderPath: folder.path,
-    folderId: folder.id,
-    sizeBytes: file.size
-  });
-  await batch.commit();
+  await setDoc(docRef, { ...record, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   allImages.push({ id: docRef.id, ...record });
   return record;
+}
+
+function commonFolderPath(paths) {
+  const lists = [...new Set(paths.filter(Boolean))].map(p => p.split('/'));
+  if (!lists.length) return '';
+  const first = lists[0];
+  let n = first.length;
+  for (const list of lists) {
+    let i = 0;
+    while (i < n && i < list.length && list[i] === first[i]) i++;
+    n = i;
+  }
+  return first.slice(0, n).join('/');
+}
+
+// One activity entry for a whole upload (computer, folder, ZIP or Drive) instead of one per photo.
+async function logUploadSummary({ source, count, failed = 0, bytes = 0, folders }) {
+  if (!count) return;
+  const paths = folders.map(f => f.path);
+  const folderPath = commonFolderPath(paths);
+  const batch = writeBatch(db);
+  addAdminLog(batch, 'photoAdminLogs', 'photo.upload', folderPath || 'Multiple folders', {
+    source,
+    count,
+    failed,
+    sizeBytes: bytes,
+    folderPath,
+    folderCount: new Set(folders.map(f => f.id)).size
+  });
+  try {
+    await batch.commit();
+  } catch (err) {
+    console.error('Could not save the upload activity entry:', err);
+    toast('Photos were uploaded, but the activity log entry could not be saved.', true);
+  }
 }
 
 let uploadsRunning = false;
@@ -3106,12 +3174,13 @@ function setUploadsBusy(on) {
 }
 
 // entries: [{ file, folder }]. Callers have already checked uploadsRunning and set it.
-async function runUploads(entries) {
+async function runUploads(entries, source = 'computer') {
   document.getElementById('dz-title').textContent = `Uploading ${entries.length} photo${entries.length > 1 ? 's' : ''}…`;
   uploadProgressListEl.innerHTML = '';
 
   const rows = entries.map(e => makeProgressRow(e.file));
-  let okCount = 0, next = 0;
+  let okCount = 0, next = 0, okBytes = 0;
+  const okFolders = [];
 
   async function worker() {
     while (next < entries.length) {
@@ -3119,9 +3188,11 @@ async function runUploads(entries) {
       const { file, folder } = entries[i], row = rows[i];
       try {
         const result = await uploadToCloudinary(file, row);
-        await recordUploadedPhoto(file, folder, result);
+        const saved = await recordUploadedPhoto(file, folder, result);
         refreshPhotosUiSoon();
         okCount++;
+        okBytes += saved.bytes;
+        okFolders.push(folder);
         markRow(row, true);
       } catch (err) {
         console.error(err);
@@ -3132,6 +3203,7 @@ async function runUploads(entries) {
   await Promise.all([worker(), worker()]);
 
   const failed = entries.length - okCount;
+  await logUploadSummary({ source, count: okCount, failed, bytes: okBytes, folders: okFolders });
   toast(failed ? `${okCount} uploaded, ${failed} failed` : `${okCount} photo${okCount > 1 ? 's' : ''} uploaded`, failed > 0);
   setUploadsBusy(false);
   setTimeout(() => { if (!uploadsRunning) uploadProgressListEl.innerHTML = ''; }, failed ? 12000 : 4000);
@@ -3160,7 +3232,7 @@ const folderLabel = raw => String(raw ?? '').replace(/\//g, '-').replace(/\s+/g,
 
 // items: [{ file, path }] where path is "Folder/Sub/photo.jpg". Every directory that
 // holds a photo becomes a folder under parentId (null = top level).
-async function handleFolderUpload(items, parentId) {
+async function handleFolderUpload(items, parentId, source = 'folder') {
   const imgs = items.filter(it => it.file.type.startsWith('image/'));
   if (imgs.length === 0) { toast('No photos found in that folder', true); return; }
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
@@ -3212,7 +3284,7 @@ async function handleFolderUpload(items, parentId) {
     return;
   }
   if (!entries.length) { setUploadsBusy(false); refreshPhotosUi(); return; }
-  await runUploads(entries);
+  await runUploads(entries, source);
 }
 
 async function handleZipUpload(zipFile, parentId) {
@@ -3249,7 +3321,7 @@ async function handleZipUpload(zipFile, parentId) {
         });
       }
     }
-    await handleFolderUpload(items, parentId);
+    await handleFolderUpload(items, parentId, 'zip');
   } catch (err) {
     console.error('ZIP upload failed:', err);
     toast(err.message || 'Could not read this ZIP file.', true);
@@ -3379,8 +3451,12 @@ async function createFolderTree(items, rootParentId) {
     const batch = writeBatch(db);
     created.slice(i, i + CHUNK).forEach(({ folder, parentPath }) => {
       batch.set(doc(db, "galleryFolders", folder.id), { name: folder.name, parentId: folder.parentId, path: folder.path, ...(Number.isFinite(folder.order) ? { order: folder.order } : {}), createdAt: serverTimestamp() });
-      addAdminLog(batch, 'photoAdminLogs', 'folder.create', folder.path, { folderId: folder.id, folderName: folder.name, parentPath });
+      if (created.length === 1) addAdminLog(batch, 'photoAdminLogs', 'folder.create', folder.path, { folderId: folder.id, folderName: folder.name, parentPath });
     });
+    if (i === 0 && created.length > 1) {
+      const top = created[0];
+      addAdminLog(batch, 'photoAdminLogs', 'folder.create', top.folder.path, { count: created.length, folderName: top.folder.name, parentPath: top.parentPath });
+    }
     await batch.commit();
   }
   created.forEach(({ folder }) => allFolders.push(folder));
@@ -3402,9 +3478,11 @@ initDriveImport({
   createFolderTree,
   async uploadPhoto(file, folder, onProgress) {
     const result = await uploadToCloudinary(file, onProgress);
-    await recordUploadedPhoto(file, folder, result);
+    const saved = await recordUploadedPhoto(file, folder, result);
     refreshPhotosUiSoon();
+    return saved;
   },
+  logImport: ({ count, failed, bytes, folders }) => logUploadSummary({ source: 'drive', count, failed, bytes, folders }),
   showFolder(folderId) {
     selectedFolderId = folderId;
     refreshPhotosUi();
@@ -3451,6 +3529,8 @@ const FEEDBACK_ACTIONS = {
 const PHOTO_ACTIONS = {
   'photo.upload':  { label: 'Uploaded photo', group: 'upload', cls: 'upload' },
   'photo.rename':  { label: 'Renamed photo',  group: 'rename', cls: 'rename' },
+  'photo.massrename': { label: 'Mass renamed', group: 'rename', cls: 'rename' },
+  'folder.thumbnail': { label: 'Folder thumbnail', group: 'thumbnail', cls: 'create' },
   'photo.delete':  { label: 'Deleted photo',  group: 'delete', cls: 'delete' },
   'folder.create': { label: 'Created folder', group: 'create', cls: 'create' },
   'folder.rename': { label: 'Renamed folder', group: 'rename', cls: 'rename' },
@@ -3487,27 +3567,86 @@ function feedbackLogCells(row) {
     ${kv('From', author)}${kv('Submitted', d.submittedAt)}</td>`;
 }
 
-function photoLogCells(row) {
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const UPLOAD_SOURCE_TEXT = { drive: ' from Drive', folder: ' from a folder', zip: ' from a ZIP file' };
+
+function photoLogSentence(row) {
   const d = row.details || {};
-  let detail = '';
+  const bold = value => `<b>${escapeHtml(value)}</b>`;
+  const who = bold(row.actorName || row.actorEmail || 'An admin');
+  const folder = d.folderPath ? bold(d.folderPath) : 'multiple folders';
+  const count = Number(d.count) || 0;
   switch (row.action) {
-    case 'photo.upload':
-      detail = kv('File', d.fileName) + kv('Folder', d.folderPath) + kv('Size', formatBytes(d.sizeBytes)); break;
-    case 'photo.rename':
-      detail = kv('From', d.oldTitle) + kv('To', d.newTitle) + kv('Folder', d.folderPath); break;
+    case 'photo.upload': {
+      if (d.source || count > 1) {
+        const failed = Number(d.failed) ? ` (${Number(d.failed)} failed)` : '';
+        return `${who} uploaded ${plural(count, 'photo')}${UPLOAD_SOURCE_TEXT[d.source] || ''} to ${folder}${failed}`;
+      }
+      return `${who} uploaded photo ${bold(d.fileName || row.target || 'untitled')} to ${folder}`;
+    }
+    case 'photo.massrename':
+    case 'photo.rename': {
+      if (row.action === 'photo.massrename' || d.imageId === 'mass-rename') {
+        const n = count || parseInt(d.oldTitle, 10) || 0;
+        const prefix = d.prefix || String(d.fileName || '').replace(/_\*$/, '');
+        const partial = Number(d.planned) > n ? ` (${n} of ${Number(d.planned)} finished)` : '';
+        return `${who} mass renamed ${plural(n, 'photo')} in ${folder} with prefix “${escapeHtml(prefix)}”${partial}`;
+      }
+      return `${who} renamed photo ${bold(d.oldTitle || '—')} to ${bold(d.newTitle || row.target || '—')}${d.folderPath ? ` in ${folder}` : ''}`;
+    }
     case 'photo.delete':
-      detail = kv('File', d.fileName) + kv('Folder', d.folderPath); break;
+      if (count > 1) return `${who} deleted ${plural(count, 'photo')} from ${folder}`;
+      return `${who} deleted photo ${bold(d.fileName || row.target || 'untitled')}${d.folderPath ? ` from ${folder}` : ''}`;
     case 'folder.create':
-      detail = kv('Inside', d.parentPath || 'Top level'); break;
-    case 'folder.rename':
-      detail = kv('Was', d.oldPath) + kv('Now', d.newPath)
-        + kv('Also updated', `${Number(d.subfolders || 0)} subfolder(s), ${Number(d.photos || 0)} photo(s)`); break;
+      if (count > 1) return `${who} created ${plural(count, 'folder')} in ${d.parentPath ? bold(d.parentPath) : 'the top level'}`;
+      return `${who} created folder ${bold(row.target || d.folderName || '—')}${d.parentPath ? ` inside ${bold(d.parentPath)}` : ''}`;
+    case 'folder.rename': {
+      const extra = Number(d.subfolders) || Number(d.photos) ? ` (also updated ${plural(Number(d.subfolders) || 0, 'subfolder')} and ${plural(Number(d.photos) || 0, 'photo')})` : '';
+      return `${who} renamed folder ${bold(d.oldPath || '—')} to ${bold(d.newPath || row.target || '—')}${extra}`;
+    }
     case 'folder.delete':
-      detail = kv('Folder', d.folderName); break;
+      return `${who} deleted folder ${bold(row.target || d.folderName || '—')}`;
+    case 'folder.thumbnail':
+      if (d.removed) return `${who} removed the thumbnail of ${folder}`;
+      if (d.uploaded) return `${who} uploaded a custom thumbnail for ${folder}`;
+      return `${who} set ${bold(d.photoTitle || 'a photo')} as the thumbnail of ${folder}`;
+    default:
+      return `${who} ${escapeHtml(row.action)} ${bold(row.target || '')}`;
   }
-  const isFolder = String(row.action).startsWith('folder.');
-  return `<td><div class="log-target">${escapeHtml(row.target || '—')}</div><div class="log-detail">${isFolder ? 'Folder' : 'Photo'}</div></td>
-    <td>${detail || '<span class="log-note">—</span>'}</td>`;
+}
+
+function photoLogRowHtml(row, meta) {
+  const d = row.details || {};
+  const size = (d.source || Number(d.count) > 1) ? formatBytes(d.sizeBytes) : '';
+  const sub = [row.actorName ? row.actorEmail : '', size, Number(d.folderCount) > 1 ? `${d.folderCount} folders` : ''].filter(Boolean).join(' · ');
+  return `<tr>
+    <td class="t-time">${logTimeHtml(row)}</td>
+    <td><span class="act-badge ${meta.cls}">${escapeHtml(meta.label)}</span></td>
+    <td class="log-sentence">${photoLogSentence(row)}${sub ? `<div class="log-detail">${escapeHtml(sub)}</div>` : ''}</td>
+  </tr>`;
+}
+
+// Entries written before summaries existed are one row per photo. Fold a run of them
+// (same admin, seconds apart) into a single line.
+function collapsePhotoLogs(rows) {
+  const GAP_MS = 2 * 60 * 1000;
+  const out = [];
+  for (const row of rows) {
+    const d = row.details || {};
+    const legacy = (row.action === 'photo.upload' && !d.source && !d.count) || (row.action === 'photo.delete' && !d.count);
+    if (!legacy || !row.date) { out.push(row); continue; }
+    const prev = out[out.length - 1];
+    if (prev && prev._fold === row.action && prev.actorUid === row.actorUid && prev._oldest - row.date.getTime() <= GAP_MS) {
+      prev._paths.push(d.folderPath);
+      prev._oldest = row.date.getTime();
+      prev.details.count += 1;
+      prev.details.sizeBytes += Number(d.sizeBytes) || 0;
+      prev.details.folderPath = commonFolderPath(prev._paths);
+      continue;
+    }
+    out.push({ ...row, details: { ...d, count: 1, sizeBytes: Number(d.sizeBytes) || 0 }, _fold: row.action, _oldest: row.date.getTime(), _paths: [d.folderPath] });
+  }
+  return out;
 }
 
 const LOG_PAGE_SIZE = 200;
@@ -3563,8 +3702,11 @@ function createLogView(cfg) {
       return;
     }
     if (!view.loaded) { skeleton(); return; }
-    const rows = filtered();
-    els.count.textContent = `${rows.length} of ${view.rows.length} entr${view.rows.length === 1 ? 'y' : 'ies'}`;
+    const matched = filtered();
+    const rows = cfg.collapse ? cfg.collapse(matched) : matched;
+    els.count.textContent = cfg.collapse
+      ? `${rows.length} activit${rows.length === 1 ? 'y' : 'ies'}`
+      : `${rows.length} of ${view.rows.length} entr${view.rows.length === 1 ? 'y' : 'ies'}`;
     if (!rows.length) {
       els.body.innerHTML = `<tr><td colspan="${columns}" class="empty-cell">${view.rows.length
         ? 'No entries match your filters.' : 'No activity recorded yet. New actions will appear here instantly.'}</td></tr>`;
@@ -3572,6 +3714,7 @@ function createLogView(cfg) {
     }
     els.body.innerHTML = rows.map(row => {
       const meta = cfg.actions[row.action] || { label: row.action, cls: 'rename' };
+      if (cfg.rowHtml) return cfg.rowHtml(row, meta);
       return `<tr>
         <td class="t-time">${logTimeHtml(row)}</td>
         <td>${logActorHtml(row)}</td>
@@ -3655,7 +3798,7 @@ const feedbackLogView = createLogView({
   fileName: 'aurora-feedback-activity-log'
 });
 const photoLogView = createLogView({
-  collection: 'photoAdminLogs', actions: PHOTO_ACTIONS, cells: photoLogCells, columns: 5,
+  collection: 'photoAdminLogs', actions: PHOTO_ACTIONS, rowHtml: photoLogRowHtml, collapse: collapsePhotoLogs, columns: 3,
   bodyId: 'plog-body', countId: 'plog-count', searchId: 'plog-search', adminId: 'plog-admin', exportId: 'plog-export',
   fileName: 'aurora-photo-activity-log'
 });
