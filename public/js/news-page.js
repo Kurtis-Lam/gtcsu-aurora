@@ -18,8 +18,8 @@ let newsUnsubscribers = [];
 const syncState = new Map();
 const revealedIds = new Set();
 const text = {
-  en: { loading:'Loading news…', empty:'There are no announcements yet.', fail:'Could not load news. Please refresh and try again.', mark:'Mark as read', read:'Read', checking:'Checking…', saving:'Saving…', syncPending:'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date:'Published', form:'Fill in the form' },
-  zh: { loading:'正在載入消息……', empty:'暫時沒有公告。', fail:'無法載入消息，請重新整理再試。', mark:'標記為已讀', read:'已讀', checking:'檢查中……', saving:'儲存中……', syncPending:'已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date:'發布時間', form:'填寫表格' }
+  en: { loading:'Loading news…', empty:'There are no announcements yet.', fail:'Could not load news. Please refresh and try again.', syncPending:'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date:'Published', form:'Fill in the form' },
+  zh: { loading:'正在載入消息……', empty:'暫時沒有公告。', fail:'無法載入消息，請重新整理再試。', syncPending:'已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date:'發布時間', form:'填寫表格' }
 };
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const millis = value => value?.toMillis?.() || 0;
@@ -36,15 +36,6 @@ window.setLanguage = updateLanguage;
 
 function isRead(article) {
   return readRevision(serverReads, localReads, article.id) >= articleRevision(article);
-}
-
-function buttonHtml(article, t) {
-  const id = escapeHtml(article.id);
-  if (isRead(article)) {
-    return `<button class="read-btn" data-news-id="${id}" disabled>${escapeHtml(t.read)}</button>`;
-  }
-  if (!receiptsReady) return `<button class="read-btn" data-news-id="${id}" disabled>${escapeHtml(t.checking)}</button>`;
-  return `<button class="read-btn" data-news-id="${id}">${escapeHtml(t.mark)}</button>`;
 }
 
 function render() {
@@ -67,7 +58,6 @@ function render() {
     const date = publishedAt ? new Intl.DateTimeFormat(lang() === 'zh' ? 'zh-HK' : 'en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' }).format(publishedAt) : '';
     const seen = revealedIds.has(article.id);
     revealedIds.add(article.id);
-    const readButton = activeUser ? buttonHtml(article, t) : '';
     const note = activeUser && syncState.get(article.id) === 'failed' && isRead(article)
       ? `<p class="sync-note">${escapeHtml(t.syncPending)}</p>`
       : '';
@@ -75,14 +65,9 @@ function render() {
     const formLink = formId
       ? `<a class="form-cta" href="/forms/${formId}"><span>${escapeHtml(t.form)}</span>${article.formTitle ? `<small>${escapeHtml(article.formTitle)}</small>` : ''}</a>`
       : '';
-    return `<article class="news-card fade-in${seen ? ' is-visible' : ''}"${seen ? '' : ` style="transition-delay:${Math.min(index, 4) * 0.05}s"`}><div class="news-meta">${escapeHtml(t.date)}${date ? ` · ${escapeHtml(date)}` : ''}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(body)}</p>${formLink}${readButton}${note}</article>`;
+    return `<article class="news-card fade-in${seen ? ' is-visible' : ''}"${seen ? '' : ` style="transition-delay:${Math.min(index, 4) * 0.05}s"`}><div class="news-meta">${escapeHtml(t.date)}${date ? ` · ${escapeHtml(date)}` : ''}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(body)}</p>${formLink}${note}</article>`;
   }).join('');
   content.querySelectorAll('.news-card.fade-in:not(.is-visible)').forEach(card => window.auroraFade?.(card));
-  content.querySelectorAll('[data-news-id]:not([disabled])').forEach(button => button.addEventListener('click', () => {
-    button.disabled = true;
-    button.textContent = text[lang()].read;
-    markRead(button.dataset.newsId);
-  }));
 }
 
 async function writeReceipt(user, newsId, revision) {
@@ -141,7 +126,7 @@ function loadNews(user) {
     }
     articles = items.slice().sort((a,b) => millis(b.updatedAt) - millis(a.updatedAt));
     render();
-    if (user && receiptsReady) syncPendingReceipts(user);
+    if (user && receiptsReady) { syncPendingReceipts(user); markAllRead(user); }
   });
 
   if (user) {
@@ -151,6 +136,7 @@ function loadNews(user) {
       receiptsReady = true;
       render();
       syncPendingReceipts(user);
+      markAllRead(user);
     });
   }
 }
@@ -177,16 +163,17 @@ async function saveReceiptInBackground(user, newsId, revision, attempt = 1) {
   }
 }
 
-function markRead(newsId) {
-  const user = activeUser;
-  const article = articles?.find(item => item.id === newsId);
-  if (!user || !article) return;
-  const revision = articleRevision(article);
-  rememberLocalRead(user.uid, newsId, revision);
+function markAllRead(user) {
+  if (!articles || !receiptsReady || activeUser?.uid !== user.uid) return;
+  const unread = articles.filter(article => !isRead(article));
+  if (!unread.length) return;
+  for (const article of unread) {
+    const revision = articleRevision(article);
+    rememberLocalRead(user.uid, article.id, revision);
+    syncState.set(article.id, 'saving');
+    saveReceiptInBackground(user, article.id, revision);
+  }
   localReads = getLocalReads(user.uid);
-  syncState.set(newsId, 'saving');
-  render();
-  saveReceiptInBackground(user, newsId, revision);
 }
 
 updateLanguage(lang());
