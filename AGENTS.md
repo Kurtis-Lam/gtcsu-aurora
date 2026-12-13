@@ -15,7 +15,7 @@ For **none**, skip steps 2 and 3.
 
 ## 2. Bump the version
 
-Run `node scripts/version.js bump patch|minor|major`. Never edit the version by hand.
+Run `node scripts/version.js bump patch|minor|major --no-sync`, which changes only `VERSION.txt`. Never edit the version by hand, and leave `public/js/info.js` and the READMEs to the release workflow.
 Bump once per delivery. If the top version in `CHANGELOG.md` has not been pushed yet, add to it instead of bumping again. Ask if you cannot tell.
 
 ## 3. Write the changelog
@@ -32,6 +32,7 @@ Describe only changes actually made. Do not include secrets or personal data.
 
 ## 4. Deliver
 
-- Output only the modified files, keeping their repository paths, and a comment-free `git_commands.txt`. Include the files changed by the version bump.
+- Output only the modified files, keeping their repository paths, and a comment-free `git_commands.txt`. Include `VERSION.txt` and `CHANGELOG.md` when the version was bumped.
 - In `git_commands.txt`, for each file put `git add <file>` then `git commit` with a detailed message for that file. No co-author or session tags.
+- Before the push, add `git pull --rebase`, because the release workflow commits to `main`.
 - End with a single `git push`, so the release is built from the complete change.
