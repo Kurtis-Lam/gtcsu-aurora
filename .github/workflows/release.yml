@@ -19,14 +19,33 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Sync VERSION.txt into info.js and the READMEs
+        run: |
+          set -euo pipefail
+          node scripts/version.js sync
+          if git diff --quiet; then
+            echo "Version files already in sync"
+            exit 0
+          fi
+          version=$(tr -d '[:space:]' < VERSION.txt)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/js/info.js README.md README.zh-HK.md
+          git commit -m "Sync version files to v${version}"
+          git push
+
       - name: Create release for a new version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(sed -nE "s/^export const APP_VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" public/js/info.js)
-          if [ -z "$version" ]; then
-            echo "::error::APP_VERSION not found in public/js/info.js"
+          version=$(tr -d '[:space:]' < VERSION.txt | sed -E 's/^v//')
+          if ! echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION.txt must contain x.y.z"
             exit 1
           fi
           if gh release view "v$version" >/dev/null 2>&1; then
@@ -41,4 +60,4 @@ jobs:
             echo "::error::CHANGELOG.md has no notes for $version"
             exit 1
           fi
-          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md
+          gh release create "v$version" --target "$(git rev-parse HEAD)" --title "v$version" --notes-file notes.md
