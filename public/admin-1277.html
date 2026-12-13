@@ -273,20 +273,34 @@
 
           <div class="kpi-grid" id="st-kpis"></div>
 
-          <div class="chart-card st-block">
-            <h3 class="chart-title">Latency history <span class="chart-sub" style="display:inline;">(milliseconds)</span></h3>
-            <div class="chart-canvas-container tall"><canvas id="st-chart"></canvas></div>
+          <div class="st-grid">
+            <div class="chart-card">
+              <h3 class="chart-title">Live latency <span class="chart-sub" style="display:inline;">(ms, saved in this browser)</span></h3>
+              <div class="chart-canvas-container st-canvas"><canvas id="st-chart"></canvas></div>
+            </div>
+            <div class="chart-card">
+              <div class="chart-header">
+                <h3 class="chart-title">Round the clock <span class="chart-sub" style="display:inline;">(ms)</span></h3>
+                <div class="destination-filter-bar" id="st-range" role="group" aria-label="History range">
+                  <button class="dest-btn active" data-days="1" type="button">24 Hours</button>
+                  <button class="dest-btn" data-days="7" type="button">7 Days</button>
+                </div>
+              </div>
+              <div class="chart-canvas-container st-canvas"><canvas id="st-cloud-chart"></canvas></div>
+              <p class="chart-sub" id="st-cloud-note">Loading saved history…</p>
+            </div>
           </div>
 
-          <div class="chart-card st-block">
-            <h3 class="chart-title">Services</h3>
-            <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Service</th><th>Checked from</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-services"></tbody></table></div>
-          </div>
-
-          <div class="chart-card st-block">
-            <h3 class="chart-title">API functions</h3>
-            <p class="chart-sub">A harmless preflight request to each route. Nothing is written or sent.</p>
-            <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Route</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-endpoints"></tbody></table></div>
+          <div class="st-grid">
+            <div class="chart-card">
+              <h3 class="chart-title">Services</h3>
+              <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Service</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-services"></tbody></table></div>
+            </div>
+            <div class="chart-card">
+              <h3 class="chart-title">API functions</h3>
+              <p class="chart-sub">A harmless preflight request to each route. Nothing is written or sent.</p>
+              <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Route</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-endpoints"></tbody></table></div>
+            </div>
           </div>
 
           <div class="st-grid">
@@ -297,7 +311,7 @@
           </div>
 
           <div class="chart-card st-block">
-            <h3 class="chart-title">Status changes this session</h3>
+            <h3 class="chart-title">Recent status changes</h3>
             <ul class="st-events" id="st-events"></ul>
           </div>
         </section>
