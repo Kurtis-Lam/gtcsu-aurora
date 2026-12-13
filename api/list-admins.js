@@ -1,5 +1,6 @@
 import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { guard, body, bearerToken } from './_lib/http.js';
+import { guard, body, bearerToken, clientIp } from './_lib/http.js';
+import { collectStatus } from './_lib/status.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
@@ -69,11 +70,32 @@ async function backfillDownloadActions(db, apply) {
 
 export default async function handler(req, res) {
   if (!guard(req, res, ['GET', 'POST'])) return;
+
+  const view = req.method === 'GET' ? req.query?.view : undefined;
+  if (view === 'ping') {
+    const limit = await takeRateLimit(null, RATE_LIMITS.adminPing, clientIp(req));
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+      return res.status(429).json({ ok: false });
+    }
+    return res.status(200).json({ ok: true, time: Date.now(), region: process.env.VERCEL_REGION || null });
+  }
+
   if (!(await verifyRequestAppCheck(req, res))) return;
 
   try {
+    const authStartedAt = Date.now();
     const caller = await verifiedAdmin(bearerToken(req));
     if (!caller) return res.status(403).json({ error: 'Admins only.' });
+
+    if (view === 'status') {
+      const limit = await takeRateLimit(null, RATE_LIMITS.adminStatus, String(caller.uid));
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+        return res.status(429).json({ error: 'Too many status checks. Wait a moment and try again.' });
+      }
+      return res.status(200).json(await collectStatus({ deep: req.query?.deep === '1', authMs: Date.now() - authStartedAt }));
+    }
 
     const { auth, db } = getServices();
     if (req.method === 'POST') {
