@@ -4,13 +4,14 @@ const FIREBASE_AUTH_URL = 'https://www.gstatic.com/firebasejs/13.2.0/firebase-au
 
 const VALID_ROUTES = new Set([
   '/', '/aboutus', '/news', '/activities', '/financial', '/schedule',
-  '/welfare', '/photos', '/feedbacks', '/disclaimer', '/admin-1277'
+  '/welfare', '/photos', '/feedbacks', '/forms', '/disclaimer', '/admin-1277'
 ]);
 
 function normalisePath() {
   let path = (window.location.pathname || '/').toLowerCase().replace(/\.html$/, '');
   if (path === '/index' || path === '') path = '/';
   if (path === '/supportus' || path === '/feedback') path = '/feedbacks';
+  if (path.startsWith('/forms/')) path = '/forms';
   return VALID_ROUTES.has(path) ? path : null;
 }
 
