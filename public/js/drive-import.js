@@ -864,6 +864,17 @@ async function runJobs() {
     }
   }
   await Promise.all(Array.from({ length: WORKERS }, worker));
+  const imported = queue.filter(j => j.status === 'done');
+  if (imported.length && hooks.logImport) {
+    try {
+      await hooks.logImport({
+        count: imported.length,
+        failed: queue.filter(j => j.status === 'failed').length,
+        bytes: imported.reduce((sum, j) => sum + (Number(j.meta?.size) || 0), 0),
+        folders: imported.map(j => j.folder)
+      });
+    } catch (err) { console.error('Could not log the import:', err); }
+  }
   ui.running = false;
   cancelAnimationFrame(ui.raf);
   const { done, total } = computeUnits();
