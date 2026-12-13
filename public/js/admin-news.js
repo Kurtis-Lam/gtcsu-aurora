@@ -1,5 +1,6 @@
 import { apiFetch } from './api-config.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
+import { renderSubscriberTrend } from './admin-trends.js';
 
 import {
   addDoc,
@@ -306,6 +307,7 @@ async function loadSubscribers() {
   }
   renderSubscribers();
   renderNewsStats();
+  if (subscribersLoaded) renderSubscriberTrend(subscribers);
 }
 
 function renderSubscribers() {
@@ -479,7 +481,7 @@ function renderNewsList() {
         <p class="nx-sub">${escapeHtml(draft.newsId ? 'Editing a published announcement' : 'New announcement draft')}</p>
         ${form ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(form.title || 'Untitled form')}</span></div>` : ''}
       </div>
-      <div class="nx-actions"><button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button><button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button></div>
+      <div class="nx-actions"><button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button><button class="nav-btn" data-test-news="${escapeHtml(draft.id)}" data-test-draft="1">Send me a test</button><button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button></div>
     </article>`;
   }).join('');
 
@@ -504,7 +506,7 @@ function renderNewsList() {
         <button class="nav-btn" data-edit-news="${id}">${escapeHtml(t().edit)}</button>
         ${removed
           ? `<button class="nav-btn" data-restore-news="${id}">${escapeHtml(t().restore)}</button>`
-          : `${emailButton(item)}<button class="nav-btn nav-btn-danger" data-delete-news="${id}">${escapeHtml(t().remove)}</button>`}
+          : `${emailButton(item)}<button class="nav-btn" data-test-news="${id}">Send me a test</button><button class="nav-btn nav-btn-danger" data-delete-news="${id}">${escapeHtml(t().remove)}</button>`}
         <button class="nav-btn nx-log-toggle" data-show-logs="${id}" aria-expanded="${openLogs.has(item.id)}">${escapeHtml(t().logs)}</button>
       </div>
       <div class="nx-logs${openLogs.has(item.id) ? ' open' : ''}" data-log-wrap="${id}"><div class="nx-logs-inner"><ol class="news-log-list" data-log-list="${id}">${logItemsHtml(item.id)}</ol></div></div>
@@ -819,6 +821,29 @@ async function sendNewsEmail(button) {
   }
 }
 
+async function sendTestEmail(button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  try {
+    const token = await services.auth.currentUser.getIdToken();
+    const response = await apiFetch(`${services.apiBase}/api/publish-news`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
+      body:JSON.stringify({ newsId:button.dataset.testNews, test:true, draft:button.dataset.testDraft === '1' })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.test) throw new Error(result.error || t().emailFailed);
+    await showNotice(`Test email sent to ${result.to}.`);
+  } catch (error) {
+    console.error('Could not send test email:', error);
+    await showNotice(error.message || t().emailFailed);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
 export function initAdminNews(options) {
   services = options;
   if (!initialized) {
@@ -856,6 +881,7 @@ export function initAdminNews(options) {
       else if ((node = hit('data-show-logs'))) showLogs(node.dataset.showLogs);
       else if ((node = hit('data-results-news'))) { const info = emailStatus.get(node.dataset.resultsNews); if (info) showResults(info); }
       else if ((node = hit('data-email-news'))) sendNewsEmail(node);
+      else if ((node = hit('data-test-news'))) sendTestEmail(node);
     });
     $('news-sub-search').addEventListener('input', renderSubscribers);
     $('news-sub-filter').addEventListener('change', renderSubscribers);
