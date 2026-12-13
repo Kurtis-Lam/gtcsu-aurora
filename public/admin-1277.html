@@ -97,6 +97,7 @@
         </div>
 
         <nav class="nav">
+          <button class="nav-btn sm" id="global-search-btn" type="button">Search (Ctrl+K)</button>
           <div class="nav-label">Overview</div>
           <button class="tab-btn active" id="tab-analytics-btn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
@@ -399,6 +400,8 @@
           <p class="fm-hint nx-note">Publishing does not send any email. Use <b>Send email</b> on a published announcement when you are ready; it can only be sent once.</p>
           <div id="news-admin-list" class="nx-list"></div>
 
+          <div class="chart-card trend-card" id="news-trend"></div>
+
           <details id="news-subscribers" class="news-subscribers">
             <summary id="news-sub-summary">Subscribers</summary>
             <div class="news-sub-body">
@@ -654,6 +657,7 @@
               <input id="photo-audit-search" class="input-text" type="search" placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, photo or folder…" aria-label="Search download records">
             </div>
           </div>
+          <div class="chart-card trend-card" id="photo-trend"></div>
           <div class="chart-card" style="margin-bottom:18px;">
             <h3 class="chart-title">Download history</h3>
             <p class="chart-sub" style="margin:4px 0 16px;">Network addresses are not stored in raw form. When IP_HASH_SECRET is configured, the record contains a keyed, non-reversible IP hash to correlate repeated requests. Device and browser are broad classifications derived from the user-agent string.</p>
