@@ -60,8 +60,12 @@ const ACTION_LABELS = {
   'form.reopen': 'Reopened form',
   'form.delete': 'Deleted draft',
   'form.responses.view': 'Viewed responses',
-  'form.responses.export': 'Exported responses'
+  'form.responses.export': 'Exported responses',
+  'form.response.submit': 'Submitted response'
 };
+const SUBMIT_ACTION = 'form.response.submit';
+const CARD_LOG_ROWS = 100;
+const ACTIVITY_ROWS = 300;
 
 const ico = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -195,6 +199,46 @@ const chip = (form) => {
 
 const limitOf = (form) => (Number.isInteger(form.maxResponses) ? form.maxResponses : null);
 
+// ------------------------------------------------------ activity entries ----
+const countOf = (form) => Number(form?.responseCount) || 0;
+const rowTime = (row) => row.createdAt?.toMillis?.() || 0;
+const newestFirst = (rows, max) => rows.sort((a, b) => rowTime(b) - rowTime(a)).slice(0, max);
+
+async function loadSubmissions(form, max) {
+  if (!countOf(form)) return [];
+  const snapshot = await getDocs(query(collection(ctx.db, 'forms', form.id, 'responses'), orderBy('submittedAt', 'desc'), limit(max)));
+  return snapshot.docs.map((item) => {
+    const data = item.data();
+    return {
+      id: `${form.id}/${item.id}`,
+      action: SUBMIT_ACTION,
+      actorName: data.name,
+      actorEmail: data.email,
+      createdAt: data.submittedAt,
+      target: form.id,
+      details: { title: form.title }
+    };
+  });
+}
+
+const mergeSubmissions = (current, incoming, max) =>
+  newestFirst([...new Map([...current, ...incoming].map((row) => [row.id, row])).values()], max);
+
+async function currentForms() {
+  if (formsLoaded && !formsError) return forms;
+  const snapshot = await getDocs(collection(ctx.db, 'forms'));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+}
+
+async function loadFormActivity(id) {
+  const form = (await currentForms()).find((item) => item.id === id);
+  const [snapshot, submissions] = await Promise.all([
+    getDocs(query(collection(ctx.db, 'formAdminLogs'), where('target', '==', id))),
+    form ? loadSubmissions(form, CARD_LOG_ROWS) : []
+  ]);
+  return newestFirst([...snapshot.docs.map((item) => item.data()), ...submissions], CARD_LOG_ROWS);
+}
+
 // ----------------------------------------------------------- list view ----
 function renderListShell() {
   ui.view = 'list';
@@ -202,6 +246,7 @@ function renderListShell() {
     <div class="fm-top">
       <div class="fm-stats" id="fm-stats"></div>
       <div class="fm-top-actions">
+        <button class="nav-btn" type="button" data-act="open-activity">Activity log</button>
         <button class="btn btn-publish" type="button" data-act="new">${ico.plus}<span>New form</span></button>
       </div>
     </div>
@@ -297,19 +342,26 @@ function paintCardLog(id) {
 }
 
 async function loadCardLog(id, force = false) {
-  const revision = forms.find((form) => form.id === id)?.revision ?? null;
+  const form = forms.find((item) => item.id === id);
+  const revision = form?.revision ?? null;
+  const count = countOf(form);
   const cached = cardLogs.get(id);
   if (cached?.loading) return;
-  if (!force && cached && !cached.error && cached.revision === revision) return;
-  cardLogs.set(id, { loading: true, revision, rows: cached?.rows });
+  const current = !force && cached && !cached.error && cached.revision === revision;
+  if (current && cached.count === count) return;
+  cardLogs.set(id, { loading: true, revision, count, rows: cached?.rows });
   paintCardLog(id);
   try {
-    const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), where('target', '==', id)));
-    const rows = snapshot.docs.map((item) => item.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)).slice(0, 100);
-    cardLogs.set(id, { revision, rows });
+    const rows = current && count > cached.count
+      ? mergeSubmissions(cached.rows, await loadSubmissions(form, Math.min(count - cached.count, CARD_LOG_ROWS)), CARD_LOG_ROWS)
+      : await loadFormActivity(id);
+    cardLogs.set(id, { revision, count, rows });
+    paintCardLog(id);
+    if (ui.openLogs.has(id) && countOf(forms.find((item) => item.id === id)) > count) loadCardLog(id);
+    return;
   } catch (error) {
     console.error('Could not load the form log:', error);
-    cardLogs.set(id, { revision, error: error.message || 'Unknown error' });
+    cardLogs.set(id, { revision, count, error: error.message || 'Unknown error' });
   }
   paintCardLog(id);
 }
@@ -898,9 +950,7 @@ async function loadFormLog() {
   if (!box || !editor) return;
   box.textContent = 'Loading…';
   try {
-    const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), where('target', '==', editor.id)));
-    const rows = snapshot.docs.map((item) => item.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)).slice(0, 100);
-    box.innerHTML = formLogListHtml(rows);
+    box.innerHTML = formLogListHtml(await loadFormActivity(editor.id));
   } catch (error) {
     console.error('Could not load the form log:', error);
     box.textContent = `Could not load activity. ${error.message}`;
@@ -940,6 +990,8 @@ function onFormsChanged() {
     }
   } else if (ui.view === 'responses' && resp) {
     resp.form = forms.find((form) => form.id === resp.formId) || resp.form;
+  } else if (ui.view === 'activity') {
+    addNewSubmissions();
   }
 }
 
@@ -1341,7 +1393,7 @@ async function exportResponses() {
 async function openActivity() {
   if (ui.view === 'editor' && !(await leaveEditor())) return;
   ui.view = 'activity';
-  logsState = { rows: null, error: '', search: '', admin: '' };
+  logsState = { rows: null, submissions: [], counts: new Map(), error: '', search: '', admin: '', type: 'all' };
   root().innerHTML = `
     <div class="fm-bar">
       <button class="nav-btn" type="button" data-act="back">${ico.back}<span>All forms</span></button>
@@ -1349,12 +1401,13 @@ async function openActivity() {
       <div class="fm-bar-actions"><button class="nav-btn" type="button" data-act="logs-refresh">Refresh</button></div>
     </div>
     <div class="fm-toolbar">
-      <div class="search-wrap">${ico.search}<input id="fm-log-search" class="input-text" type="search" placeholder="Search admin (name, email, student ID, class, nickname), form or action…" autocomplete="off"></div>
+      <div class="search-wrap">${ico.search}<input id="fm-log-search" class="input-text" type="search" placeholder="Search name, email, student ID, class, nickname, form or action…" autocomplete="off"></div>
+      <select id="fm-log-type" class="select-input" aria-label="Filter by type"><option value="all">All activity</option><option value="submissions">Form submissions</option><option value="admin">Admin actions</option></select>
       <select id="fm-log-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
       <span class="fm-count" id="fm-log-count"></span>
     </div>
-    <div class="fm-table-wrap"><table class="fm-table"><thead><tr><th>Time (HKT)</th><th>Admin</th><th>Action</th><th>Form</th><th>Details</th></tr></thead><tbody id="fm-log-body"></tbody></table></div>
-    <p class="log-note">Entries are permanent and cannot be edited or deleted from the admin portal. Showing the latest 300.</p>`;
+    <div class="fm-table-wrap"><table class="fm-table"><thead><tr><th>Time (HKT)</th><th>Person</th><th>Action</th><th>Form</th><th>Details</th></tr></thead><tbody id="fm-log-body"></tbody></table></div>
+    <p class="log-note">Entries are permanent and cannot be edited or deleted from the admin portal. Shows the latest ${ACTIVITY_ROWS} for the chosen type. Open a form's responses to read the answers.</p>`;
   renderLogs();
   await loadLogs();
 }
@@ -1366,8 +1419,14 @@ async function loadLogs() {
   target.error = '';
   renderLogs();
   try {
-    const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), orderBy('createdAt', 'desc'), limit(300)));
+    const list = await currentForms();
+    target.counts = new Map(list.map((form) => [form.id, countOf(form)]));
+    const [snapshot, groups] = await Promise.all([
+      getDocs(query(collection(ctx.db, 'formAdminLogs'), orderBy('createdAt', 'desc'), limit(ACTIVITY_ROWS))),
+      Promise.all(list.map((form) => loadSubmissions(form, ACTIVITY_ROWS)))
+    ]);
     if (logsState !== target) return;
+    target.submissions = newestFirst(groups.flat(), ACTIVITY_ROWS);
     target.rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
   } catch (error) {
     console.error('Could not load the forms log:', error);
@@ -1382,14 +1441,39 @@ async function loadLogs() {
   renderLogs();
 }
 
+async function addNewSubmissions() {
+  const target = logsState;
+  if (!target?.rows) return;
+  const changed = forms.filter((form) => countOf(form) > (target.counts.get(form.id) || 0));
+  if (!changed.length) return;
+  const requests = changed.map((form) => {
+    const added = countOf(form) - (target.counts.get(form.id) || 0);
+    target.counts.set(form.id, countOf(form));
+    return loadSubmissions(form, Math.min(added, ACTIVITY_ROWS));
+  });
+  try {
+    const groups = await Promise.all(requests);
+    if (logsState !== target) return;
+    target.submissions = mergeSubmissions(target.submissions, groups.flat(), ACTIVITY_ROWS);
+    renderLogs();
+  } catch (error) {
+    console.error('Could not load new submissions:', error);
+  }
+}
+
 function renderLogs() {
   const body = $('fm-log-body');
   if (!body || !logsState) return;
   if (logsState.error) { body.innerHTML = `<tr><td class="fm-empty-cell" colspan="5">Could not load the log. ${esc(logsState.error)}</td></tr>`; return; }
   if (!logsState.rows) { body.innerHTML = '<tr><td class="fm-empty-cell" colspan="5">Loading…</td></tr>'; return; }
   const matchesQuery = studentSearch(logsState.search);
-  const rows = logsState.rows
-    .filter((row) => !logsState.admin || row.actorEmail === logsState.admin)
+  const source = {
+    all: () => newestFirst([...logsState.rows, ...logsState.submissions], ACTIVITY_ROWS),
+    submissions: () => logsState.submissions,
+    admin: () => logsState.rows
+  }[logsState.type]();
+  const rows = source
+    .filter((row) => !logsState.admin || (row.action !== SUBMIT_ACTION && row.actorEmail === logsState.admin))
     .filter((row) => matchesQuery([row.actorEmail], [row.actorName, ACTION_LABELS[row.action] || row.action, row.details?.title, row.target]));
   $('fm-log-count').textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`;
   body.innerHTML = rows.length ? rows.map((row) => {
@@ -1638,6 +1722,11 @@ function onChange(event) {
   if (target.id === 'fm-q-pick' && resp) {
     resp.qIndex = Number(target.value) || 0;
     renderQuestionView();
+    return;
+  }
+  if (target.id === 'fm-log-type' && logsState) {
+    logsState.type = target.value;
+    renderLogs();
     return;
   }
   if (target.id === 'fm-log-admin' && logsState) {
