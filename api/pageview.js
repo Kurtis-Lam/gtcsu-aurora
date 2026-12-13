@@ -7,7 +7,7 @@ import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 
 const VALID_ROUTES = new Set([
   '/', '/aboutus', '/news', '/activities', '/financial', '/schedule',
-  '/welfare', '/photos', '/feedbacks', '/disclaimer', '/admin-1277'
+  '/welfare', '/photos', '/feedbacks', '/forms', '/disclaimer', '/admin-1277'
 ]);
 const ID_RE = /^[A-Za-z0-9_-]{20,64}$/;
 const TOKEN_RE = /^[a-f0-9]{64}$/;
@@ -41,6 +41,7 @@ function normalisePath(value) {
   let path = value.toLowerCase().replace(/\.html$/, '');
   if (path === '/index' || path === '') path = '/';
   if (path === '/supportus' || path === '/feedback') path = '/feedbacks';
+  if (path.startsWith('/forms/')) path = '/forms';
   return VALID_ROUTES.has(path) ? path : null;
 }
 
