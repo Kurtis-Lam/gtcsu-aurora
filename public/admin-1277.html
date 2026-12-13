@@ -696,7 +696,7 @@
             <div class="card">
               <div>
                 <h3 class="chart-title">Photo activity log</h3>
-                <p class="chart-sub">Every upload, rename, delete and folder change, with the admin who did it.</p>
+                <p class="chart-sub">Uploads, renames, thumbnail changes, deletes and folder changes, summarised per action, with the admin who did them.</p>
               </div>
               <div class="log-toolbar">
                 <div class="fb-filters" id="plog-filters" role="group" aria-label="Filter by action">
@@ -704,6 +704,7 @@
                   <button class="dest-btn" data-pa="upload" type="button">Uploaded</button>
                   <button class="dest-btn" data-pa="create" type="button">Created</button>
                   <button class="dest-btn" data-pa="rename" type="button">Renamed</button>
+                  <button class="dest-btn" data-pa="thumbnail" type="button">Thumbnails</button>
                   <button class="dest-btn" data-pa="delete" type="button">Deleted</button>
                 </div>
               </div>
@@ -719,7 +720,7 @@
               </div>
               <div class="table-wrap">
                 <table class="log-table">
-                  <thead><tr><th>Time (HKT)</th><th>Admin</th><th>Action</th><th>Item</th><th>Details</th></tr></thead>
+                  <thead><tr><th>Time (HKT)</th><th>Action</th><th>Activity</th></tr></thead>
                   <tbody id="plog-body"></tbody>
                 </table>
               </div>
