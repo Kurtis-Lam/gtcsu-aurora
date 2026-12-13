@@ -1,0 +1,37 @@
+# Instructions for AI assistants
+
+Follow these steps whenever you change files in this repository.
+
+## 1. Choose the version bump
+
+Pick the highest level that applies to the whole set of changes:
+
+- **major**: breaks existing behaviour or data, or needs a manual migration.
+- **minor**: adds a new feature, page or API route.
+- **patch**: fixes a bug, or changes performance, wording or styling.
+- **none**: only docs, comments, CI or developer tooling changed.
+
+For **none**, skip steps 2 and 3.
+
+## 2. Bump the version
+
+Run `node scripts/version.js bump patch|minor|major`. Never edit the version by hand.
+Bump once per delivery. If the top version in `CHANGELOG.md` has not been pushed yet, add to it instead of bumping again. Ask if you cannot tell.
+
+## 3. Write the changelog
+
+Add a section at the top of `CHANGELOG.md`, below the title, in this format:
+
+    ## [x.y.z] - YYYY-MM-DD
+
+    ### Added
+    - One line per change, written for a reader of the release page.
+
+Use `Added`, `Changed`, `Fixed`, `Removed` or `Security`, and only the headings you need.
+Describe only changes actually made. Do not include secrets or personal data.
+
+## 4. Deliver
+
+- Output only the modified files, keeping their repository paths, and a comment-free `git_commands.txt`. Include the files changed by the version bump.
+- In `git_commands.txt`, for each file put `git add <file>` then `git commit` with a detailed message for that file. No co-author or session tags.
+- End with a single `git push`, so the release is built from the complete change.
