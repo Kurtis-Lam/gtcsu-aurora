@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Releases are cut by hand. Nothing here runs on git commit or git push.
+// The version only changes when this script is run. Pushing the bump to main
+// publishes a GitHub release (see .github/workflows/release.yml).
 //
 //   npm run bump patch|minor|major|<x.y.z>
 //   (same as: node scripts/version.js bump patch|minor|major|<x.y.z>)
