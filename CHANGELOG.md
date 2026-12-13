@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.12.0] - 2026-12-13
+
+### Added
+- The admin News tab shows a graph of subscribers and new subscribers over time.
+- The admin Photo Downloads tab shows a graph of photos downloaded and download button presses over time.
+- Each announcement and draft has a "Send me a test" button that emails it only to you, with [TEST] in the subject.
+- Global search (Ctrl+K or Cmd+K) in the admin console finds students, news, forms and photos and jumps to them.
+
 ## [3.11.2] - 2026-12-13
 
 ### Changed
