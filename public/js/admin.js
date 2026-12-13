@@ -28,6 +28,7 @@ import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGener
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
+import { showAdminStatus, hideAdminStatus, resetAdminStatus } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
 import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
@@ -194,6 +195,7 @@ const tabAdminsBtn = document.getElementById('tab-admins-btn');
 const tabNewsBtn = document.getElementById('tab-news-btn');
 const tabFormsBtn = document.getElementById('tab-forms-btn');
 const tabStudentsBtn = document.getElementById('tab-students-btn');
+const tabStatusBtn = document.getElementById('tab-status-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
@@ -204,28 +206,31 @@ const adminsSection = document.getElementById('admins-section');
 const newsSection = document.getElementById('news-section');
 const formsSection = document.getElementById('forms-section');
 const studentsSection = document.getElementById('students-section');
+const statusSection = document.getElementById('status-section');
 
 const ALL_TABS = [
   { btn: tabAnalyticsBtn, section: analyticsSection, onShow: null,
     title: 'Site Analytics', sub: 'Live traffic, engagement and page activity' },
-  { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
-    title: 'Feedback Inbox', sub: 'Messages from students, plus a log of every deletion' },
-  { btn: tabSupportersBtn, section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 15 * 60 * 1000) void loadSupporterList(); },
-    title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again' },
-  { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
-    title: 'Upload Photos', sub: 'Manage the gallery and see who changed what' },
-  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); },
-    title: 'Photo Downloads', sub: 'Audit of every watermarked photo download' },
-  { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
-    title: 'Admins', sub: 'Accounts with access to this console' },
+  { btn: tabStatusBtn, section: statusSection, onShow: () => showAdminStatus({ db, auth }),
+    title: 'Backend Status', sub: 'Live health, ping and latency of everything behind the site' },
   { btn: tabNewsBtn, section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
     title: 'News', sub: 'Write, publish and email announcements' },
   { btn: tabFormsBtn, section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE }),
     title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses' },
+  { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
+    title: 'Photo Gallery', sub: 'Manage the gallery and see who changed what' },
+  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); },
+    title: 'Photo Downloads', sub: 'Audit of every watermarked photo download' },
+  { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
+    title: 'Feedbacks', sub: 'Messages from students, plus a log of every deletion' },
+  { btn: tabSupportersBtn, section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 15 * 60 * 1000) void loadSupporterList(); },
+    title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again' },
   { btn: tabStudentsBtn, section: studentsSection, onShow: () => initAdminStudents(),
-    title: 'Student Lookup', sub: 'Find a student by ID, name, nickname, class teacher or classroom' }
+    title: 'Student Lookup', sub: 'Find a student by ID, name, nickname, class teacher or classroom' },
+  { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
+    title: 'Admins', sub: 'Accounts with access to this console' }
 ];
-const TAB_PHOTOS = ALL_TABS[3];
+const TAB_PHOTOS = ALL_TABS.find(t => t.btn === tabPhotosBtn);
 
 // ---------- Admins tab ----------
 async function loadAdminsList() {
@@ -272,6 +277,7 @@ function activateTab(target) {
   $id('page-sub').textContent = target.sub;
   closeNav();
   window.scrollTo({ top: 0 });
+  if (target.btn !== tabStatusBtn) hideAdminStatus();
   if (target.onShow && !(target === TAB_PHOTOS && photosTabLoaded)) {
     target.onShow();
     if (target === TAB_PHOTOS) photosTabLoaded = true;
@@ -370,6 +376,7 @@ function showLogin() {
 
 function stopListeners() {
   stopAnalyticsPolling();
+  resetAdminStatus();
   if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
   analyticsRetryAttempts = 0;
   analyticsRows = new Map();
