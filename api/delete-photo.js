@@ -12,6 +12,8 @@ function queuePhotoDeletion(db, batch, admin, imageId, image) {
   batch.delete(db.collection('galleryImages').doc(imageId));
   batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_thumb`));
   batch.delete(db.collection('photoDerivativeCache').doc(`${imageId}_view`));
+  // Replaced or removed folder thumbnails are covered by the folder.thumbnail entry.
+  if (image.thumbnailOnly === true) return;
   // Audit trail: written by the server in the same commit as the deletion, so a
   // photo can never be removed without a record of which admin removed it.
   batch.set(db.collection('photoAdminLogs').doc(), {
