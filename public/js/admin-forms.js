@@ -47,7 +47,8 @@ let resp = null;
 let logsState = null;
 let chipSignature = '';
 let chipTimer = null;
-const ui = { view: 'list', filter: 'all', search: '' };
+const ui = { view: 'list', filter: 'all', search: '', openLogs: new Set() };
+const cardLogs = new Map();
 const imageToken = () => ctx.auth.currentUser.getIdToken();
 
 const ACTION_LABELS = {
@@ -201,7 +202,6 @@ function renderListShell() {
     <div class="fm-top">
       <div class="fm-stats" id="fm-stats"></div>
       <div class="fm-top-actions">
-        <button class="nav-btn" type="button" data-act="open-activity">Activity log</button>
         <button class="btn btn-publish" type="button" data-act="new">${ico.plus}<span>New form</span></button>
       </div>
     </div>
@@ -270,9 +270,57 @@ function renderListBody() {
         <button class="nav-btn sm" type="button" data-act="edit" data-id="${esc(form.id)}">Edit</button>
         <button class="nav-btn sm" type="button" data-act="responses" data-id="${esc(form.id)}">Responses</button>
         <button class="nav-btn sm" type="button" data-act="copy-link" data-id="${esc(form.id)}">${ico.copy}<span>Copy link</span></button>
+        <button class="nav-btn sm fm-log-toggle" type="button" data-act="card-log" data-id="${esc(form.id)}" aria-expanded="${ui.openLogs.has(form.id)}">Activity log</button>
       </div>
+      <div class="fm-logs${ui.openLogs.has(form.id) ? ' open' : ''}" data-log-for="${esc(form.id)}"><div class="fm-logs-inner">${cardLogHtml(form.id)}</div></div>
     </article>`;
   }).join('');
+  ui.openLogs.forEach((id) => { if (rows.some((form) => form.id === id)) loadCardLog(id); });
+}
+
+function cardLogHtml(id) {
+  const entry = cardLogs.get(id);
+  if (!entry || (entry.loading && !entry.rows)) return '<p class="fm-hint">Loading…</p>';
+  if (entry.error) return `<p class="fm-hint">Could not load activity. ${esc(entry.error)}</p>`;
+  return formLogListHtml(entry.rows);
+}
+
+function formLogListHtml(rows) {
+  return rows.length
+    ? `<ol class="fm-log-list">${rows.map((row) => `<li><b>${esc(ACTION_LABELS[row.action] || row.action)}</b><span>${esc(row.actorName || row.actorEmail)} · ${esc(formatHkt(row.createdAt))}</span>${detailText(row) ? `<em>${esc(detailText(row))}</em>` : ''}</li>`).join('')}</ol>`
+    : '<p class="fm-hint">No activity recorded yet.</p>';
+}
+
+function paintCardLog(id) {
+  const inner = document.querySelector(`.fm-logs[data-log-for="${CSS.escape(id)}"] .fm-logs-inner`);
+  if (inner) inner.innerHTML = cardLogHtml(id);
+}
+
+async function loadCardLog(id, force = false) {
+  const revision = forms.find((form) => form.id === id)?.revision ?? null;
+  const cached = cardLogs.get(id);
+  if (cached?.loading) return;
+  if (!force && cached && !cached.error && cached.revision === revision) return;
+  cardLogs.set(id, { loading: true, revision, rows: cached?.rows });
+  paintCardLog(id);
+  try {
+    const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), where('target', '==', id)));
+    const rows = snapshot.docs.map((item) => item.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)).slice(0, 100);
+    cardLogs.set(id, { revision, rows });
+  } catch (error) {
+    console.error('Could not load the form log:', error);
+    cardLogs.set(id, { revision, error: error.message || 'Unknown error' });
+  }
+  paintCardLog(id);
+}
+
+function toggleCardLog(id) {
+  const wrap = document.querySelector(`.fm-logs[data-log-for="${CSS.escape(id)}"]`);
+  if (!wrap) return;
+  const open = !wrap.classList.contains('open');
+  wrap.classList.toggle('open', open);
+  document.querySelector(`.fm-log-toggle[data-id="${CSS.escape(id)}"]`)?.setAttribute('aria-expanded', String(open));
+  if (open) { ui.openLogs.add(id); loadCardLog(id, true); } else ui.openLogs.delete(id);
 }
 
 // --------------------------------------------------------- editor model ----
@@ -852,9 +900,7 @@ async function loadFormLog() {
   try {
     const snapshot = await getDocs(query(collection(ctx.db, 'formAdminLogs'), where('target', '==', editor.id)));
     const rows = snapshot.docs.map((item) => item.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)).slice(0, 100);
-    box.innerHTML = rows.length
-      ? `<ol class="fm-log-list">${rows.map((row) => `<li><b>${esc(ACTION_LABELS[row.action] || row.action)}</b><span>${esc(row.actorName || row.actorEmail)} · ${esc(formatHkt(row.createdAt))}</span>${detailText(row) ? `<em>${esc(detailText(row))}</em>` : ''}</li>`).join('')}</ol>`
-      : '<p class="fm-hint">No activity recorded yet.</p>';
+    box.innerHTML = formLogListHtml(rows);
   } catch (error) {
     console.error('Could not load the form log:', error);
     box.textContent = `Could not load activity. ${error.message}`;
@@ -1363,7 +1409,7 @@ async function onClick(event) {
   const target = event.target.closest('[data-act]');
   if (!target) {
     const card = event.target.closest('.fm-card');
-    if (card && ui.view === 'list') startEdit(card.dataset.id);
+    if (card && ui.view === 'list' && !event.target.closest('.fm-logs')) startEdit(card.dataset.id);
     const row = event.target.closest('.fm-trow');
     if (row && resp) openResponseModal(row.dataset.rid);
     return;
@@ -1374,6 +1420,7 @@ async function onClick(event) {
   switch (act) {
     case 'new': openEditor(newEditor()); break;
     case 'open-activity': openActivity(); break;
+    case 'card-log': toggleCardLog(target.dataset.id); break;
     case 'logs-refresh': loadLogs(); break;
     case 'filter':
       ui.filter = target.dataset.filter;
