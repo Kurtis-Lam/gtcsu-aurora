@@ -102,19 +102,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
             <span>Site Analytics</span>
           </button>
-
-          <div class="nav-label">Community</div>
-          <button class="tab-btn" id="tab-feedback-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
-            <span>Feedback Inbox</span>
-          </button>
-          <button class="tab-btn" id="tab-supporters-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            <span>Supporters</span>
-          </button>
-          <button class="tab-btn" id="tab-students-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="8" r="4"/><path d="M3 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M19 8l2 2-2 2"/></svg>
-            <span>Student Lookup</span>
+          <button class="tab-btn" id="tab-status-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>
+            <span>Backend Status</span>
           </button>
 
           <div class="nav-label">Content</div>
@@ -128,13 +118,27 @@
           </button>
           <button class="tab-btn" id="tab-photos-btn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-            <span>Upload Photos</span>
+            <span>Photo Gallery</span>
           </button>
-
-          <div class="nav-label">Security</div>
           <button class="tab-btn" id="tab-photo-audit-btn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
             <span>Photo Downloads</span>
+          </button>
+
+          <div class="nav-label">Community</div>
+          <button class="tab-btn" id="tab-feedback-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+            <span>Feedbacks</span>
+          </button>
+          <button class="tab-btn" id="tab-supporters-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span>Supporters</span>
+          </button>
+
+          <div class="nav-label">Misc.</div>
+          <button class="tab-btn" id="tab-students-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="8" r="4"/><path d="M3 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M19 8l2 2-2 2"/></svg>
+            <span>Student Lookup</span>
           </button>
           <button class="tab-btn" id="tab-admins-btn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -240,6 +244,61 @@
               <div id="destination-filter-container" class="destination-filter-bar" style="margin-bottom:16px;"></div>
               <div class="chart-canvas-container tall"><canvas id="dailyViewsChart"></canvas></div>
             </div>
+          </div>
+        </section>
+
+        <!-- ================  Backend Status  ================ -->
+        <section id="status-section" class="view hidden">
+          <div class="card st-hero" id="st-hero" data-state="checking">
+            <div class="st-hero-row">
+              <div>
+                <h2 class="st-hero-title" id="st-overall" aria-live="polite">Checking the backend…</h2>
+                <p class="chart-sub" id="st-updated">Waiting for the first reply</p>
+              </div>
+              <div class="st-controls">
+                <label class="st-check"><input type="checkbox" id="st-auto" checked> Auto refresh</label>
+                <select id="st-interval" class="select-input" aria-label="Ping interval">
+                  <option value="5000">Every 5s</option>
+                  <option value="10000" selected>Every 10s</option>
+                  <option value="30000">Every 30s</option>
+                  <option value="60000">Every 60s</option>
+                </select>
+                <button class="nav-btn sm" id="st-run" type="button">Run full check</button>
+                <button class="nav-btn sm" id="st-copy" type="button">Copy report</button>
+              </div>
+            </div>
+            <div class="st-strip" id="st-strip" role="img" aria-label="Recent API pings"></div>
+            <p class="chart-sub">Each bar is one API ping, newest on the right. Pinging pauses when you leave this tab.</p>
+          </div>
+
+          <div class="kpi-grid" id="st-kpis"></div>
+
+          <div class="chart-card st-block">
+            <h3 class="chart-title">Latency history <span class="chart-sub" style="display:inline;">(milliseconds)</span></h3>
+            <div class="chart-canvas-container tall"><canvas id="st-chart"></canvas></div>
+          </div>
+
+          <div class="chart-card st-block">
+            <h3 class="chart-title">Services</h3>
+            <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Service</th><th>Checked from</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-services"></tbody></table></div>
+          </div>
+
+          <div class="chart-card st-block">
+            <h3 class="chart-title">API functions</h3>
+            <p class="chart-sub">A harmless preflight request to each route. Nothing is written or sent.</p>
+            <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Route</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-endpoints"></tbody></table></div>
+          </div>
+
+          <div class="st-grid">
+            <div class="chart-card"><h3 class="chart-title">Server runtime</h3><dl class="st-list" id="st-runtime"></dl></div>
+            <div class="chart-card"><h3 class="chart-title">Cloudinary usage</h3><dl class="st-list" id="st-cloudinary"></dl></div>
+            <div class="chart-card"><h3 class="chart-title">Your connection</h3><dl class="st-list" id="st-client"></dl></div>
+            <div class="chart-card"><h3 class="chart-title">Server configuration</h3><p class="chart-sub">Only shows whether each variable is set. Values never leave the server.</p><dl class="st-list" id="st-env"></dl></div>
+          </div>
+
+          <div class="chart-card st-block">
+            <h3 class="chart-title">Status changes this session</h3>
+            <ul class="st-events" id="st-events"></ul>
           </div>
         </section>
 
