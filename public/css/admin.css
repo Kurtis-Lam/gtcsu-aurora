@@ -1188,3 +1188,28 @@ body.news-modal-open *, body.fm-modal-open * { backdrop-filter: none !important;
 .photo-admin-card.is-thumb { border-color: var(--aurora-teal); }
 .log-sentence { line-height: 1.6; color: var(--muted); }
 .log-sentence b { color: #fff; font-weight: 700; overflow-wrap: anywhere; }
+/* =========================================================================
+   BACKEND STATUS
+   ========================================================================= */
+#status-section [data-state="ok"] { --st: var(--aurora-teal); }
+#status-section [data-state="warn"] { --st: var(--amber); }
+#status-section [data-state="down"] { --st: var(--aurora-red); }
+#status-section [data-state="off"], #status-section [data-state="checking"] { --st: rgba(228, 247, 243, 0.42); }
+.st-hero { margin-bottom: 20px; border-top: 3px solid var(--st); }
+.st-hero-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.st-hero-title { font-size: 1.45rem; color: var(--st); }
+.st-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.st-check { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+.st-strip { display: flex; align-items: flex-end; justify-content: flex-end; gap: 3px; height: 56px; overflow: hidden; }
+.st-strip span { flex: 1; max-width: 12px; min-width: 2px; border-radius: 3px 3px 0 0; background: var(--st); }
+.st-block { margin-bottom: 18px; gap: 12px; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 18px; margin-bottom: 18px; align-items: start; }
+.st-table { min-width: 640px; }
+.st-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--st); color: var(--st); font-size: 0.7rem; font-weight: 800; white-space: nowrap; }
+.st-list { margin: 10px 0 0; }
+.st-list > div { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 0.8rem; }
+.st-list dt { color: var(--muted); flex: none; max-width: 60%; overflow-wrap: anywhere; }
+.st-list dd { margin: 0; text-align: right; color: #fff; min-width: 0; overflow-wrap: anywhere; }
+.st-events { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 0.82rem; }
+.st-events li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.st-events time { margin-left: auto; color: var(--faint); font-size: 0.74rem; }
