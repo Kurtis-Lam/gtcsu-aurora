@@ -1,6 +1,7 @@
 import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken, clientIp } from './_lib/http.js';
 import { collectStatus } from './_lib/status.js';
+import { isCronRequest, recordSample, readHistory } from './_lib/history.js';
 import { verifiedAdmin } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
@@ -81,6 +82,18 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, time: Date.now(), region: process.env.VERCEL_REGION || null });
   }
 
+  if (view === 'record') {
+    if (!isCronRequest(bearerToken(req))) return res.status(403).json({ error: 'Forbidden' });
+    const limit = await takeRateLimit(null, RATE_LIMITS.adminRecord, 'cron');
+    if (!limit.allowed) return res.status(429).json({ error: 'Recorded too recently.' });
+    try {
+      return res.status(200).json({ ok: true, ...(await recordSample()) });
+    } catch (err) {
+      console.error('status record error:', err?.code || '', err.message);
+      return res.status(503).json({ error: 'Could not record the sample.' });
+    }
+  }
+
   if (!(await verifyRequestAppCheck(req, res))) return;
 
   try {
@@ -95,6 +108,15 @@ export default async function handler(req, res) {
         return res.status(429).json({ error: 'Too many status checks. Wait a moment and try again.' });
       }
       return res.status(200).json(await collectStatus({ deep: req.query?.deep === '1', authMs: Date.now() - authStartedAt }));
+    }
+
+    if (view === 'history') {
+      const limit = await takeRateLimit(null, RATE_LIMITS.adminStatus, String(caller.uid));
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+        return res.status(429).json({ error: 'Too many history requests. Wait a moment and try again.' });
+      }
+      return res.status(200).json(await readHistory(Number(req.query?.days)));
     }
 
     const { auth, db } = getServices();
