@@ -121,8 +121,8 @@ service cloud.firestore {
     match /photoAdminLogs/{id} {
       allow read: if isAdmin();
       allow create: if isValidAdminLog([
-        'photo.upload', 'photo.rename', 'photo.delete',
-        'folder.create', 'folder.rename', 'folder.delete'
+        'photo.upload', 'photo.rename', 'photo.massrename', 'photo.delete',
+        'folder.create', 'folder.rename', 'folder.delete', 'folder.thumbnail'
       ]);
       allow update, delete: if false;
     }
