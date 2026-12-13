@@ -3,7 +3,12 @@ import { API_BASE, apiFetch } from './api-config.js';
 import { getAppCheckToken } from './firebase-config.js';
 import { APP_VERSION, LAST_UPDATED } from './info.js';
 
-const HISTORY_SIZE = 60;
+const HISTORY_SIZE = 360;
+const STRIP_SIZE = 60;
+const STORAGE_KEY = 'aurora-admin-status-v1';
+const CLOUD_KEY = 'aurora-admin-status-cloud-v1';
+const CLOUD_CACHE_MS = 5 * 60 * 1000;
+const SAVED_FIELDS = ['history', 'report', 'reportRoundTrip', 'reportError', 'clockSkew', 'fullAt', 'region', 'events', 'overall', 'client'];
 const FULL_CHECK_EVERY_MS = 5 * 60 * 1000;
 const PING_TIMEOUT_MS = 10000;
 const SLOW_MS = 1200;
@@ -42,7 +47,42 @@ let fullTimer = null;
 let pinging = false;
 let checking = false;
 let generation = 0;
-let state = freshState();
+let cloudChart = null;
+let cloudDays = 1;
+let state = loadState();
+
+function readStorage(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    console.warn('Could not save status history:', error?.message || error);
+  }
+}
+
+function loadState() {
+  const next = freshState();
+  const saved = readStorage(STORAGE_KEY);
+  if (!saved || !Array.isArray(saved.history)) return next;
+  for (const field of SAVED_FIELDS) if (saved[field] !== undefined) next[field] = saved[field];
+  next.services = new Map(saved.services || []);
+  next.endpoints = new Map(saved.endpoints || []);
+  return next;
+}
+
+function saveState() {
+  const saved = Object.fromEntries(SAVED_FIELDS.map((field) => [field, state[field]]));
+  saved.services = [...state.services];
+  saved.endpoints = [...state.endpoints];
+  writeStorage(STORAGE_KEY, saved);
+}
 
 function freshState() {
   return {
@@ -298,7 +338,7 @@ function renderHero(summary) {
     ? `Last ping ${formatTime(last.at)}${state.fullAt ? `, last full check ${formatTime(state.fullAt)}` : ''}${state.reportError ? `. ${state.reportError}` : ''}`
     : 'Waiting for the first reply';
   const peak = Math.max(summary.max || 0, 400);
-  $('st-strip').innerHTML = state.history.map((h) => {
+  $('st-strip').innerHTML = state.history.slice(-STRIP_SIZE).map((h) => {
     const key = h.api === null ? 'down' : latencyState(h.api);
     const height = h.api === null ? 100 : Math.max(12, Math.round((h.api / peak) * 100));
     return `<span data-state="${key}" style="height:${height}%" title="${escapeHtml(`${formatTime(h.at)}: ${h.api === null ? h.error : `${h.api} ms`}`)}"></span>`;
@@ -328,7 +368,7 @@ function renderKpis(summary) {
 function renderTables() {
   const serviceRow = (from) => ([id, name]) => {
     const s = state.services.get(id) || { state: 'checking', latencyMs: null, detail: 'Press Run full check' };
-    return `<tr><td>${escapeHtml(name)}</td><td>${from}</td><td>${pill(s.state)}</td><td>${ms(s.latencyMs)}</td><td>${escapeHtml(s.detail)}</td></tr>`;
+    return `<tr><td>${escapeHtml(name)}<small>${from}</small></td><td>${pill(s.state)}</td><td>${ms(s.latencyMs)}</td><td>${escapeHtml(s.detail)}</td></tr>`;
   };
   $('st-services').innerHTML = SERVER_SERVICES.map(serviceRow('Server')).join('') + BROWSER_SERVICES.map(serviceRow('Browser')).join('');
   $('st-endpoints').innerHTML = ROUTES.map((route) => {
@@ -400,8 +440,90 @@ function renderDetails() {
       : '<span class="st-pill" data-state="off">Optional, not set</span>'}</dd></div>`).join('') : emptyList('Not loaded yet');
 
   $('st-events').innerHTML = state.events.length
-    ? state.events.map((e) => `<li>${pill(e.key)}<span>${escapeHtml(e.text)}</span><time>${escapeHtml(formatTime(e.at))}</time></li>`).join('')
+    ? state.events.slice(0, 10).map((e) => `<li>${pill(e.key)}<span>${escapeHtml(e.text)}</span><time>${escapeHtml(formatTime(e.at))}</time></li>`).join('')
     : '<li>No changes yet.</li>';
+}
+
+const line = (label, color, data) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 1, tension: 0.25 });
+
+function lineChart(id, labels, datasets) {
+  return new window.Chart($(id), {
+    type: 'line',
+    data: { labels, datasets },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 0 } }, y: { beginAtZero: true } } }
+  });
+}
+
+function bucketSamples(samples, days) {
+  if (!samples.length) return [];
+  const step = days === 7 ? 1800 : 300;
+  const buckets = new Map();
+  for (const sample of samples) {
+    const key = Math.floor(sample[0] / step);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(sample);
+  }
+  const first = Math.floor(samples[0][0] / step);
+  const last = Math.floor(samples.at(-1)[0] / step);
+  return Array.from({ length: last - first + 1 }, (_, i) => {
+    const rows = buckets.get(first + i) || [];
+    const averages = [1, 2, 3, 4].map((column) => {
+      const values = rows.map((row) => row[column]).filter((v) => v >= 0);
+      return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
+    });
+    return [(first + i) * step, ...averages];
+  });
+}
+
+function renderCloud(data, message = '') {
+  const samples = data?.samples || [];
+  for (const button of document.querySelectorAll('#st-range [data-days]')) {
+    button.classList.toggle('active', Number(button.dataset.days) === cloudDays);
+  }
+  if (message) {
+    $('st-cloud-note').textContent = message;
+  } else if (!samples.length) {
+    $('st-cloud-note').textContent = 'No samples yet. Set CRON_SECRET in Vercel, then create a job at cron-job.org that calls /api/list-admins?view=record every 5 minutes.';
+  } else {
+    const good = samples.filter((s) => s.slice(1).every((v) => v >= 0)).length;
+    const expected = Math.max(samples.length, Math.round((samples.at(-1)[0] - samples[0][0]) / 300) + 1);
+    $('st-cloud-note').textContent = `${samples.length} samples, ${Math.round((good / samples.length) * 1000) / 10}% fully healthy, about ${expected - samples.length} missed. Last one ${formatTime(samples.at(-1)[0] * 1000)}.`;
+  }
+  if (!window.Chart) return;
+  const rows = bucketSamples(samples, cloudDays);
+  const labels = rows.map((row) => new Date(row[0] * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false, ...(cloudDays === 7 ? { day: '2-digit', month: '2-digit' } : {}), hour: '2-digit', minute: '2-digit' }));
+  const datasets = [['API', '#2fe6b8'], ['Website', '#9a97f5'], ['Sign-in', '#ffc857'], ['Cloudinary', '#6ec3ff']]
+    .map(([label, color], i) => line(label, color, rows.map((row) => row[i + 1])));
+  cloudChart?.destroy();
+  cloudChart = lineChart('st-cloud-chart', labels, datasets);
+}
+
+async function loadCloud() {
+  if (!active || !context?.auth.currentUser) return;
+  const days = cloudDays;
+  const run = generation;
+  const key = `${CLOUD_KEY}-${days}`;
+  const cached = readStorage(key);
+  if (cached) renderCloud(cached.data);
+  if (cached && Date.now() - cached.at < CLOUD_CACHE_MS) return;
+  const result = await timed(async () => {
+    const token = await context.auth.currentUser.getIdToken();
+    const response = await apiFetch(`${API_BASE}/api/list-admins?view=history&days=${days}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    if (!Array.isArray(data.samples)) throw new Error('Deploy the latest API to see saved history');
+    return data;
+  }, 20000);
+  if (run !== generation || days !== cloudDays) return;
+  if (!result.ok) {
+    renderCloud(cached?.data, result.error);
+    return;
+  }
+  writeStorage(key, { at: Date.now(), data: result.value });
+  renderCloud(result.value);
 }
 
 function renderChart() {
@@ -410,12 +532,7 @@ function renderChart() {
   const api = state.history.map((h) => h.api);
   const hosting = state.history.map((h) => h.hosting);
   if (!chart) {
-    const line = (label, color, data) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 2, tension: 0.25 });
-    chart = new window.Chart($('st-chart'), {
-      type: 'line',
-      data: { labels, datasets: [line('API', '#2fe6b8', api), line('Website hosting', '#9a97f5', hosting)] },
-      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true } } }
-    });
+    chart = lineChart('st-chart', labels, [line('API', '#2fe6b8', api), line('Website hosting', '#9a97f5', hosting)]);
     return;
   }
   chart.data.labels = labels;
@@ -432,6 +549,7 @@ function render() {
   renderTables();
   renderDetails();
   renderChart();
+  saveState();
 }
 
 async function copyReport() {
@@ -462,8 +580,12 @@ function resume() {
   else if ($('st-auto').checked) void pingCycle().then(schedulePing);
   clearInterval(fullTimer);
   fullTimer = setInterval(() => {
-    if ($('st-auto').checked && !document.hidden) void fullCheck();
+    if ($('st-auto').checked && !document.hidden) {
+      void fullCheck();
+      void loadCloud();
+    }
   }, FULL_CHECK_EVERY_MS);
+  void loadCloud();
 }
 
 function pause() {
@@ -475,6 +597,12 @@ function bind() {
   if (bound) return;
   bound = true;
   $('st-run').addEventListener('click', () => void fullCheck({ deep: true, routes: true }));
+  $('st-range').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-days]');
+    if (!button) return;
+    cloudDays = Number(button.dataset.days);
+    void loadCloud();
+  });
   $('st-copy').addEventListener('click', () => void copyReport());
   $('st-auto').addEventListener('change', () => ($('st-auto').checked ? resume() : pause()));
   $('st-interval').addEventListener('change', schedulePing);
@@ -500,9 +628,18 @@ export function hideAdminStatus() {
 export function resetAdminStatus() {
   hideAdminStatus();
   generation += 1;
-  state = freshState();
-  if (chart) {
-    chart.destroy();
-    chart = null;
+  state = loadState();
+  chart?.destroy();
+  cloudChart?.destroy();
+  chart = null;
+  cloudChart = null;
+}
+
+export function clearAdminStatusHistory() {
+  try {
+    for (const key of [STORAGE_KEY, `${CLOUD_KEY}-1`, `${CLOUD_KEY}-7`]) localStorage.removeItem(key);
+  } catch (error) {
+    console.warn('Could not clear status history:', error?.message || error);
   }
+  state = freshState();
 }
