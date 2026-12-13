@@ -12,6 +12,7 @@ const SAVED_FIELDS = ['history', 'report', 'reportRoundTrip', 'reportError', 'cl
 const FULL_CHECK_EVERY_MS = 5 * 60 * 1000;
 const PING_TIMEOUT_MS = 10000;
 const SLOW_MS = 1200;
+const ROUTE_SLOW_MS = 3000;
 const ROUTES = [
   'delete-photo', 'feedback', 'list-admins', 'list-photos', 'pageview', 'photo-download',
   'photo-image', 'publish-news', 'sign-upload', 'submit-form', 'support', 'unsubscribe-news'
@@ -117,8 +118,8 @@ async function timed(task, timeoutMs = PING_TIMEOUT_MS) {
   }
 }
 
-function latencyState(ms) {
-  return ms > SLOW_MS ? 'warn' : 'ok';
+function latencyState(ms, limit = SLOW_MS) {
+  return ms > limit ? 'warn' : 'ok';
 }
 
 async function pingApi() {
@@ -227,7 +228,7 @@ async function probeEndpoints(run) {
     });
     if (run !== generation) return;
     state.endpoints.set(route, result.ok
-      ? { state: latencyState(result.ms), latencyMs: result.ms, detail: `HTTP ${result.value}` }
+      ? { state: latencyState(result.ms, ROUTE_SLOW_MS), latencyMs: result.ms, detail: `HTTP ${result.value}` }
       : { state: 'down', latencyMs: null, detail: result.error });
   }));
 }
