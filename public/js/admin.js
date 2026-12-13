@@ -28,7 +28,7 @@ import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGener
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
-import { showAdminStatus, hideAdminStatus, resetAdminStatus } from './admin-status.js';
+import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
 import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
@@ -435,6 +435,7 @@ onAuthStateChanged(auth, async (user) => {
     clearAnalyticsCache();
     clearGalleryCache();
     forgetStudentRosterCache();
+    clearAdminStatusHistory();
     $id('admin-view').classList.add('hidden');
     Boot.finish(null, () => { if (seq === authSeq) showLogin(); }, { quick: true, text: 'Ready to sign in.' });
     return;
