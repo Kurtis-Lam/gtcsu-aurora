@@ -31,6 +31,8 @@ import { initAdminStudents } from './admin-students.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
+import { loadDownloadTrend } from './admin-trends.js';
+import { initAdminSearch } from './admin-search.js';
 import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
@@ -219,7 +221,7 @@ const ALL_TABS = [
     title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses' },
   { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
     title: 'Photo Gallery', sub: 'Manage the gallery and see who changed what' },
-  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); },
+  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); void loadDownloadTrend(db); },
     title: 'Photo Downloads', sub: 'Audit of every watermarked photo download' },
   { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
     title: 'Feedbacks', sub: 'Messages from students, plus a log of every deletion' },
@@ -285,6 +287,22 @@ function activateTab(target) {
 }
 
 ALL_TABS.forEach(t => t.btn.addEventListener('click', () => activateTab(t)));
+
+initAdminSearch({ db, auth });
+window.addEventListener('aurora:open-photo', async event => {
+  const id = event.detail;
+  activateTab(TAB_PHOTOS);
+  $id('photos-subtab-library').click();
+  for (let tries = 0; tries < 100; tries++) {
+    const img = allImages.find(item => item.id === id);
+    if (img) {
+      openFolder(img.folderId || UNSORTED);
+      void openPhotoViewer(id);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+});
 
 const logsModal = document.getElementById('logs-modal');
 const openCardBtn = document.getElementById('open-logs-modal-card');
