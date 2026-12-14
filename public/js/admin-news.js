@@ -46,52 +46,52 @@ const fieldElements = {
 };
 const messages = {
   en: {
-    loading:'Loading announcements…', loadFailed:'Could not load announcements.',
-    empty:'No announcements or drafts yet.', published:'Published', deleted:'Deleted',
-    draft:'Draft', edit:'Edit', remove:'Delete', restore:'Restore', logs:'Activity log',
-    save:'Saving draft…', saved:'Draft saved automatically.', saveFailed:'Draft could not be saved.',
-    publishing:'Publishing…', confirmPublish:'Publish this announcement? Students will be able to read it immediately.',
-    confirmPublishEdit:'Publish the edited announcement? The old version will be permanently deleted and the new version will be published as a new announcement. No email is sent until you press Send email.',
-    confirmPublishTitle:'Publish announcement', confirmDeleteTitle:'Delete announcement', confirmRestoreTitle:'Restore announcement',
-    confirmDraftTitle:'Delete draft', confirmDraft:'Permanently delete this draft?', notice:'Notice', publish:'Publish',
-    missing:'Complete both language titles and announcement texts before publishing.',
-    confirmDelete:'Move this announcement to deleted items?', confirmRestore:'Restore and republish this announcement?',
-    ok:'OK', cancel:'Cancel',
-    sendEmail:'Send email', sentEmail:'Sent', resumeEmail:'Resume sending', sendingEmail:'Sending…',
-    confirmSendTitle:'Send this announcement by email?',
-    confirmSend:n => `It will be emailed to ${n} active subscriber${n === 1 ? '' : 's'}. This can only be done once and cannot be undone or resent.`,
-    sentInfoTitle:'Email already sent',
-    sentInfo:(who,when) => `This announcement was emailed by ${who} on ${when}. Emails can only be sent once, so it cannot be sent again.`,
-    inProgress:(who) => `${who} is sending this email right now. Please check again in a minute.`,
-    emailResult:(sent,failed,skipped) => `Email delivery: ${sent} sent, ${failed} failed, ${skipped} already delivered.`,
-    emailPartial:left => `Sending paused with ${left} recipient${left === 1 ? '' : 's'} left. Press Resume sending to finish. Nobody receives it twice.`,
-    emailNone:'Nothing was delivered, so this email is not marked as sent. You can try again.',
-    emailFailed:'Could not send the emails. Nothing was marked as sent, so you can try again.',
-    viewResults:'Results', resultsTitle:'Email results', startingSend:'Starting…',
-    progressText:(done,total) => `Sending ${done} of ${total}`,
-    resultSent:'This announcement was emailed to all subscribers.',
-    resultPartial:left => `Sending paused with ${left} recipient${left === 1 ? '' : 's'} left. Press Resume sending to finish.`,
-    resultFailed:'Nothing was delivered, so this email is not marked as sent.',
-    resultManual:'Marked as sent manually with the offline script. No delivery numbers were recorded.',
-    resultBy:(who,when) => `Sent by ${who} on ${when}.`,
-    resultRun:(sent,skipped) => `${sent} sent in the last run, ${skipped} had already received it.`,
-    resultTook:seconds => `Took ${seconds} second${seconds === 1 ? '' : 's'}.`,
-    failedHeading:n => `Failed recipients (${n})`,
-    failedMore:n => `…and ${n} more not listed.`,
-    attachNone:'No form', formClosedTag:'closed', formDraftTag:'draft',
-    noLogs:'No activity has been recorded.', saveFirst:'Start typing to create an auto-saved draft.',
-    subscribers:'News subscribers', subActive:'active', subLoading:'Loading subscribers…',
-    subFailed:'Could not load subscribers.', subSearch:'Search email, student ID, class, nickname, teacher or name…', subRefresh:'Refresh',
-    subFilterActive:'Active only', subFilterUnsub:'Unsubscribed only', subFilterAll:'All',
-    subStatActive:'Active subscribers', subStatUnsub:'Unsubscribed', subStatTotal:'Total sign-ups',
-    subEmail:'Email', subLanguage:'Language', subStatus:'Status', subSince:'Subscribed on', subUntil:'Unsubscribed on',
-    subStatusActive:'Subscribed', subStatusOff:'Unsubscribed', subEmpty:'No subscribers match.',
-    subShowing:(shown,total) => `Showing ${shown} of ${total}`
+    loading: 'Loading announcements…', loadFailed: 'Could not load announcements.',
+    empty: 'No announcements or drafts yet.', published: 'Published', deleted: 'Deleted',
+    draft: 'Draft', edit: 'Edit', remove: 'Delete', restore: 'Restore', logs: 'Activity log',
+    save: 'Saving draft…', saved: 'Draft saved automatically.', saveFailed: 'Draft could not be saved.',
+    publishing: 'Publishing…', confirmPublish: 'Publish this announcement? Students will be able to read it immediately.',
+    confirmPublishEdit: 'Publish the edited announcement? The old version will be permanently deleted and the new version will be published as a new announcement. No email is sent until you press Send email.',
+    confirmPublishTitle: 'Publish announcement', confirmDeleteTitle: 'Delete announcement', confirmRestoreTitle: 'Restore announcement',
+    confirmDraftTitle: 'Delete draft', confirmDraft: 'Permanently delete this draft?', notice: 'Notice', publish: 'Publish',
+    missing: 'Complete both language titles and announcement texts before publishing.',
+    confirmDelete: 'Move this announcement to deleted items?', confirmRestore: 'Restore and republish this announcement?',
+    ok: 'OK', cancel: 'Cancel',
+    sendEmail: 'Send email', sentEmail: 'Sent', resumeEmail: 'Resume sending', sendingEmail: 'Sending…',
+    confirmSendTitle: 'Send this announcement by email?',
+    confirmSend: n => `It will be emailed to ${n} active subscriber${n === 1 ? '' : 's'}. This can only be done once and cannot be undone or resent.`,
+    sentInfoTitle: 'Email already sent',
+    sentInfo: (who, when) => `This announcement was emailed by ${who} on ${when}. Emails can only be sent once, so it cannot be sent again.`,
+    inProgress: (who) => `${who} is sending this email right now. Please check again in a minute.`,
+    emailResult: (sent, failed, skipped) => `Email delivery: ${sent} sent, ${failed} failed, ${skipped} already delivered.`,
+    emailPartial: left => `Sending paused with ${left} recipient${left === 1 ? '' : 's'} left. Press Resume sending to finish. Nobody receives it twice.`,
+    emailNone: 'Nothing was delivered, so this email is not marked as sent. You can try again.',
+    emailFailed: 'Could not send the emails. Nothing was marked as sent, so you can try again.',
+    viewResults: 'Results', resultsTitle: 'Email results', startingSend: 'Starting…',
+    progressText: (done, total) => `Sending ${done} of ${total}`,
+    resultSent: 'This announcement was emailed to all subscribers.',
+    resultPartial: left => `Sending paused with ${left} recipient${left === 1 ? '' : 's'} left. Press Resume sending to finish.`,
+    resultFailed: 'Nothing was delivered, so this email is not marked as sent.',
+    resultManual: 'Marked as sent manually with the offline script. No delivery numbers were recorded.',
+    resultBy: (who, when) => `Sent by ${who} on ${when}.`,
+    resultRun: (sent, skipped) => `${sent} sent in the last run, ${skipped} had already received it.`,
+    resultTook: seconds => `Took ${seconds} second${seconds === 1 ? '' : 's'}.`,
+    failedHeading: n => `Failed recipients (${n})`,
+    failedMore: n => `…and ${n} more not listed.`,
+    attachNone: 'No form', formClosedTag: 'closed', formDraftTag: 'draft',
+    noLogs: 'No activity has been recorded.', saveFirst: 'Start typing to create an auto-saved draft.',
+    subscribers: 'News subscribers', subActive: 'active', subLoading: 'Loading subscribers…',
+    subFailed: 'Could not load subscribers.', subSearch: 'Search email, student ID, class, nickname, teacher or name…', subRefresh: 'Refresh',
+    subFilterActive: 'Active only', subFilterUnsub: 'Unsubscribed only', subFilterAll: 'All',
+    subStatActive: 'Active subscribers', subStatUnsub: 'Unsubscribed', subStatTotal: 'Total sign-ups',
+    subEmail: 'Email', subLanguage: 'Language', subStatus: 'Status', subSince: 'Subscribed on', subUntil: 'Unsubscribed on',
+    subStatusActive: 'Subscribed', subStatusOff: 'Unsubscribed', subEmpty: 'No subscribers match.',
+    subShowing: (shown, total) => `Showing ${shown} of ${total}`
   }
 };
 
 const t = () => messages.en;
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // Short, readable ID shown on every announcement. Older announcements that were
 // published before codes existed use the first characters of their document ID,
@@ -199,7 +199,7 @@ function askConfirm({ title, message, confirmText = t().ok, cancelText = t().can
   });
 }
 
-const showNotice = message => askConfirm({ title:t().notice, message, hideCancel:true });
+const showNotice = message => askConfirm({ title: t().notice, message, hideCancel: true });
 
 function scheduleSave() {
   if (!editor) return;
@@ -231,8 +231,8 @@ async function saveDraft() {
       } else {
         const draftRef = await addDoc(collection(services.db, 'newsDrafts'), {
           ...payload,
-          createdAt:serverTimestamp(),
-          createdBy:services.auth.currentUser?.email || ''
+          createdAt: serverTimestamp(),
+          createdBy: services.auth.currentUser?.email || ''
         });
         targetEditor.draftId = draftRef.id;
       }
@@ -256,7 +256,7 @@ async function saveDraft() {
 
 async function loadDrafts() {
   const snapshot = await getDocs(collection(services.db, 'newsDrafts'));
-  return snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
 }
 
 async function loadNewsData() {
@@ -269,9 +269,9 @@ async function loadNewsData() {
       getDocs(collection(services.db, 'forms')).catch(() => null),
       getDocs(collection(services.db, 'newsEmailStatus')).catch(() => null)
     ]);
-    newsItems = newsSnapshot.docs.map(item => ({ id:item.id, ...item.data() }));
-    drafts = draftSnapshot.docs.map(item => ({ id:item.id, ...item.data() }));
-    if (formSnapshot) allForms = formSnapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+    newsItems = newsSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    drafts = draftSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    if (formSnapshot) allForms = formSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
     if (statusSnapshot) emailStatus = new Map(statusSnapshot.docs.map(item => [item.id, item.data()]));
     renderNewsList();
     preloadAllLogs();
@@ -289,7 +289,7 @@ async function loadNewsData() {
 const formatDate = value => {
   const ms = timeMillis(value);
   if (!ms) return '—';
-  return new Date(ms).toLocaleString('en-HK', { dateStyle:'medium', timeStyle:'short' });
+  return new Date(ms).toLocaleString('en-HK', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 async function loadSubscribers() {
@@ -297,7 +297,7 @@ async function loadSubscribers() {
   if (table && !subscribersLoaded) table.innerHTML = `<div class="news-sub-empty">${escapeHtml(t().subLoading)}</div>`;
   try {
     const snapshot = await getDocs(collection(services.db, 'newsSubscriptions'));
-    subscribers = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+    subscribers = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
     subscribersError = '';
     subscribersLoaded = true;
   } catch (error) {
@@ -396,6 +396,7 @@ function emailButton(item) {
   const results = hasResults(status) && status.status !== 'sent'
     ? `<button class="nav-btn" data-results-news="${id}">${escapeHtml(t().viewResults)}</button>` : '';
   if (status?.status === 'sent') return `<button class="nav-btn nx-sent" data-email-news="${id}">&#10003; ${escapeHtml(t().sentEmail)}</button>`;
+  if (!services.can('news.send')) return results;
   if (status?.status === 'partial') return `${results}<button class="nav-btn" data-email-news="${id}"${busy}>${escapeHtml(t().resumeEmail)}${Number.isFinite(status.remaining) ? ` (${status.remaining})` : ''}</button>`;
   if (isSendingNow(item.id, status)) return `<button class="nav-btn" data-email-news="${id}" disabled>${escapeHtml(t().sendingEmail)}</button>`;
   return `${results}<button class="nav-btn nx-send" data-email-news="${id}"${busy}>${escapeHtml(t().sendEmail)}</button>`;
@@ -460,10 +461,10 @@ function renderNewsList() {
   renderNewsStats();
   const needle = newsSearch.trim().toLowerCase();
   const matches = item => !needle || `${item.titleEn || ''} ${item.titleZh || ''}`.toLowerCase().includes(needle);
-  const sortedNews = [...newsItems].sort((a,b) => timeMillis(b.updatedAt) - timeMillis(a.updatedAt))
+  const sortedNews = [...newsItems].sort((a, b) => timeMillis(b.updatedAt) - timeMillis(a.updatedAt))
     .filter(item => matches(item) || (needle && codeOf(item).toLowerCase().includes(needle)))
     .filter(item => newsFilter === 'all' || (newsFilter === 'published' && item.deleted !== true) || (newsFilter === 'deleted' && item.deleted === true));
-  const sortedDrafts = [...drafts].sort((a,b) => timeMillis(b.updatedAt) - timeMillis(a.updatedAt))
+  const sortedDrafts = [...drafts].sort((a, b) => timeMillis(b.updatedAt) - timeMillis(a.updatedAt))
     .filter(matches)
     .filter(() => newsFilter === 'all' || newsFilter === 'drafts');
 
@@ -471,6 +472,9 @@ function renderNewsList() {
     list.innerHTML = `<div class="fm-empty">${escapeHtml(newsItems.length || drafts.length ? 'Nothing matches.' : t().empty)}</div>`;
     return;
   }
+
+  const canWrite = services.can('news.write');
+  const canTest = canWrite || services.can('news.send');
 
   const draftCards = sortedDrafts.map(draft => {
     const form = draft.formId ? formById(draft.formId) : null;
@@ -481,7 +485,7 @@ function renderNewsList() {
         <p class="nx-sub">${escapeHtml(draft.newsId ? 'Editing a published announcement' : 'New announcement draft')}</p>
         ${form ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(form.title || 'Untitled form')}</span></div>` : ''}
       </div>
-      <div class="nx-actions"><button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button><button class="nav-btn" data-test-news="${escapeHtml(draft.id)}" data-test-draft="1">Send me a test</button><button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button></div>
+      <div class="nx-actions">${canWrite ? `<button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button>` : ''}${canTest ? `<button class="nav-btn" data-test-news="${escapeHtml(draft.id)}" data-test-draft="1">Send me a test</button>` : ''}${canWrite ? `<button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button>` : ''}</div>
     </article>`;
   }).join('');
 
@@ -503,10 +507,10 @@ function renderNewsList() {
         ${removed ? '' : progressHtml(item)}
       </div>
       <div class="nx-actions">
-        <button class="nav-btn" data-edit-news="${id}">${escapeHtml(t().edit)}</button>
+        ${canWrite ? `<button class="nav-btn" data-edit-news="${id}">${escapeHtml(t().edit)}</button>` : ''}
         ${removed
-          ? `<button class="nav-btn" data-restore-news="${id}">${escapeHtml(t().restore)}</button>`
-          : `${emailButton(item)}<button class="nav-btn" data-test-news="${id}">Send me a test</button><button class="nav-btn nav-btn-danger" data-delete-news="${id}">${escapeHtml(t().remove)}</button>`}
+        ? (canWrite ? `<button class="nav-btn" data-restore-news="${id}">${escapeHtml(t().restore)}</button>` : '')
+        : `${emailButton(item)}${canTest ? `<button class="nav-btn" data-test-news="${id}">Send me a test</button>` : ''}${canWrite ? `<button class="nav-btn nav-btn-danger" data-delete-news="${id}">${escapeHtml(t().remove)}</button>` : ''}`}
         <button class="nav-btn nx-log-toggle" data-show-logs="${id}" aria-expanded="${openLogs.has(item.id)}">${escapeHtml(t().logs)}</button>
       </div>
       <div class="nx-logs${openLogs.has(item.id) ? ' open' : ''}" data-log-wrap="${id}"><div class="nx-logs-inner"><ol class="news-log-list" data-log-list="${id}">${logItemsHtml(item.id)}</ol></div></div>
@@ -516,12 +520,12 @@ function renderNewsList() {
 }
 
 function startNewDraft() {
-  showEditor({ newsId:null, draftId:null });
+  showEditor({ newsId: null, draftId: null });
 }
 
 function editDraft(draftId) {
   const draft = drafts.find(item => item.id === draftId);
-  if (draft) showEditor({ newsId:draft.newsId || null, draftId:draft.id }, draft);
+  if (draft) showEditor({ newsId: draft.newsId || null, draftId: draft.id }, draft);
 }
 
 function editNews(newsId) {
@@ -529,14 +533,14 @@ function editNews(newsId) {
   if (!article) return;
   const existingDraft = drafts.find(item => item.newsId === newsId);
   showEditor(
-    { newsId, draftId:existingDraft?.id || null },
+    { newsId, draftId: existingDraft?.id || null },
     existingDraft || article
   );
 }
 
 async function actorDetails() {
   const user = services.auth.currentUser;
-  return { actorName:user?.displayName || user?.email || 'Admin', actorEmail:user?.email || '' };
+  return { actorName: user?.displayName || user?.email || 'Admin', actorEmail: user?.email || '' };
 }
 
 async function publishDraft() {
@@ -548,9 +552,9 @@ async function publishDraft() {
   }
   const oldId = editor.newsId || null;
   const confirmed = await askConfirm({
-    title:t().confirmPublishTitle,
-    message:oldId ? t().confirmPublishEdit : t().confirmPublish,
-    confirmText:t().publish
+    title: t().confirmPublishTitle,
+    message: oldId ? t().confirmPublishEdit : t().confirmPublish,
+    confirmText: t().publish
   });
   if (!confirmed) return;
   $('news-publish-btn').disabled = true;
@@ -565,20 +569,20 @@ async function publishDraft() {
     batch.set(articleRef, {
       ...values,
       newsCode,
-      formId:attachedForm?.id || null,
-      formTitle:attachedForm?.title || null,
-      status:'published',
-      deleted:false,
-      revision:1,
-      updatedAt:serverTimestamp(),
-      createdAt:serverTimestamp(),
-      publishedAt:serverTimestamp()
+      formId: attachedForm?.id || null,
+      formTitle: attachedForm?.title || null,
+      status: 'published',
+      deleted: false,
+      revision: 1,
+      updatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      publishedAt: serverTimestamp()
     });
     batch.set(doc(collection(articleRef, 'logs')), {
-      action:oldId ? 'edited' : 'announced',
+      action: oldId ? 'edited' : 'announced',
       actorName,
       actorEmail,
-      timestamp:serverTimestamp()
+      timestamp: serverTimestamp()
     });
     if (oldId) {
       const oldRef = doc(services.db, 'news', oldId);
@@ -600,7 +604,7 @@ async function publishDraft() {
 }
 
 async function removeDraft(draftId) {
-  if (!(await askConfirm({ title:t().confirmDraftTitle, message:t().confirmDraft, confirmText:t().remove, danger:true }))) return;
+  if (!(await askConfirm({ title: t().confirmDraftTitle, message: t().confirmDraft, confirmText: t().remove, danger: true }))) return;
   try {
     await deleteDoc(doc(services.db, 'newsDrafts', draftId));
     drafts = drafts.filter(item => item.id !== draftId);
@@ -614,10 +618,10 @@ async function removeDraft(draftId) {
 
 async function setDeleted(newsId, deleted) {
   const accepted = await askConfirm({
-    title:deleted ? t().confirmDeleteTitle : t().confirmRestoreTitle,
-    message:deleted ? t().confirmDelete : t().confirmRestore,
-    confirmText:deleted ? t().remove : t().restore,
-    danger:deleted
+    title: deleted ? t().confirmDeleteTitle : t().confirmRestoreTitle,
+    message: deleted ? t().confirmDelete : t().confirmRestore,
+    confirmText: deleted ? t().remove : t().restore,
+    danger: deleted
   });
   if (!accepted) return;
   try {
@@ -625,12 +629,12 @@ async function setDeleted(newsId, deleted) {
     const articleRef = doc(services.db, 'news', newsId);
     const batch = writeBatch(services.db);
     const article = newsItems.find(item => item.id === newsId);
-    batch.update(articleRef, { deleted, revision:(Number(article?.revision) || 0) + 1, updatedAt:serverTimestamp() });
+    batch.update(articleRef, { deleted, revision: (Number(article?.revision) || 0) + 1, updatedAt: serverTimestamp() });
     batch.set(doc(collection(articleRef, 'logs')), {
-      action:deleted ? 'deleted' : 'restored',
+      action: deleted ? 'deleted' : 'restored',
       actorName,
       actorEmail,
-      timestamp:serverTimestamp()
+      timestamp: serverTimestamp()
     });
     await batch.commit();
     await loadNewsData();
@@ -640,7 +644,7 @@ async function setDeleted(newsId, deleted) {
   }
 }
 
-const logDateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' });
+const logDateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Hong_Kong' });
 
 function logItemsHtml(newsId) {
   const cached = logCache.get(newsId);
@@ -664,11 +668,11 @@ async function fetchLogs(newsId, revision) {
   if (cached && !cached.error && cached.revision === revision) return;
   try {
     const snapshot = await getDocs(collection(services.db, 'news', newsId, 'logs'));
-    const logs = snapshot.docs.map(item => item.data()).sort((a,b) => timeMillis(b.timestamp) - timeMillis(a.timestamp));
+    const logs = snapshot.docs.map(item => item.data()).sort((a, b) => timeMillis(b.timestamp) - timeMillis(a.timestamp));
     logCache.set(newsId, { revision, logs });
   } catch (error) {
     console.error('Could not load news audit log:', error);
-    logCache.set(newsId, { revision, error:error.message, logs:[] });
+    logCache.set(newsId, { revision, error: error.message, logs: [] });
   }
   paintLogs(newsId);
 }
@@ -766,16 +770,16 @@ async function sendNewsEmail(button) {
     return;
   }
   if (status?.status === 'sending' && Date.now() - timeMillis(status.claimedAt) < 10 * 60 * 1000) {
-    await askConfirm({ title:t().sentInfoTitle, message:t().inProgress(whoWhen(status).who), hideCancel:true });
+    await askConfirm({ title: t().sentInfoTitle, message: t().inProgress(whoWhen(status).who), hideCancel: true });
     return;
   }
   const resuming = status?.status === 'partial';
   if (!subscribersLoaded) await loadSubscribers();
   if (!resuming) {
     const confirmed = await askConfirm({
-      title:t().confirmSendTitle,
-      message:t().confirmSend(activeSubscribers()),
-      confirmText:t().sendEmail
+      title: t().confirmSendTitle,
+      message: t().confirmSend(activeSubscribers()),
+      confirmText: t().sendEmail
     });
     if (!confirmed) return;
   }
@@ -784,25 +788,25 @@ async function sendNewsEmail(button) {
   try {
     const token = await services.auth.currentUser.getIdToken();
     const response = await apiFetch(`${services.apiBase}/api/publish-news`, {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
-      body:JSON.stringify({ newsId })
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ newsId })
     });
     const result = await response.json().catch(() => ({}));
     if (response.status === 409 && result.status) {
-      emailStatus.set(newsId, { ...result.status, startedByName:result.status.sentByName, startedByEmail:result.status.sentByEmail, startedAt:{ toMillis:() => result.status.sentAt } });
+      emailStatus.set(newsId, { ...result.status, startedByName: result.status.sentByName, startedByEmail: result.status.sentByEmail, startedAt: { toMillis: () => result.status.sentAt } });
       const { who, when } = whoWhen(result.status);
       await askConfirm({
-        title:t().sentInfoTitle,
-        message:result.code === 'ALREADY_SENT' ? t().sentInfo(who, when) : t().inProgress(who),
-        hideCancel:true
+        title: t().sentInfoTitle,
+        message: result.code === 'ALREADY_SENT' ? t().sentInfo(who, when) : t().inProgress(who),
+        hideCancel: true
       });
     } else if (!response.ok) {
       throw new Error(result.error || t().emailFailed);
     } else if (result.status) {
       sendingIds.delete(newsId);
       renderNewsList();
-      await showResults({ ...result, ...(result.info || {}), status:result.status });
+      await showResults({ ...result, ...(result.info || {}), status: result.status });
     } else {
       await showNotice('There are no active subscribers to email yet.');
     }
@@ -828,9 +832,9 @@ async function sendTestEmail(button) {
   try {
     const token = await services.auth.currentUser.getIdToken();
     const response = await apiFetch(`${services.apiBase}/api/publish-news`, {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
-      body:JSON.stringify({ newsId:button.dataset.testNews, test:true, draft:button.dataset.testDraft === '1' })
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ newsId: button.dataset.testNews, test: true, draft: button.dataset.testDraft === '1' })
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.test) throw new Error(result.error || t().emailFailed);
