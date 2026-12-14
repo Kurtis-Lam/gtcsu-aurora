@@ -52,7 +52,7 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
           <button class="nav-btn nav-btn-danger sm" type="button" data-adm="remove" data-uid="${esc(a.uid)}">Remove</button>`;
             }
             return `<li class="adm-row${a.role === 'administrator' ? ' is-full' : ''}">
-        <span class="adm-avatar" aria-hidden="true">${esc([...name][0].toUpperCase())}</span>
+        <span class="adm-avatar" aria-hidden="true">${esc([...name][0].toUpperCase())}${String(a.photoURL).startsWith('https://') ? `<img src="${esc(a.photoURL)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>
         <div class="adm-who"><strong>${esc(name)}</strong><span class="adm-sub">${esc(a.email)}</span></div>
         <div class="adm-state${state === 'Active' ? '' : ' warn'}"><b>${state}</b><span class="adm-sub">Last sign-in ${esc(fmt(a.lastSignInAt))}</span></div>
         <div class="adm-actions">${actions}</div>
@@ -188,6 +188,9 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         if (wired) return;
         wired = true;
         $('admins-refresh-btn').addEventListener('click', load);
+        $('admins-list').addEventListener('error', (event) => {
+            if (event.target.tagName === 'IMG') event.target.remove();
+        }, true);
         $('adm-add-btn').addEventListener('click', () => openForm('new'));
         $('adm-cancel').addEventListener('click', closeForm);
         $('adm-close').addEventListener('click', closeForm);
