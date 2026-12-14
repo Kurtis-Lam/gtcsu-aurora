@@ -31,13 +31,15 @@ import { initAdminStudents } from './admin-students.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
+import { readAccess } from './admin-access.js';
+import { initAdminAdmins } from './admin-admins.js';
 import { loadDownloadTrend } from './admin-trends.js';
 import { initAdminSearch } from './admin-search.js';
 import { loadGalleryImages, saveGalleryImages, clearGalleryCache } from './gallery-sync.js';
 
 /* ---------- loading screen bridge (js/admin-boot.js) ---------- */
 const Boot = window.AdminBoot || {
-  stage() {}, data() {}, restart() {}, hide() {}, fail() {},
+  stage() { }, data() { }, restart() { }, hide() { }, fail() { },
   isVisible: () => false,
   finish(_name, done) { if (done) done(); }
 };
@@ -101,17 +103,17 @@ const DESTINATION_ORDER = [
   '/forms'
 ];
 const DESTINATION_LABELS = {
-  '/':'Home',
-  '/aboutus':'About Us',
-  '/news':'Latest News',
-  '/activities':'Activities',
-  '/financial':'Financial',
-  '/schedule':'Schedule',
-  '/welfare':'Welfare',
-  '/photos':'Photos',
-  '/feedbacks':'Feedbacks',
-  '/forms':'Forms',
-  '/disclaimer':'Disclaimer'
+  '/': 'Home',
+  '/aboutus': 'About Us',
+  '/news': 'Latest News',
+  '/activities': 'Activities',
+  '/financial': 'Financial',
+  '/schedule': 'Schedule',
+  '/welfare': 'Welfare',
+  '/photos': 'Photos',
+  '/feedbacks': 'Feedbacks',
+  '/forms': 'Forms',
+  '/disclaimer': 'Disclaimer'
 };
 
 // Nine main destinations, hues spaced evenly (33.75 degrees apart) from
@@ -214,64 +216,84 @@ const studentsSection = document.getElementById('students-section');
 const statusSection = document.getElementById('status-section');
 
 const ALL_TABS = [
-  { btn: tabAnalyticsBtn, section: analyticsSection, onShow: null,
-    title: 'Site Analytics', sub: 'Live traffic, engagement and page activity' },
-  { btn: tabStatusBtn, section: statusSection, onShow: () => showAdminStatus({ db, auth }),
-    title: 'Backend Status', sub: 'Live health, ping and latency of everything behind the site' },
-  { btn: tabNewsBtn, section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
-    title: 'News', sub: 'Write, publish and email announcements' },
-  { btn: tabFormsBtn, section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE }),
-    title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses' },
-  { btn: tabPhotosBtn, section: photosSection, onShow: () => loadPhotosTabData(),
-    title: 'Photo Gallery', sub: 'Manage the gallery and see who changed what' },
-  { btn: tabPhotoAuditBtn, section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); void loadDownloadTrend(db); },
-    title: 'Photo Downloads', sub: 'Audit of every watermarked photo download' },
-  { btn: tabFeedbackBtn, section: feedbackSection, onShow: null,
-    title: 'Feedbacks', sub: 'Messages from students, plus a log of every deletion' },
-  { btn: tabSupportersBtn, section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 15 * 60 * 1000) void loadSupporterList(); },
-    title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again' },
-  { btn: tabStudentsBtn, section: studentsSection, onShow: () => initAdminStudents(),
-    title: 'Student Lookup', sub: 'Find a student by ID, name, nickname, class teacher or classroom' },
-  { btn: tabAdminsBtn, section: adminsSection, onShow: () => loadAdminsList(),
-    title: 'Admins', sub: 'Accounts with access to this console' }
+  {
+    btn: tabAnalyticsBtn, panel: 'analytics', section: analyticsSection, onShow: null,
+    title: 'Site Analytics', sub: 'Live traffic, engagement and page activity'
+  },
+  {
+    btn: tabStatusBtn, panel: 'status', section: statusSection, onShow: () => showAdminStatus({ db, auth }),
+    title: 'Backend Status', sub: 'Live health, ping and latency of everything behind the site'
+  },
+  {
+    btn: tabNewsBtn, panel: 'news', section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
+    title: 'News', sub: 'Write, publish and email announcements'
+  },
+  {
+    btn: tabFormsBtn, panel: 'forms', section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE }),
+    title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses'
+  },
+  {
+    btn: tabPhotosBtn, panel: 'photos', section: photosSection, onShow: () => loadPhotosTabData(),
+    title: 'Photo Gallery', sub: 'Manage the gallery and see who changed what'
+  },
+  {
+    btn: tabPhotoAuditBtn, panel: 'downloads', section: photoAuditSection, onShow: () => { void loadPhotoDownloadAudit(); void loadDownloadTrend(db); },
+    title: 'Photo Downloads', sub: 'Audit of every watermarked photo download'
+  },
+  {
+    btn: tabFeedbackBtn, panel: 'feedback', section: feedbackSection, onShow: null,
+    title: 'Feedbacks', sub: 'Messages from students, plus a log of every deletion'
+  },
+  {
+    btn: tabSupportersBtn, panel: 'supporters', section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 15 * 60 * 1000) void loadSupporterList(); },
+    title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again'
+  },
+  {
+    btn: tabStudentsBtn, panel: 'students', section: studentsSection, onShow: () => initAdminStudents(),
+    title: 'Student Lookup', sub: 'Find a student by ID, name, nickname, class teacher or classroom'
+  },
+  {
+    btn: tabAdminsBtn, panel: 'admins', section: adminsSection, onShow: () => adminAdmins.load(),
+    title: 'Admins', sub: 'Add or remove admins and choose what each can see and do'
+  }
 ];
 const TAB_PHOTOS = ALL_TABS.find(t => t.btn === tabPhotosBtn);
 
-// ---------- Admins tab ----------
-async function loadAdminsList() {
-  const body = document.getElementById('admins-table-body');
-  const status = document.getElementById('admins-status');
-  status.textContent = 'Loading…';
-  try {
-    const token = await auth.currentUser.getIdToken();
-    const res = await apiFetch(`${API_BASE}/api/list-admins`, { headers: { Authorization: `Bearer ${token}` } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-    const admins = data.admins || [];
-    const fmt = v => v ? new Date(v).toLocaleString('en-HK', { timeZone: 'Asia/Hong_Kong', hour12: false }) : '—';
-    const me = auth.currentUser?.uid;
-    status.textContent = `${admins.length} admin account${admins.length === 1 ? '' : 's'}`;
-    body.innerHTML = admins.length ? admins.map(a => {
-      const state = a.disabled ? 'Disabled' : (a.emailVerified ? 'Active' : 'Email not verified (no access)');
-      return `<tr>
-        <td>${escapeHtml(a.email || '(no email)')}${a.uid === me ? ' <strong style="color:var(--aurora-teal);">(you)</strong>' : ''}</td>
-        <td>${escapeHtml(a.displayName || '—')}</td>
-        <td>${escapeHtml(state)}</td>
-        <td>${escapeHtml(fmt(a.createdAt))}</td>
-        <td>${escapeHtml(fmt(a.lastSignInAt))}</td>
-        <td>${escapeHtml(a.uid)}</td>
-      </tr>`;
-    }).join('') : '<tr><td colspan="6">No admin accounts found.</td></tr>';
-  } catch (err) {
-    console.error('Could not load admins:', err);
-    status.textContent = 'Could not load admins: ' + err.message;
-    body.innerHTML = '<tr><td colspan="6">Unavailable.</td></tr>';
-  }
+// ---------- Access (panels and permissions from the signed claims) ----------
+let adminAccess = readAccess({});
+const adminAdmins = initAdminAdmins({
+  auth,
+  apiBase: API_BASE,
+  apiFetch,
+  toast: (...args) => toast(...args),
+  confirm: (...args) => uiConfirm(...args),
+  onChanged: () => { adminAccessLogView.stop(); if (!adminsLogsPane.classList.contains('hidden')) adminAccessLogView.start(); }
+});
+
+const tabAllowed = tab => (tab.panel === 'admins' ? adminAccess.administrator : adminAccess.hasPanel(tab.panel));
+
+// Shows only the panels this admin may open and hides the buttons for actions
+// they may not do. firestore.rules and the API enforce the same permissions.
+function applyAccess(access) {
+  adminAccess = access;
+  document.body.dataset.deny = access.denied().join(' ');
+  ALL_TABS.forEach(tab => tab.btn.classList.toggle('hidden', !tabAllowed(tab)));
+  document.querySelectorAll('.nav .nav-label').forEach(label => {
+    let any = false;
+    for (let el = label.nextElementSibling; el && !el.classList.contains('nav-label'); el = el.nextElementSibling) {
+      if (el.classList.contains('tab-btn') && !el.classList.contains('hidden')) any = true;
+    }
+    label.classList.toggle('hidden', !any);
+  });
+  const canSearch = ['news', 'forms', 'photos', 'students'].some(key => access.hasPanel(key));
+  $id('global-search-btn').classList.toggle('hidden', !canSearch);
+  const current = ALL_TABS.find(tab => tab.btn.classList.contains('active'));
+  if (!current || !tabAllowed(current)) activateTab(ALL_TABS.find(tabAllowed));
 }
-document.getElementById('admins-refresh-btn').addEventListener('click', loadAdminsList);
 
 let photosTabLoaded = false;
 function activateTab(target) {
+  if (!target || !tabAllowed(target)) return;
   ALL_TABS.forEach(t => {
     const isActive = t === target;
     t.btn.classList.toggle('active', isActive);
@@ -424,19 +446,22 @@ function stopListeners() {
   photosTabLoaded = false;
   feedbackLogView.stop();
   photoLogView.stop();
+  adminAccessLogView.stop();
+  adminAdmins.reset();
   stopHktClock();
 }
 
 // Fast path for the access gate: the signed ID token already carries the admin
 // claim, so no Firestore round trip is needed to decide whether to show the
-// dashboard. firestore.rules still enforce access on every read and write, and
+// dashboard and which panels to show. firestore.rules still enforce access on every read and write, and
 // isAdminUser() below re-checks against the server in the background.
 async function checkAdminAccess(user) {
   let result = await user.getIdTokenResult();
   if (result.claims.admin !== true) result = await user.getIdTokenResult(true); // pick up a freshly granted claim
-  return result.claims.admin === true
+  const ok = result.claims.admin === true
     && result.claims.email_verified === true
     && result.signInProvider === 'google.com';
+  return ok ? result.claims : null;
 }
 
 let authSeq = 0;
@@ -466,9 +491,9 @@ onAuthStateChanged(auth, async (user) => {
   $id('login-view').classList.add('hidden');
   if (Boot.isVisible()) Boot.stage('access'); else Boot.restart('access');
 
-  let admin = false;
+  let claims = null;
   try {
-    admin = await checkAdminAccess(user);
+    claims = await checkAdminAccess(user);
   } catch (err) {
     console.error('Admin check failed:', err);
     if (stale()) return;
@@ -479,7 +504,7 @@ onAuthStateChanged(auth, async (user) => {
   }
   if (stale()) return;
 
-  if (!admin) {
+  if (!claims) {
     Boot.hide();
     showLogin();
     await uiAlert('This Google account is not authorized to access the admin portal.', { title: 'Not authorized', kind: 'error' });
@@ -487,7 +512,17 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
 
+  const access = readAccess(claims);
+  if (!access.administrator && !access.panels.size) {
+    Boot.hide();
+    showLogin();
+    await uiAlert('Your admin account has no panels yet. Ask an administrator to give you access. If you were an admin before panels were added, an administrator must re-grant you access.', { title: 'No access', kind: 'error' });
+    await signOut(auth);
+    return;
+  }
+
   currentUser = user;
+  applyAccess(access);
   $id('user-name').textContent = user.displayName || 'Admin User';
   $id('user-email').textContent = user.email;
   $id('user-avatar').src = user.photoURL || 'assets/aurora-logo.png';
@@ -499,10 +534,11 @@ onAuthStateChanged(auth, async (user) => {
   Boot.stage('data');
   resetFirstLoads();
   const loads = firstLoads;
-  loadAnalyticsData();
-  loadAdminFeedbacks();
-  loadSupportersData();
-  loadStudentRoster().catch(() => {});
+  // Only load what this admin may read; the rest resolves at once so the loader is not held up.
+  if (access.hasPanel('analytics')) loadAnalyticsData(); else loads.analytics.resolve();
+  if (access.hasPanel('feedback')) loadAdminFeedbacks(); else loads.feedback.resolve();
+  if (access.hasPanel('supporters')) loadSupportersData(); else loads.supporters.resolve();
+  if (['students', 'supporters', 'downloads', 'forms', 'feedback'].some(key => access.hasPanel(key))) loadStudentRoster().catch(() => { });
 
   const keys = ['analytics', 'feedback', 'supporters'];
   let finished = 0;
@@ -635,112 +671,112 @@ function analyticsQuery() {
 }
 
 function renderAnalyticsSnapshot(querySnapshot) {
-    let totalViews = 0;
-    let totalTimeSeconds = 0;
+  let totalViews = 0;
+  let totalTimeSeconds = 0;
 
-    const discoveredRoutes = new Set();
-    querySnapshot.forEach(docSnap => {
-      let path = (docSnap.data().path || '/').toLowerCase().replace(/\.html$/, '');
-      if (path === '/index' || path === '') path = '/';
-      if (path === '/acitivites') path = '/activities';
-      if (path === '/feedback') path = '/feedbacks';
-      if (path === '/supportus') path = '/feedbacks';
-      
-      if (ALLOWED_DESTINATIONS.has(path)) {
-        discoveredRoutes.add(path);
+  const discoveredRoutes = new Set();
+  querySnapshot.forEach(docSnap => {
+    let path = (docSnap.data().path || '/').toLowerCase().replace(/\.html$/, '');
+    if (path === '/index' || path === '') path = '/';
+    if (path === '/acitivites') path = '/activities';
+    if (path === '/feedback') path = '/feedbacks';
+    if (path === '/supportus') path = '/feedbacks';
+
+    if (ALLOWED_DESTINATIONS.has(path)) {
+      discoveredRoutes.add(path);
+    }
+  });
+
+  // Sort discovered routes according to the strict sub-destination order
+  const validRoutes = Array.from(discoveredRoutes).sort((a, b) => {
+    const indexA = DESTINATION_ORDER.indexOf(a);
+    const indexB = DESTINATION_ORDER.indexOf(b);
+    if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+    if (indexA !== -1) return -1;
+    if (indexB !== -1) return 1;
+    return a.localeCompare(b);
+  });
+
+  const metricRoutes = [
+    ...DESTINATION_ORDER,
+    ...validRoutes.filter(r => r !== '/admin-1277' && !DESTINATION_ORDER.includes(r))
+  ];
+  metricRoutes.forEach(colorForRoute);
+
+  const pageMetrics = {};
+  metricRoutes.forEach(route => { pageMetrics[route] = { views: 0, totalTime: 0 }; });
+
+  dailyCountsByRoute = { 'all': {} };
+  metricRoutes.forEach(route => dailyCountsByRoute[route] = {});
+
+  const now = new Date();
+  for (let i = MAX_RANGE_DAYS - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+    const key = getHKTDateString(d);
+    dailyCountsByRoute['all'][key] = 0;
+    metricRoutes.forEach(route => dailyCountsByRoute[route][key] = 0);
+  }
+
+  allActivityLogs = [];
+
+  querySnapshot.forEach(docSnap => {
+    const data = docSnap.data();
+    let path = (data.path || '/').toLowerCase().replace(/\.html$/, '');
+    if (path === '/index' || path === '') path = '/';
+    if (path === '/acitivites') path = '/activities';
+    if (path === '/feedback') path = '/feedbacks';
+    if (path === '/supportus') path = '/feedbacks';
+
+    if (!validRoutes.includes(path)) return;
+
+    const duration = Number(data.durationSeconds) || 0;
+    let openDate = data.openedAt?.toDate ? data.openedAt.toDate() : (data.timestamp?.toDate ? data.timestamp.toDate() : (data.openedAt ? new Date(data.openedAt) : null));
+    let closeDate = data.closedAt?.toDate ? data.closedAt.toDate() : (data.closedAt ? new Date(data.closedAt) : null);
+    let dateStr = openDate ? getHKTDateString(openDate) : data.dateStr;
+
+    const userLabel = data.userEmail || data.userName || (path === '/admin-1277' ? 'Admin (identity not recorded)' : null);
+
+    if (path !== '/admin-1277') {
+      totalViews++;
+      totalTimeSeconds += duration;
+      if (pageMetrics[path]) {
+        pageMetrics[path].views++;
+        pageMetrics[path].totalTime += duration;
       }
-    });
-
-    // Sort discovered routes according to the strict sub-destination order
-    const validRoutes = Array.from(discoveredRoutes).sort((a, b) => {
-      const indexA = DESTINATION_ORDER.indexOf(a);
-      const indexB = DESTINATION_ORDER.indexOf(b);
-      if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-      if (indexA !== -1) return -1;
-      if (indexB !== -1) return 1;
-      return a.localeCompare(b);
-    });
-
-    const metricRoutes = [
-      ...DESTINATION_ORDER,
-      ...validRoutes.filter(r => r !== '/admin-1277' && !DESTINATION_ORDER.includes(r))
-    ];
-    metricRoutes.forEach(colorForRoute);
-
-    const pageMetrics = {};
-    metricRoutes.forEach(route => { pageMetrics[route] = { views: 0, totalTime: 0 }; });
-
-    dailyCountsByRoute = { 'all': {} };
-    metricRoutes.forEach(route => dailyCountsByRoute[route] = {});
-
-    const now = new Date();
-    for (let i = MAX_RANGE_DAYS - 1; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      const key = getHKTDateString(d);
-      dailyCountsByRoute['all'][key] = 0;
-      metricRoutes.forEach(route => dailyCountsByRoute[route][key] = 0);
+      if (dailyCountsByRoute['all'].hasOwnProperty(dateStr)) {
+        dailyCountsByRoute['all'][dateStr]++;
+        if (dailyCountsByRoute[path]) dailyCountsByRoute[path][dateStr]++;
+      }
     }
 
-    allActivityLogs = [];
+    if (openDate && !isNaN(openDate.getTime())) {
+      allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel, email: data.userEmail || '', name: data.userName || '' });
+    }
+    if (closeDate && !isNaN(closeDate.getTime())) {
+      allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel, email: data.userEmail || '', name: data.userName || '' });
+    }
+  });
 
-    querySnapshot.forEach(docSnap => {
-      const data = docSnap.data();
-      let path = (data.path || '/').toLowerCase().replace(/\.html$/, '');
-      if (path === '/index' || path === '') path = '/';
-      if (path === '/acitivites') path = '/activities';
-      if (path === '/feedback') path = '/feedbacks';
-      if (path === '/supportus') path = '/feedbacks';
+  allActivityLogs.sort((a, b) => b.timestamp - a.timestamp);
 
-      if (!validRoutes.includes(path)) return;
+  document.getElementById('kpi-total-views').textContent = totalViews.toLocaleString();
+  const hours = Math.floor(totalTimeSeconds / 3600);
+  const mins = Math.floor((totalTimeSeconds % 3600) / 60);
+  document.getElementById('kpi-total-time').textContent = `${hours}h ${mins}m`;
 
-      const duration = Number(data.durationSeconds) || 0;
-      let openDate = data.openedAt?.toDate ? data.openedAt.toDate() : (data.timestamp?.toDate ? data.timestamp.toDate() : (data.openedAt ? new Date(data.openedAt) : null));
-      let closeDate = data.closedAt?.toDate ? data.closedAt.toDate() : (data.closedAt ? new Date(data.closedAt) : null);
-      let dateStr = openDate ? getHKTDateString(openDate) : data.dateStr;
+  const avgSecs = totalViews > 0 ? Math.round(totalTimeSeconds / totalViews) : 0;
+  document.getElementById('kpi-avg-time').textContent = `${Math.floor(avgSecs / 60)}m ${avgSecs % 60}s`;
 
-      const userLabel = data.userEmail || data.userName || (path === '/admin-1277' ? 'Admin (identity not recorded)' : null);
+  const topPage = Object.entries(pageMetrics)
+    .sort((a, b) => b[1].views - a[1].views
+      || DESTINATION_ORDER.indexOf(a[0]) - DESTINATION_ORDER.indexOf(b[0]))[0];
+  document.getElementById('kpi-top-page').textContent = topPage?.[1].views
+    ? DESTINATION_LABELS[topPage[0]]
+    : 'None';
 
-      if (path !== '/admin-1277') {
-        totalViews++;
-        totalTimeSeconds += duration;
-        if (pageMetrics[path]) {
-          pageMetrics[path].views++;
-          pageMetrics[path].totalTime += duration;
-        }
-        if (dailyCountsByRoute['all'].hasOwnProperty(dateStr)) {
-          dailyCountsByRoute['all'][dateStr]++;
-          if (dailyCountsByRoute[path]) dailyCountsByRoute[path][dateStr]++;
-        }
-      }
-
-      if (openDate && !isNaN(openDate.getTime())) {
-        allActivityLogs.push({ path, event: 'Opened', date: openDate, timestamp: openDate.getTime(), user: userLabel, email: data.userEmail || '', name: data.userName || '' });
-      }
-      if (closeDate && !isNaN(closeDate.getTime())) {
-        allActivityLogs.push({ path, event: 'Closed', date: closeDate, timestamp: closeDate.getTime(), user: userLabel, email: data.userEmail || '', name: data.userName || '' });
-      }
-    });
-
-    allActivityLogs.sort((a, b) => b.timestamp - a.timestamp);
-
-    document.getElementById('kpi-total-views').textContent = totalViews.toLocaleString();
-    const hours = Math.floor(totalTimeSeconds / 3600);
-    const mins = Math.floor((totalTimeSeconds % 3600) / 60);
-    document.getElementById('kpi-total-time').textContent = `${hours}h ${mins}m`;
-
-    const avgSecs = totalViews > 0 ? Math.round(totalTimeSeconds / totalViews) : 0;
-    document.getElementById('kpi-avg-time').textContent = `${Math.floor(avgSecs / 60)}m ${avgSecs % 60}s`;
-
-    const topPage = Object.entries(pageMetrics)
-      .sort((a, b) => b[1].views - a[1].views
-        || DESTINATION_ORDER.indexOf(a[0]) - DESTINATION_ORDER.indexOf(b[0]))[0];
-    document.getElementById('kpi-top-page').textContent = topPage?.[1].views
-      ? DESTINATION_LABELS[topPage[0]]
-      : 'None';
-
-    renderDestinationFilterButtons(metricRoutes);
-    renderCharts(pageMetrics);
-    renderLogPreview();
+  renderDestinationFilterButtons(metricRoutes);
+  renderCharts(pageMetrics);
+  renderLogPreview();
 }
 
 function flushAnalyticsRender() {
@@ -769,7 +805,7 @@ const ANALYTICS_OVERLAP_MS = 3 * 60 * 1000;
 const ANALYTICS_QUOTA_RETRY_MS = 5 * 60 * 1000;
 
 function clearAnalyticsCache() {
-  try { window.localStorage.removeItem(ANALYTICS_CACHE_KEY); } catch {}
+  try { window.localStorage.removeItem(ANALYTICS_CACHE_KEY); } catch { }
 }
 
 function readAnalyticsCache(uid) {
@@ -1986,8 +2022,8 @@ function renderSubfolderBrowser() {
   folderCrumbsEl.innerHTML = trail.length < 2 ? '' : `
     <button type="button" class="nav-btn sm" data-open-folder="${escapeHtml(trail[trail.length - 2].id)}">← Back</button>
     <ol>${trail.map(f => (f === current
-      ? `<li aria-current="page">${escapeHtml(f.name)}</li>`
-      : `<li><button type="button" data-open-folder="${escapeHtml(f.id)}">${escapeHtml(f.name)}</button></li>`)).join('')}</ol>`;
+    ? `<li aria-current="page">${escapeHtml(f.name)}</li>`
+    : `<li><button type="button" data-open-folder="${escapeHtml(f.id)}">${escapeHtml(f.name)}</button></li>`)).join('')}</ol>`;
 
   const subfolders = current ? childrenOf(current.id) : [];
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -2064,7 +2100,7 @@ function handleFolderContextMenu(e) {
   if (!node) return;
   const id = node.dataset.folderId;
   if (id === UNSORTED) { e.preventDefault(); return; }
-  if (markedFolderIds.size > 1 && markedFolderIds.has(id)) {
+  if (markedFolderIds.size > 1 && markedFolderIds.has(id) && adminAccess.hasPerm('photos.delete')) {
     openContextMenu(e, node, [
       { label: `Delete ${markedFolderIds.size} folders`, danger: true, run: () => deleteFolders([...markedFolderIds]) },
       { label: 'Clear selection', run: () => clearFolderMarks() }
@@ -2072,14 +2108,17 @@ function handleFolderContextMenu(e) {
     return;
   }
   const isTopLevel = !node.dataset.parentId;
-  openContextMenu(e, node, [
-    ...(isTopLevel ? [
+  const canEdit = adminAccess.hasPerm('photos.edit');
+  const folderItems = [
+    ...(isTopLevel && canEdit ? [
       { label: 'Move up', run: () => moveFolderBy(id, -1) },
       { label: 'Move down', run: () => moveFolderBy(id, 1) }
     ] : []),
-    { label: 'Rename', run: () => renameFolder(id) },
-    { label: 'Delete', danger: true, run: () => deleteFolder(id) }
-  ]);
+    ...(canEdit ? [{ label: 'Rename', run: () => renameFolder(id) }] : []),
+    ...(adminAccess.hasPerm('photos.delete') ? [{ label: 'Delete', danger: true, run: () => deleteFolder(id) }] : [])
+  ];
+  if (!folderItems.length) return;
+  openContextMenu(e, node, folderItems);
 }
 folderTreeEl.addEventListener('contextmenu', handleFolderContextMenu);
 subfolderGridEl.addEventListener('contextmenu', handleFolderContextMenu);
@@ -2670,7 +2709,7 @@ document.addEventListener('keydown', (e) => {
 
 photosGridAdminEl.addEventListener('click', (e) => {
   const star = e.target.closest('[data-star-id]');
-  if (star) { toggleFolderThumbnail(star.dataset.starId); return; }
+  if (star) { if (adminAccess.hasPerm('photos.edit')) toggleFolderThumbnail(star.dataset.starId); return; }
   const card = e.target.closest('.photo-admin-card');
   if (card) openPhotoViewer(card.dataset.imgId);
 });
@@ -2686,8 +2725,9 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
   const id = card.dataset.imgId;
   const photo = allImages.find(x => x.id === id);
   const owner = photo && allFolders.find(f => f.id === photo.folderId);
-  const items = [{ label: 'Rename', run: () => renamePhoto(id) }];
-  if (owner && photo.publicId) {
+  const items = [];
+  if (adminAccess.hasPerm('photos.edit')) items.push({ label: 'Rename', run: () => renamePhoto(id) });
+  if (owner && photo.publicId && adminAccess.hasPerm('photos.edit')) {
     items.push({
       label: owner.thumbImageId === id ? 'Remove as folder thumbnail' : 'Use as folder thumbnail',
       run: () => toggleFolderThumbnail(id, owner.id)
@@ -2700,7 +2740,8 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
       });
     }
   }
-  items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
+  if (adminAccess.hasPerm('photos.delete')) items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
+  if (!items.length) return;
   openContextMenu(e, card, items);
 });
 
@@ -2844,7 +2885,7 @@ async function deletePhoto(imageId) {
   }
   allFolders.filter(f => f.thumbImageId === imageId).forEach(f => {
     f.thumbImageId = null;
-    updateDoc(doc(db, "galleryFolders", f.id), { thumbImageId: null }).catch(() => {});
+    updateDoc(doc(db, "galleryFolders", f.id), { thumbImageId: null }).catch(() => { });
   });
   allImages = allImages.filter(x => x.id !== imageId);
   const url = adminPhotoObjectUrls.get(imageId);
@@ -3025,7 +3066,7 @@ async function uploadToCloudinaryOnce(file, progress) {
       if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
       else {
         let detail = '';
-        try { detail = JSON.parse(xhr.responseText)?.error?.message || ''; } catch {}
+        try { detail = JSON.parse(xhr.responseText)?.error?.message || ''; } catch { }
         const err = new Error(detail ? `Upload rejected: ${detail}` : `Cloudinary upload failed (${xhr.status})`);
         err.status = xhr.status;
         err.permanent = xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429;
@@ -3127,7 +3168,7 @@ function makeProgressRow(file) {
     const url = URL.createObjectURL(file);
     img.src = url;
     img.onload = () => URL.revokeObjectURL(url);
-  } catch (e) {}
+  } catch (e) { }
   uploadProgressListEl.appendChild(row);
   return row;
 }
@@ -3553,15 +3594,23 @@ function addAdminLog(batch, collectionName, action, target, details) {
   batch.set(doc(collection(db, collectionName)), entry);
 }
 
+const ADMIN_ACCESS_ACTIONS = {
+  'admin.add': { label: 'Added admin', group: 'add', cls: 'create' },
+  'admin.update': { label: 'Changed access', group: 'update', cls: 'update' },
+  'admin.remove': { label: 'Removed admin', group: 'remove', cls: 'delete' },
+  'admin.offline.grant': { label: 'Offline: granted administrator', group: 'offline', cls: 'offline' },
+  'admin.offline.revoke': { label: 'Offline: revoked access', group: 'offline', cls: 'offline' }
+};
+
 const FEEDBACK_ACTIONS = {
   'feedback.delete': { label: 'Deleted feedback', group: 'delete', cls: 'delete' }
 };
 const PHOTO_ACTIONS = {
-  'photo.upload':  { label: 'Uploaded photo', group: 'upload', cls: 'upload' },
-  'photo.rename':  { label: 'Renamed photo',  group: 'rename', cls: 'rename' },
+  'photo.upload': { label: 'Uploaded photo', group: 'upload', cls: 'upload' },
+  'photo.rename': { label: 'Renamed photo', group: 'rename', cls: 'rename' },
   'photo.massrename': { label: 'Mass renamed', group: 'rename', cls: 'rename' },
   'folder.thumbnail': { label: 'Folder thumbnail', group: 'thumbnail', cls: 'create' },
-  'photo.delete':  { label: 'Deleted photo',  group: 'delete', cls: 'delete' },
+  'photo.delete': { label: 'Deleted photo', group: 'delete', cls: 'delete' },
   'folder.create': { label: 'Created folder', group: 'create', cls: 'create' },
   'folder.rename': { label: 'Renamed folder', group: 'rename', cls: 'rename' },
   'folder.delete': { label: 'Deleted folder', group: 'delete', cls: 'delete' }
@@ -3677,6 +3726,24 @@ function collapsePhotoLogs(rows) {
     out.push({ ...row, details: { ...d, count: 1, sizeBytes: Number(d.sizeBytes) || 0 }, _fold: row.action, _oldest: row.date.getTime(), _paths: [d.folderPath] });
   }
   return out;
+}
+
+function accessSummaryText(value) {
+  if (!value || value.role === 'none') return 'No access';
+  if (value.role === 'administrator') return 'Administrator (all panels)';
+  const panels = (value.panels || []).join(', ') || 'no panels';
+  const perms = (value.perms || []).join(', ');
+  return perms ? `${panels} · ${perms}` : `${panels} · view only`;
+}
+
+function adminAccessLogCells(row) {
+  const d = row.details || {};
+  const change = row.action === 'admin.add' || row.action === 'admin.offline.grant'
+    ? kv('Access', accessSummaryText(d.after))
+    : row.action === 'admin.update'
+      ? kv('Before', accessSummaryText(d.before)) + kv('After', accessSummaryText(d.after))
+      : kv('Had', accessSummaryText(d.before));
+  return `<td><div class="log-target">${escapeHtml(row.target || '(unknown)')}</div>${change}${d.failed ? kv('Failed', d.failure || 'The change was not applied') : ''}</td>`;
 }
 
 const LOG_PAGE_SIZE = 200;
@@ -3833,6 +3900,13 @@ const photoLogView = createLogView({
   fileName: 'aurora-photo-activity-log'
 });
 
+const adminAccessLogView = createLogView({
+  collection: 'adminAccessLogs', actions: ADMIN_ACCESS_ACTIONS, cells: adminAccessLogCells, columns: 4,
+  bodyId: 'alog-body', countId: 'alog-count', searchId: 'alog-search', adminId: 'alog-admin', exportId: 'alog-export',
+  fileName: 'aurora-admin-activity-log'
+});
+
+const adminsLogsPane = $id('admins-logs-pane');
 const photosLogsPane = $id('photos-logs-pane');
 
 function bindSubtabs(buttons, panes, onOpen) {
@@ -3853,6 +3927,11 @@ bindSubtabs(
   name => { if (name === 'logs') feedbackLogView.start(); }
 );
 bindSubtabs(
+  { list: $id('admins-subtab-list'), logs: $id('admins-subtab-logs') },
+  { list: $id('admins-list-pane'), logs: adminsLogsPane },
+  name => { if (name === 'logs') adminAccessLogView.start(); }
+);
+bindSubtabs(
   { library: $id('photos-subtab-library'), logs: $id('photos-subtab-logs') },
   { library: $id('photos-library-pane'), logs: photosLogsPane },
   name => { if (name === 'logs') photoLogView.start(); }
@@ -3869,5 +3948,5 @@ onStudentRosterChange(() => {
   if (photoAuditLogs.length) renderPhotoDownloadAudit();
   if (allActivityLogs.length) { renderLogPreview(); renderLogsModal(); }
   if (feedbackItems.length) renderFeedbackList();
-  [feedbackLogView, photoLogView].forEach(view => { if (view.loaded) view.render(); });
+  [feedbackLogView, photoLogView, adminAccessLogView].forEach(view => { if (view.loaded) view.render(); });
 });
