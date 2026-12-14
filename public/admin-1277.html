@@ -1,68 +1,89 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex, nofollow">
-<meta name="color-scheme" content="dark">
-<title>Aurora - Admin Portal &amp; Analytics</title>
-<link rel="icon" type="image/png" href="assets/aurora-logo.png">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <title>Aurora - Admin Portal &amp; Analytics</title>
+  <link rel="icon" type="image/png" href="assets/aurora-logo.png">
 
-<!-- Start the slow network work as early as possible: the Firebase modules are
+  <!-- Start the slow network work as early as possible: the Firebase modules are
      what the loading screen is usually waiting for. -->
-<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
-<link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
-<link rel="preconnect" href="https://www.google.com" crossorigin>
-<link rel="preconnect" href="https://recaptchaenterprise.googleapis.com" crossorigin>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js">
-<link rel="modulepreload" href="js/firebase-config.js">
-<link rel="modulepreload" href="js/admin.js">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://www.google.com" crossorigin>
+  <link rel="preconnect" href="https://recaptchaenterprise.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js">
+  <link rel="modulepreload" href="js/firebase-config.js">
+  <link rel="modulepreload" href="js/admin.js">
 
-<link rel="stylesheet" href="css/forms-fields.css">
-<link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/forms-fields.css">
+  <link rel="stylesheet" href="css/admin.css">
 
-<!-- Third-party libraries load without blocking the first paint of the loading screen -->
-<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<!-- Page tracking -->
-<script type="module" src="js/analytics.js"></script>
+  <!-- Third-party libraries load without blocking the first paint of the loading screen -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Page tracking -->
+  <script type="module" src="js/analytics.js"></script>
 </head>
+
 <body>
 
   <div class="sky" aria-hidden="true">
-    <video id="bg-video" class="bg-video" autoplay muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" poster="assets/background_poster.png">
+    <video id="bg-video" class="bg-video" autoplay muted loop playsinline preload="auto" disablepictureinpicture
+      disableremoteplayback tabindex="-1" poster="assets/background_poster.png">
       <source src="assets/background.mp4" type="video/mp4">
     </video>
     <div class="sky-overlay"></div>
   </div>
 
   <!-- =====================  Loading screen (visible until sign-in state is known)  ===================== -->
-  <div id="boot" class="boot" role="progressbar" aria-label="Loading the admin portal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <div id="boot" class="boot" role="progressbar" aria-label="Loading the admin portal" aria-valuemin="0"
+    aria-valuemax="100" aria-valuenow="0">
     <div class="boot-panel">
       <div class="boot-mark">
         <span class="boot-ring"></span>
         <img src="assets/aurora-logo.png" alt="">
       </div>
       <div class="boot-title" aria-hidden="true">
-        <span style="animation-delay:.05s">A</span><span style="animation-delay:.12s">U</span><span style="animation-delay:.19s">R</span><span style="animation-delay:.26s">O</span><span style="animation-delay:.33s">R</span><span style="animation-delay:.40s">A</span>
+        <span style="animation-delay:.05s">A</span><span style="animation-delay:.12s">U</span><span
+          style="animation-delay:.19s">R</span><span style="animation-delay:.26s">O</span><span
+          style="animation-delay:.33s">R</span><span style="animation-delay:.40s">A</span>
       </div>
       <div class="boot-pct" id="boot-pct">0%</div>
-      <div class="boot-bar"><div class="boot-bar-fill" id="boot-bar-fill"></div></div>
+      <div class="boot-bar">
+        <div class="boot-bar-fill" id="boot-bar-fill"></div>
+      </div>
       <div class="boot-line"><span class="boot-type" id="boot-type" aria-hidden="true"></span></div>
       <ol class="boot-steps">
-        <li class="boot-step" data-step="connect"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>Connect</li>
-        <li class="boot-step" data-step="session"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>Session</li>
-        <li class="boot-step" data-step="access"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>Access</li>
-        <li class="boot-step" data-step="data"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>Data</li>
+        <li class="boot-step" data-step="connect"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12l5 5L20 7" />
+            </svg></span>Connect</li>
+        <li class="boot-step" data-step="session"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12l5 5L20 7" />
+            </svg></span>Session</li>
+        <li class="boot-step" data-step="access"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12l5 5L20 7" />
+            </svg></span>Access</li>
+        <li class="boot-step" data-step="data"><span class="boot-dot"><svg viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12l5 5L20 7" />
+            </svg></span>Data</li>
       </ol>
       <p class="boot-hint" id="boot-hint"></p>
-      <div class="boot-actions hidden" id="boot-actions"><button class="nav-btn" id="boot-reload" type="button">Reload page</button></div>
+      <div class="boot-actions hidden" id="boot-actions"><button class="nav-btn" id="boot-reload" type="button">Reload
+          page</button></div>
       <span class="sr-only" id="boot-live" aria-live="polite"></span>
     </div>
   </div>
@@ -75,7 +96,16 @@
       <h1>Admin Portal</h1>
       <p class="lead">Sign in with your Google account to manage analytics, feedback, news, forms and photos.</p>
       <button id="google-login-btn" class="google-btn" type="button">
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.74-.06-1.28-.19-1.84H9v3.34h4.96c-.1.83-.64 2.08-1.84 2.92l2.84 2.2c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.84-2.2c-.76.53-1.78.9-3.12.9-2.38 0-4.41-1.57-5.13-3.72L.97 13.04C2.45 15.98 5.48 18 9 18z"/><path fill="#FBBC05" d="M3.87 10.8c-.18-.53-.28-1.1-.28-1.8s.1-1.27.28-1.8L.97 4.96C.35 6.18 0 7.55 0 9s.35 2.82.97 4.04l2.9-2.24z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0 5.48 0 2.45 2.02.97 4.96l2.9 2.24C4.59 5.05 6.62 3.58 9 3.58z"/></svg>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <path fill="#4285F4"
+            d="M17.64 9.2c0-.74-.06-1.28-.19-1.84H9v3.34h4.96c-.1.83-.64 2.08-1.84 2.92l2.84 2.2c1.7-1.57 2.68-3.88 2.68-6.62z" />
+          <path fill="#34A853"
+            d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.84-2.2c-.76.53-1.78.9-3.12.9-2.38 0-4.41-1.57-5.13-3.72L.97 13.04C2.45 15.98 5.48 18 9 18z" />
+          <path fill="#FBBC05"
+            d="M3.87 10.8c-.18-.53-.28-1.1-.28-1.8s.1-1.27.28-1.8L.97 4.96C.35 6.18 0 7.55 0 9s.35 2.82.97 4.04l2.9-2.24z" />
+          <path fill="#EA4335"
+            d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0 5.48 0 2.45 2.02.97 4.96l2.9 2.24C4.59 5.05 6.62 3.58 9 3.58z" />
+        </svg>
         <span id="google-login-label">Sign in with Google</span>
       </button>
       <div id="login-error" class="auth-error hidden" role="alert"></div>
@@ -100,49 +130,93 @@
           <button class="nav-btn sm" id="global-search-btn" type="button">Search (Ctrl+K)</button>
           <div class="nav-label">Overview</div>
           <button class="tab-btn active" id="tab-analytics-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="M7 15l4-5 3 3 5-7" />
+            </svg>
             <span>Site Analytics</span>
           </button>
           <button class="tab-btn" id="tab-status-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M2 12h4l3-8 5 16 3-8h5" />
+            </svg>
             <span>Backend Status</span>
           </button>
 
           <div class="nav-label">Content</div>
           <button class="tab-btn" id="tab-news-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M7 9h10M7 13h10M7 17h6" />
+            </svg>
             <span>News</span>
           </button>
           <button class="tab-btn" id="tab-forms-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l2 2 4-4"/><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 17h8"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M9 11l2 2 4-4" />
+              <rect x="4" y="3" width="16" height="18" rx="2" />
+              <path d="M8 17h8" />
+            </svg>
             <span>Forms</span>
           </button>
           <button class="tab-btn" id="tab-photos-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
             <span>Photo Gallery</span>
           </button>
           <button class="tab-btn" id="tab-photo-audit-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <path d="M7 10l5 5 5-5" />
+              <path d="M12 15V3" />
+            </svg>
             <span>Photo Downloads</span>
           </button>
 
           <div class="nav-label">Community</div>
           <button class="tab-btn" id="tab-feedback-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+              <path
+                d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+            </svg>
             <span>Feedbacks</span>
           </button>
           <button class="tab-btn" id="tab-supporters-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path
+                d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
             <span>Supporters</span>
           </button>
 
           <div class="nav-label">Misc.</div>
           <button class="tab-btn" id="tab-students-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="8" r="4"/><path d="M3 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M19 8l2 2-2 2"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <circle cx="11" cy="8" r="4" />
+              <path d="M3 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+              <path d="M19 8l2 2-2 2" />
+            </svg>
             <span>Student Lookup</span>
           </button>
           <button class="tab-btn" id="tab-admins-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
             <span>Admins</span>
           </button>
         </nav>
@@ -166,14 +240,17 @@
       <main class="main">
         <header class="topbar">
           <button class="menu-btn" id="menu-btn" type="button" aria-label="Open navigation" aria-controls="sidebar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M3 6h18M3 12h18M3 18h18" />
+            </svg>
           </button>
           <div class="page-title">
             <h1 id="page-title">Site Analytics</h1>
             <p class="page-sub" id="page-sub">Live traffic, engagement and page activity</p>
           </div>
           <div class="topbar-right">
-            <span class="clock-pill" title="Hong Kong time"><span class="live-dot"></span><span id="hkt-clock">--:--:-- HKT</span></span>
+            <span class="clock-pill" title="Hong Kong time"><span class="live-dot"></span><span id="hkt-clock">--:--:--
+                HKT</span></span>
           </div>
         </header>
 
@@ -181,25 +258,41 @@
         <section id="analytics-section" class="view">
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg></span>
               <span class="kpi-title">Total Views</span>
               <span class="kpi-value" id="kpi-total-views">0</span>
               <span class="kpi-subtitle">Across all subpages</span>
             </div>
             <div class="kpi-card k-cyan">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg></span>
               <span class="kpi-title">Total Time Spent</span>
               <span class="kpi-value" id="kpi-total-time">0h 0m</span>
               <span class="kpi-subtitle">Cumulative active engagement</span>
             </div>
             <div class="kpi-card k-violet">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 2h4" />
+                  <path d="M12 14l3-3" />
+                  <circle cx="12" cy="14" r="8" />
+                </svg></span>
               <span class="kpi-title">Avg Session Duration</span>
               <span class="kpi-value" id="kpi-avg-time">0m 0s</span>
               <span class="kpi-subtitle">Per visitor session</span>
             </div>
             <div class="kpi-card k-amber">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />
+                </svg></span>
               <span class="kpi-title">Most Popular Page</span>
               <span class="kpi-value" id="kpi-top-page" style="font-size:1.45rem;">None</span>
               <span class="kpi-subtitle">Highest visitor share</span>
@@ -208,12 +301,17 @@
 
           <div class="charts-grid">
             <div class="chart-card">
-              <div class="chart-header"><h3 class="chart-title">Page Views by Destination</h3></div>
+              <div class="chart-header">
+                <h3 class="chart-title">Page Views by Destination</h3>
+              </div>
               <div class="chart-canvas-container donut-container"><canvas id="viewsByPageChart"></canvas></div>
             </div>
 
             <div class="chart-card">
-              <div class="chart-header"><h3 class="chart-title">Average Time per Page <span class="chart-sub" style="display:inline;">(seconds)</span></h3></div>
+              <div class="chart-header">
+                <h3 class="chart-title">Average Time per Page <span class="chart-sub"
+                    style="display:inline;">(seconds)</span></h3>
+              </div>
               <div class="chart-canvas-container donut-container"><canvas id="timeSpentChart"></canvas></div>
             </div>
 
@@ -269,14 +367,16 @@
               </div>
             </div>
             <div class="st-strip" id="st-strip" role="img" aria-label="Recent API pings"></div>
-            <p class="chart-sub">Each bar is one API ping, newest on the right. Pinging pauses when you leave this tab.</p>
+            <p class="chart-sub">Each bar is one API ping, newest on the right. Pinging pauses when you leave this tab.
+            </p>
           </div>
 
           <div class="kpi-grid" id="st-kpis"></div>
 
           <div class="st-grid">
             <div class="chart-card">
-              <h3 class="chart-title">Live latency <span class="chart-sub" style="display:inline;">(ms, saved in this browser)</span></h3>
+              <h3 class="chart-title">Live latency <span class="chart-sub" style="display:inline;">(ms, saved in this
+                  browser)</span></h3>
               <div class="chart-canvas-container st-canvas"><canvas id="st-chart"></canvas></div>
             </div>
             <div class="chart-card">
@@ -295,20 +395,57 @@
           <div class="st-grid">
             <div class="chart-card">
               <h3 class="chart-title">Services</h3>
-              <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Service</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-services"></tbody></table></div>
+              <div class="audit-table-wrap">
+                <table class="audit-table st-table">
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody id="st-services"></tbody>
+                </table>
+              </div>
             </div>
             <div class="chart-card">
               <h3 class="chart-title">API functions</h3>
               <p class="chart-sub">A harmless preflight request to each route. Nothing is written or sent.</p>
-              <div class="audit-table-wrap"><table class="audit-table st-table"><thead><tr><th>Route</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead><tbody id="st-endpoints"></tbody></table></div>
+              <div class="audit-table-wrap">
+                <table class="audit-table st-table">
+                  <thead>
+                    <tr>
+                      <th>Route</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody id="st-endpoints"></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
           <div class="st-grid">
-            <div class="chart-card"><h3 class="chart-title">Server runtime</h3><dl class="st-list" id="st-runtime"></dl></div>
-            <div class="chart-card"><h3 class="chart-title">Cloudinary usage</h3><dl class="st-list" id="st-cloudinary"></dl></div>
-            <div class="chart-card"><h3 class="chart-title">Your connection</h3><dl class="st-list" id="st-client"></dl></div>
-            <div class="chart-card"><h3 class="chart-title">Server configuration</h3><p class="chart-sub">Only shows whether each variable is set. Values never leave the server.</p><dl class="st-list" id="st-env"></dl></div>
+            <div class="chart-card">
+              <h3 class="chart-title">Server runtime</h3>
+              <dl class="st-list" id="st-runtime"></dl>
+            </div>
+            <div class="chart-card">
+              <h3 class="chart-title">Cloudinary usage</h3>
+              <dl class="st-list" id="st-cloudinary"></dl>
+            </div>
+            <div class="chart-card">
+              <h3 class="chart-title">Your connection</h3>
+              <dl class="st-list" id="st-client"></dl>
+            </div>
+            <div class="chart-card">
+              <h3 class="chart-title">Server configuration</h3>
+              <p class="chart-sub">Only shows whether each variable is set. Values never leave the server.</p>
+              <dl class="st-list" id="st-env"></dl>
+            </div>
           </div>
 
           <div class="chart-card st-block">
@@ -322,11 +459,20 @@
           <div class="view-head">
             <div class="subtabs" role="tablist" aria-label="Feedback views">
               <button class="subtab active" id="fb-subtab-inbox" role="tab" aria-selected="true" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+                  <path
+                    d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+                </svg>
                 Inbox
               </button>
               <button class="subtab" id="fb-subtab-logs" role="tab" aria-selected="false" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
                 Activity log
               </button>
             </div>
@@ -341,8 +487,12 @@
                 <button class="dest-btn" data-fb="unchecked" type="button">Unchecked</button>
               </div>
               <div class="search-wrap">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-                <input type="search" id="fb-search" class="input-text" placeholder="Search feedback, name, email, student ID, class, nickname or teacher…">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+                <input type="search" id="fb-search" class="input-text"
+                  placeholder="Search feedback, name, email, student ID, class, nickname or teacher…">
               </div>
               <span class="fb-count" id="fb-count"></span>
             </div>
@@ -357,21 +507,36 @@
               </div>
               <div class="log-toolbar">
                 <div class="search-wrap">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-                  <input type="search" id="fblog-search" class="input-text" placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, title or author…" autocomplete="off">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.3-4.3" />
+                  </svg>
+                  <input type="search" id="fblog-search" class="input-text"
+                    placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, title or author…"
+                    autocomplete="off">
                 </div>
-                <select id="fblog-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
+                <select id="fblog-admin" class="select-input" aria-label="Filter by admin">
+                  <option value="">All admins</option>
+                </select>
                 <span class="spacer"></span>
                 <span class="log-count" id="fblog-count"></span>
                 <button class="nav-btn sm" id="fblog-export" type="button">Export CSV</button>
               </div>
               <div class="table-wrap">
                 <table class="log-table">
-                  <thead><tr><th>Time (HKT)</th><th>Admin</th><th>Action</th><th>Feedback</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Time (HKT)</th>
+                      <th>Admin</th>
+                      <th>Action</th>
+                      <th>Feedback</th>
+                    </tr>
+                  </thead>
                   <tbody id="fblog-body"></tbody>
                 </table>
               </div>
-              <p class="log-note">Entries are permanent. They cannot be edited or deleted from the admin portal. Showing the latest 500.</p>
+              <p class="log-note">Entries are permanent. They cannot be edited or deleted from the admin portal. Showing
+                the latest 500.</p>
             </div>
           </div>
         </section>
@@ -381,7 +546,9 @@
           <div class="nx-head">
             <div id="news-stats" class="fm-stats"></div>
             <button id="news-new-btn" class="btn btn-publish" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
               <span>New announcement</span>
             </button>
           </div>
@@ -393,11 +560,16 @@
               <button class="dest-btn" data-nf="deleted" type="button">Deleted</button>
             </div>
             <div class="search-wrap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-              <input id="news-search" class="input-text" type="search" placeholder="Search title or ID…" autocomplete="off">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.3-4.3" />
+              </svg>
+              <input id="news-search" class="input-text" type="search" placeholder="Search title or ID…"
+                autocomplete="off">
             </div>
           </div>
-          <p class="fm-hint nx-note">Publishing does not send any email. Use <b>Send email</b> on a published announcement when you are ready; it can only be sent once.</p>
+          <p class="fm-hint nx-note">Publishing does not send any email. Use <b>Send email</b> on a published
+            announcement when you are ready; it can only be sent once.</p>
           <div id="news-admin-list" class="nx-list"></div>
 
           <div class="chart-card trend-card" id="news-trend"></div>
@@ -437,7 +609,8 @@
                   </div>
                   <div class="news-field news-field-grow">
                     <label for="news-body-en">Announcement <span class="nx-count" id="news-count-en"></span></label>
-                    <textarea id="news-body-en" class="input-text" maxlength="10000" placeholder="Write the announcement…"></textarea>
+                    <textarea id="news-body-en" class="input-text" maxlength="10000"
+                      placeholder="Write the announcement…"></textarea>
                   </div>
                 </section>
                 <section class="news-pane" lang="zh-Hant">
@@ -455,9 +628,12 @@
               <section class="nx-attach">
                 <div>
                   <label for="news-form-select" class="nx-attach-label">Attach a form <span>(optional)</span></label>
-                  <p class="fm-hint" style="margin:2px 0 0">Students get a button on the news page, and in the email, that opens the form directly. Only published forms can be attached.</p>
+                  <p class="fm-hint" style="margin:2px 0 0">Students get a button on the news page, and in the email,
+                    that opens the form directly. Only published forms can be attached.</p>
                 </div>
-                <select id="news-form-select" class="select-input"><option value="">No form</option></select>
+                <select id="news-form-select" class="select-input">
+                  <option value="">No form</option>
+                </select>
               </section>
             </div>
             <footer class="news-editor-actions">
@@ -493,18 +669,29 @@
           <dialog id="forms-response-modal" class="fm-resp-dialog" aria-labelledby="fm-resp-dlg-title">
             <header class="fm-resp-dlg-head">
               <button id="fm-resp-back-top" class="nav-btn" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
                 <span>Back to responses</span>
               </button>
               <div class="fm-resp-dlg-meta">
                 <strong id="fm-resp-dlg-title">Response</strong>
                 <span id="fm-resp-dlg-sub"></span>
               </div>
-              <button id="fm-resp-prev" class="fm-icon-btn" type="button" aria-label="Previous response" title="Previous response">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+              <button id="fm-resp-prev" class="fm-icon-btn" type="button" aria-label="Previous response"
+                title="Previous response">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
               </button>
-              <button id="fm-resp-next" class="fm-icon-btn" type="button" aria-label="Next response" title="Next response">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <button id="fm-resp-next" class="fm-icon-btn" type="button" aria-label="Next response"
+                title="Next response">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
               </button>
               <button id="fm-resp-close-x" class="fm-icon-btn" type="button" aria-label="Close">&times;</button>
             </header>
@@ -524,19 +711,32 @@
         <section id="supporters-section" class="view hidden">
           <div class="kpi-grid">
             <div class="kpi-card k-blue">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path
+                    d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg></span>
               <span class="kpi-title">Total Support Clicks</span>
               <span class="kpi-value support-value" id="kpi-total-supports">0</span>
               <span class="kpi-subtitle">All-time count shown on feedbacks.html</span>
             </div>
             <div class="kpi-card k-blue">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg></span>
               <span class="kpi-title">Unique Supporters</span>
               <span class="kpi-value support-value" id="kpi-unique-supporters">0</span>
               <span class="kpi-subtitle">Distinct registered voter devices (accounts are tracked separately)</span>
             </div>
             <div class="kpi-card k-blue">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg></span>
               <span class="kpi-title">Most Recent Support</span>
               <span class="kpi-value support-value" id="kpi-last-support" style="font-size:1.45rem;">None yet</span>
               <span class="kpi-subtitle">Time since last vote</span>
@@ -547,7 +747,8 @@
             <div class="supporters-header">
               <h3 class="chart-title">Registered Supporters (Devices &amp; Accounts)</h3>
               <div class="supporters-actions">
-                <label for="supporters-sort-select" style="font-size:0.8rem;color:var(--aurora-cyan);font-weight:700;">Sort by</label>
+                <label for="supporters-sort-select"
+                  style="font-size:0.8rem;color:var(--aurora-cyan);font-weight:700;">Sort by</label>
                 <select id="supporters-sort-select" class="select-input">
                   <option value="time">Latest Time</option>
                   <option value="votes">Most Votes</option>
@@ -566,32 +767,48 @@
                 </tr>
               </thead>
               <tbody id="supporters-table-body">
-                <tr><td colspan="5" class="empty-cell">Loading supporters…</td></tr>
+                <tr>
+                  <td colspan="5" class="empty-cell">Loading supporters…</td>
+                </tr>
               </tbody>
             </table>
           </div>
 
           <div class="sl-panel" id="support-logs-panel">
             <h3 class="chart-title">Support Logs (encrypted IP &amp; device)</h3>
-            <p class="sl-help">Every vote writes one log with its IP address and device details, encrypted with <code>SUPPORT_ENCRYPTION_KEY</code>. Paste that key below to decrypt every log in this list. Decryption happens only in this browser tab; the key is never sent anywhere or saved, and it is cleared after 15 minutes idle. Use it only to investigate abuse. Logs are kept permanently.</p>
+            <p class="sl-help">Every vote writes one log with its IP address and device details, encrypted with
+              <code>SUPPORT_ENCRYPTION_KEY</code>. Paste that key below to decrypt every log in this list. Decryption
+              happens only in this browser tab; the key is never sent anywhere or saved, and it is cleared after 15
+              minutes idle. Use it only to investigate abuse. Logs are kept permanently.</p>
             <div class="sl-key-row">
-              <input type="password" id="sl-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste SUPPORT_ENCRYPTION_KEY (64 hex characters or base64)">
+              <input type="password" id="sl-key-input" autocomplete="off" autocapitalize="off" spellcheck="false"
+                placeholder="Paste SUPPORT_ENCRYPTION_KEY (64 hex characters or base64)">
               <label class="sl-check"><input type="checkbox" id="sl-show-key"> Show</label>
               <button class="nav-btn" id="sl-decrypt-btn" type="button">Decrypt all logs</button>
               <button class="nav-btn" id="sl-clear-btn" type="button">Clear key</button>
             </div>
             <p class="sl-status" id="sl-status" role="status" aria-live="polite"></p>
             <div class="sl-toolbar">
-              <input type="search" id="sl-filter" placeholder="Filter by IP, email, device, time, student ID, class, nickname, teacher or name" autocomplete="off">
+              <input type="search" id="sl-filter"
+                placeholder="Filter by IP, email, device, time, student ID, class, nickname, teacher or name"
+                autocomplete="off">
               <span class="sl-count" id="sl-count"></span>
             </div>
             <div class="sl-table-wrap">
               <table class="sl-table">
                 <thead>
-                  <tr><th>Time</th><th>Account</th><th>IP address</th><th>Device</th><th>Retention</th></tr>
+                  <tr>
+                    <th>Time</th>
+                    <th>Account</th>
+                    <th>IP address</th>
+                    <th>Device</th>
+                    <th>Retention</th>
+                  </tr>
                 </thead>
                 <tbody id="sl-body">
-                  <tr><td colspan="5" class="sl-empty">Open this tab to load support logs.</td></tr>
+                  <tr>
+                    <td colspan="5" class="sl-empty">Open this tab to load support logs.</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -603,17 +820,134 @@
 
         <!-- ================  Admins  ================ -->
         <section id="admins-section" class="view hidden">
-          <div class="card">
-            <div class="news-admin-toolbar">
-              <div>
-                <h3 class="chart-title">Current admins</h3>
-                <p class="chart-sub">Accounts with the <code>admin</code> claim. Any verified Google account can be an admin; it does not need to be on the school domain.</p>
-              </div>
-              <button class="nav-btn" id="admins-refresh-btn" type="button">Refresh</button>
+          <div class="view-head">
+            <div class="subtabs" role="tablist" aria-label="Admin views">
+              <button class="subtab active" id="admins-subtab-list" role="tab" aria-selected="true" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="M9 12l2 2 4-4" />
+                </svg>
+                Admins
+              </button>
+              <button class="subtab" id="admins-subtab-logs" role="tab" aria-selected="false" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                Activity log
+              </button>
             </div>
-            <p id="admins-status" class="chart-sub">Loading…</p>
-            <div class="audit-table-wrap"><table class="audit-table" style="min-width:760px;font-size:0.84rem;"><thead><tr><th>Account</th><th>Name</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>UID</th></tr></thead><tbody id="admins-table-body"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody></table></div>
-            <p class="log-note">To add or remove an admin, run <code>node scripts/set-admin-claims.js &lt;email&gt;</code> (add <code>--revoke</code> to remove). The person must sign out and back in afterwards.</p>
+          </div>
+
+          <div id="admins-list-pane" class="log-panel">
+            <div class="card">
+              <div class="news-admin-toolbar">
+                <div>
+                  <h3 class="chart-title">Current admins</h3>
+                  <p class="chart-sub">Administrators see every panel and manage admins. Other admins only see the
+                    panels and can only do the things you choose for them. Any verified Google account can be an admin;
+                    it does not need to be on the school domain.</p>
+                </div>
+                <div class="adm-toolbar-btns">
+                  <button class="btn btn-publish" id="adm-add-btn" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                      stroke-linecap="round">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    <span>Add admin</span>
+                  </button>
+                  <button class="nav-btn" id="admins-refresh-btn" type="button">Refresh</button>
+                </div>
+              </div>
+              <p id="admins-status" class="chart-sub">Loading…</p>
+              <div class="audit-table-wrap">
+                <table class="audit-table" style="min-width:760px;font-size:0.84rem;">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Access</th>
+                      <th>Status</th>
+                      <th>Last sign-in</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admins-table-body">
+                    <tr>
+                      <td colspan="5" class="empty-cell">Loading…</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="log-note">Adding, editing and removing admins here is recorded in the activity log. The person
+                must have signed in once with Google on this page, and must sign out and back in after a change. Direct
+                database access for a removed or reduced admin ends when their current sign-in expires (up to an hour);
+                the API stops at once. The <b>administrator</b> permission is granted and removed only with
+                <code>node scripts/set-admin-claims.js &lt;email&gt;</code> (add <code>--revoke</code> to remove), which
+                is also recorded in the activity log.</p>
+            </div>
+
+            <div class="card hidden" id="adm-form-card">
+              <div>
+                <h3 class="chart-title" id="adm-form-title">Add an admin</h3>
+                <p class="chart-sub">Choose the panels this admin can open and, inside them, what they may do. Panels
+                  without options are view only.</p>
+              </div>
+              <input id="adm-email" class="input-text" type="email" autocomplete="off"
+                placeholder="Google account email" aria-label="Google account email">
+              <div class="adm-pick-actions">
+                <button class="nav-btn sm" id="adm-select-all" type="button">Select everything</button>
+                <button class="nav-btn sm" id="adm-select-none" type="button">Clear</button>
+              </div>
+              <div id="adm-panels" class="adm-panels"></div>
+              <div class="adm-form-actions">
+                <button class="btn btn-publish" id="adm-save" type="button">Add admin</button>
+                <button class="nav-btn" id="adm-cancel" type="button">Cancel</button>
+              </div>
+              <p id="adm-form-status" class="chart-sub" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div id="admins-logs-pane" class="log-panel hidden">
+            <div class="card">
+              <div>
+                <h3 class="chart-title">Admin activity log</h3>
+                <p class="chart-sub">Every admin added, edited or removed, whether from this page or with the offline
+                  script.</p>
+              </div>
+              <div class="log-toolbar">
+                <div class="search-wrap">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.3-4.3" />
+                  </svg>
+                  <input type="search" id="alog-search" class="input-text"
+                    placeholder="Search by email, name, panel or permission…" autocomplete="off">
+                </div>
+                <select id="alog-admin" class="select-input" aria-label="Filter by admin">
+                  <option value="">All admins</option>
+                </select>
+                <span class="spacer"></span>
+                <span class="log-count" id="alog-count"></span>
+                <button class="nav-btn sm" id="alog-export" type="button">Export CSV</button>
+              </div>
+              <div class="table-wrap">
+                <table class="log-table">
+                  <thead>
+                    <tr>
+                      <th>Time (HKT)</th>
+                      <th>Done by</th>
+                      <th>Action</th>
+                      <th>Admin account</th>
+                    </tr>
+                  </thead>
+                  <tbody id="alog-body"></tbody>
+                </table>
+              </div>
+              <p class="log-note">Entries are permanent. They cannot be edited or deleted from the admin portal. Showing
+                the most recent entries.</p>
+            </div>
           </div>
         </section>
 
@@ -623,17 +957,44 @@
             <div class="news-admin-toolbar">
               <div>
                 <h3 class="chart-title">Student lookup</h3>
-                <p class="chart-sub">Search by student ID, name, nickname, class, class teacher or classroom. Every word you type must match.</p>
+                <p class="chart-sub">Search by student ID, name, nickname, class, class teacher or classroom. Every word
+                  you type must match.</p>
               </div>
               <button class="nav-btn" id="stu-refresh-btn" type="button">Refresh</button>
             </div>
             <div class="search-wrap" style="max-width:none;">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-              <input id="stu-search" class="input-text" type="search" placeholder="e.g. 232080, s232080, 11a 23, 11A12, nickname, teacher, name" autocomplete="off" aria-label="Search students">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.35-4.35" />
+              </svg>
+              <input id="stu-search" class="input-text" type="search"
+                placeholder="e.g. 232080, s232080, 11a 23, 11A12, nickname, teacher, name" autocomplete="off"
+                aria-label="Search students">
             </div>
             <p id="stu-count" class="chart-sub" aria-live="polite"></p>
-            <div class="audit-table-wrap"><table class="audit-table stu-table" style="min-width:760px;font-size:0.84rem;"><thead><tr><th>Student ID</th><th>Name</th><th>Nickname</th><th>Class · No.</th><th>Gender</th><th>Class Teacher(s)</th><th>Classroom</th></tr></thead><tbody id="stu-body"><tr><td colspan="7" class="empty-cell">Loading…</td></tr></tbody></table></div>
-            <p class="log-note">The roster is stored in Firestore and only admins can read it. To update it, export the sheet as CSV and run <code>node scripts/upload-students.mjs &lt;roster.csv&gt;</code>.</p>
+            <div class="audit-table-wrap">
+              <table class="audit-table stu-table" style="min-width:760px;font-size:0.84rem;">
+                <thead>
+                  <tr>
+                    <th>Student ID</th>
+                    <th>Name</th>
+                    <th>Nickname</th>
+                    <th>Class · No.</th>
+                    <th>Gender</th>
+                    <th>Class Teacher(s)</th>
+                    <th>Classroom</th>
+                  </tr>
+                </thead>
+                <tbody id="stu-body">
+                  <tr>
+                    <td colspan="7" class="empty-cell">Loading…</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="log-note">The roster is stored in Firestore and only admins can read it. To update it, export the
+              sheet as CSV and run <code>node scripts/upload-students.mjs &lt;roster.csv&gt;</code>.</p>
           </div>
         </section>
 
@@ -643,34 +1004,86 @@
             <div class="chart-header">
               <div>
                 <h2 class="chart-title">Photo Download Audit</h2>
-                <p class="chart-sub">Watermarked download responses prepared by the server. This does not prove the browser saved a file or that a recipient did not re-share a copy.</p>
+                <p class="chart-sub">Watermarked download responses prepared by the server. This does not prove the
+                  browser saved a file or that a recipient did not re-share a copy.</p>
               </div>
               <button class="nav-btn" id="photo-audit-export-btn" type="button">Export CSV</button>
             </div>
             <div class="kpi-grid" style="margin-top:6px;">
-              <div class="kpi-card"><span class="kpi-title">Total photos downloaded</span><span class="kpi-value" id="photo-audit-total">0</span><span class="kpi-subtitle">Every photo file delivered, including each file in a multi-photo download</span></div>
-              <div class="kpi-card k-violet"><span class="kpi-title">Download button presses</span><span class="kpi-value" id="photo-audit-actions">0</span><span class="kpi-subtitle">Selecting 4 photos and pressing download counts as 1</span></div>
-              <div class="kpi-card k-cyan"><span class="kpi-title">Unique downloaders</span><span class="kpi-value" id="photo-audit-people">0</span><span class="kpi-subtitle">Distinct verified accounts ever recorded</span></div>
+              <div class="kpi-card"><span class="kpi-title">Total photos downloaded</span><span class="kpi-value"
+                  id="photo-audit-total">0</span><span class="kpi-subtitle">Every photo file delivered, including each
+                  file in a multi-photo download</span></div>
+              <div class="kpi-card k-violet"><span class="kpi-title">Download button presses</span><span
+                  class="kpi-value" id="photo-audit-actions">0</span><span class="kpi-subtitle">Selecting 4 photos and
+                  pressing download counts as 1</span></div>
+              <div class="kpi-card k-cyan"><span class="kpi-title">Unique downloaders</span><span class="kpi-value"
+                  id="photo-audit-people">0</span><span class="kpi-subtitle">Distinct verified accounts ever
+                  recorded</span></div>
             </div>
             <div class="search-wrap" style="max-width:520px;">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-              <input id="photo-audit-search" class="input-text" type="search" placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, photo or folder…" aria-label="Search download records">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.3-4.3" />
+              </svg>
+              <input id="photo-audit-search" class="input-text" type="search"
+                placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, photo or folder…"
+                aria-label="Search download records">
             </div>
           </div>
           <div class="chart-card trend-card" id="photo-trend"></div>
           <div class="chart-card" style="margin-bottom:18px;">
             <h3 class="chart-title">Download history</h3>
-            <p class="chart-sub" style="margin:4px 0 16px;">Network addresses are not stored in raw form. When IP_HASH_SECRET is configured, the record contains a keyed, non-reversible IP hash to correlate repeated requests. Device and browser are broad classifications derived from the user-agent string.</p>
-            <div class="subtabs" id="photo-audit-mode" role="tablist" aria-label="Download history view" style="margin-bottom:14px;align-self:flex-start;">
-              <button class="subtab active" type="button" role="tab" aria-selected="true" data-mode="download">Per download</button>
+            <p class="chart-sub" style="margin:4px 0 16px;">Network addresses are not stored in raw form. When
+              IP_HASH_SECRET is configured, the record contains a keyed, non-reversible IP hash to correlate repeated
+              requests. Device and browser are broad classifications derived from the user-agent string.</p>
+            <div class="subtabs" id="photo-audit-mode" role="tablist" aria-label="Download history view"
+              style="margin-bottom:14px;align-self:flex-start;">
+              <button class="subtab active" type="button" role="tab" aria-selected="true" data-mode="download">Per
+                download</button>
               <button class="subtab" type="button" role="tab" aria-selected="false" data-mode="photo">Per photo</button>
             </div>
-            <div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>Time (HKT)</th><th>Account</th><th>UID</th><th id="photo-audit-photo-th">Photos</th><th>Ref / batch</th><th>Device / browser</th><th>Network hash</th><th style="text-align:right;">Preview</th></tr></thead><tbody id="photo-audit-logs-body"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <div class="audit-table-wrap">
+              <table class="audit-table">
+                <thead>
+                  <tr>
+                    <th>Time (HKT)</th>
+                    <th>Account</th>
+                    <th>UID</th>
+                    <th id="photo-audit-photo-th">Photos</th>
+                    <th>Ref / batch</th>
+                    <th>Device / browser</th>
+                    <th>Network hash</th>
+                    <th style="text-align:right;">Preview</th>
+                  </tr>
+                </thead>
+                <tbody id="photo-audit-logs-body">
+                  <tr>
+                    <td colspan="8" class="empty-cell">Loading…</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <p id="photo-audit-caption" class="log-note" style="margin-top:12px;"></p>
           </div>
           <div class="chart-card">
             <h3 class="chart-title" style="margin-bottom:14px;">Most downloaded photos</h3>
-            <div class="audit-table-wrap"><table class="audit-table" style="min-width:560px;font-size:0.84rem;"><thead><tr><th>Photo</th><th>Folder</th><th>Download responses</th><th>Last download (HKT)</th></tr></thead><tbody id="photo-audit-popular-body"><tr><td colspan="4" class="empty-cell">Loading…</td></tr></tbody></table></div>
+            <div class="audit-table-wrap">
+              <table class="audit-table" style="min-width:560px;font-size:0.84rem;">
+                <thead>
+                  <tr>
+                    <th>Photo</th>
+                    <th>Folder</th>
+                    <th>Download responses</th>
+                    <th>Last download (HKT)</th>
+                  </tr>
+                </thead>
+                <tbody id="photo-audit-popular-body">
+                  <tr>
+                    <td colspan="4" class="empty-cell">Loading…</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -679,11 +1092,20 @@
           <div class="view-head">
             <div class="subtabs" role="tablist" aria-label="Photo views">
               <button class="subtab active" id="photos-subtab-library" role="tab" aria-selected="true" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <path d="M21 15l-5-5L5 21" />
+                </svg>
                 Library
               </button>
               <button class="subtab" id="photos-subtab-logs" role="tab" aria-selected="false" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
                 Activity log
               </button>
             </div>
@@ -717,30 +1139,53 @@
 
                 <nav id="folder-crumbs" class="folder-crumbs hidden" aria-label="Folder path"></nav>
 
-                <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it. Shift-click to select several folders.</span></div>
+                <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top
+                    level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.
+                    Shift-click to select several folders.</span></div>
 
                 <div id="upload-actions" class="upload-actions">
                   <button type="button" class="di-launch-btn" id="act-upload-photos">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <circle cx="9" cy="10" r="1.8" />
+                      <path d="M21 16l-5-5-8 8" />
+                    </svg>
                     <span>Upload image(s)</span>
                   </button>
                   <div class="upload-folder-wrap">
-                    <button type="button" class="di-launch-btn" id="act-upload-folder" aria-haspopup="true" aria-expanded="false" aria-controls="folder-upload-menu">
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    <button type="button" class="di-launch-btn" id="act-upload-folder" aria-haspopup="true"
+                      aria-expanded="false" aria-controls="folder-upload-menu">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                      </svg>
                       <span>Upload folder / ZIP</span>
-                      <svg class="upload-menu-caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg class="upload-menu-caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
                     </button>
-                    <div id="folder-upload-menu" class="upload-menu hidden" role="group" aria-label="Choose folder or ZIP">
+                    <div id="folder-upload-menu" class="upload-menu hidden" role="group"
+                      aria-label="Choose folder or ZIP">
                       <button type="button" id="choose-upload-folder">Choose a folder</button>
                       <button type="button" id="choose-upload-zip">Choose a ZIP file</button>
                     </div>
                   </div>
                   <button type="button" class="di-launch-btn" id="drive-import-btn">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 3h8l6 10.5-4 7H6l-4-7L8 3z"/><path d="M8 3l8 13.5M16 3l-8 13.5M2 13.5h20" opacity=".55"/></svg>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                      <path d="M8 3h8l6 10.5-4 7H6l-4-7L8 3z" />
+                      <path d="M8 3l8 13.5M16 3l-8 13.5M2 13.5h20" opacity=".55" />
+                    </svg>
                     <span>Import from Google Drive</span>
                   </button>
                   <button type="button" class="di-launch-btn" id="act-upload-thumb">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/></svg>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <path d="M12 8.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" />
+                    </svg>
                     <span id="act-upload-thumb-label">Upload folder thumbnail</span>
                   </button>
                   <button type="button" class="di-launch-btn hidden" id="act-remove-thumb">
@@ -754,10 +1199,16 @@
 
                 <div id="upload-dropzone" class="upload-dropzone hidden" aria-label="Drop photos or folders here">
                   <div class="dz-icon">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
                   </div>
                   <div class="dz-title" id="dz-title">Drag &amp; drop photos or folders here</div>
-                  <div class="dz-sub">Dropped folders become subfolders &middot; JPG, PNG, WebP &middot; photos over 10 MB are compressed automatically</div>
+                  <div class="dz-sub">Dropped folders become subfolders &middot; JPG, PNG, WebP &middot; photos over 10
+                    MB are compressed automatically</div>
                 </div>
                 <div id="upload-progress-list" class="upload-progress-list"></div>
 
@@ -773,7 +1224,8 @@
             <div class="card">
               <div>
                 <h3 class="chart-title">Photo activity log</h3>
-                <p class="chart-sub">Uploads, renames, thumbnail changes, deletes and folder changes, summarised per action, with the admin who did them.</p>
+                <p class="chart-sub">Uploads, renames, thumbnail changes, deletes and folder changes, summarised per
+                  action, with the admin who did them.</p>
               </div>
               <div class="log-toolbar">
                 <div class="fb-filters" id="plog-filters" role="group" aria-label="Filter by action">
@@ -787,21 +1239,35 @@
               </div>
               <div class="log-toolbar">
                 <div class="search-wrap">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-                  <input type="search" id="plog-search" class="input-text" placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, photo or folder…" autocomplete="off">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.3-4.3" />
+                  </svg>
+                  <input type="search" id="plog-search" class="input-text"
+                    placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email, photo or folder…"
+                    autocomplete="off">
                 </div>
-                <select id="plog-admin" class="select-input" aria-label="Filter by admin"><option value="">All admins</option></select>
+                <select id="plog-admin" class="select-input" aria-label="Filter by admin">
+                  <option value="">All admins</option>
+                </select>
                 <span class="spacer"></span>
                 <span class="log-count" id="plog-count"></span>
                 <button class="nav-btn sm" id="plog-export" type="button">Export CSV</button>
               </div>
               <div class="table-wrap">
                 <table class="log-table">
-                  <thead><tr><th>Time (HKT)</th><th>Action</th><th>Activity</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Time (HKT)</th>
+                      <th>Action</th>
+                      <th>Activity</th>
+                    </tr>
+                  </thead>
                   <tbody id="plog-body"></tbody>
                 </table>
               </div>
-              <p class="log-note">Entries are permanent. They cannot be edited or deleted from the admin portal. Showing the latest 500.</p>
+              <p class="log-note">Entries are permanent. They cannot be edited or deleted from the admin portal. Showing
+                the latest 500.</p>
             </div>
           </div>
         </section>
@@ -810,10 +1276,13 @@
   </div>
 
   <!-- ================  Shared dialogs  ================ -->
-  <div id="photo-viewer" class="modal-overlay pv-overlay hidden" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <div id="photo-viewer" class="modal-overlay pv-overlay hidden" role="dialog" aria-modal="true"
+    aria-label="Photo viewer">
     <button type="button" class="pv-close" id="photo-viewer-close" aria-label="Close">&times;</button>
     <button type="button" class="pv-nav pv-prev" id="photo-viewer-prev" aria-label="Previous photo">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
     </button>
     <figure class="pv-stage">
       <div class="pv-frame">
@@ -827,7 +1296,9 @@
       </figcaption>
     </figure>
     <button type="button" class="pv-nav pv-next" id="photo-viewer-next" aria-label="Next photo">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 5l7 7-7 7" />
+      </svg>
     </button>
   </div>
 
@@ -835,7 +1306,8 @@
     <div class="dlg" id="ui-dlg-box">
       <div class="dlg-title" id="ui-dlg-title"></div>
       <div class="dlg-msg" id="ui-dlg-msg"></div>
-      <div class="dlg-input hidden" id="ui-dlg-input-wrap"><input type="text" id="ui-dlg-input" class="input-text" autocomplete="off"></div>
+      <div class="dlg-input hidden" id="ui-dlg-input-wrap"><input type="text" id="ui-dlg-input" class="input-text"
+          autocomplete="off"></div>
       <div class="dlg-actions">
         <button class="btn btn-ghost" id="ui-dlg-cancel" type="button">Cancel</button>
         <button class="btn btn-publish" id="ui-dlg-ok" type="button">OK</button>
@@ -853,8 +1325,13 @@
         <button id="close-modal-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
       </div>
       <div class="search-wrap" style="flex:0 0 auto;max-width:520px;margin-bottom:14px;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input type="search" id="logs-search" class="input-text" placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email or page…" autocomplete="off" aria-label="Search page activity logs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M21 21l-4.3-4.3" />
+        </svg>
+        <input type="search" id="logs-search" class="input-text"
+          placeholder="Search student ID, class &amp; number (11a 23), nickname, teacher, name, email or page…"
+          autocomplete="off" aria-label="Search page activity logs">
       </div>
       <div class="modal-body">
         <table class="logs-table">
@@ -894,4 +1371,5 @@
   <script type="module" src="js/admin.js"></script>
   <script type="module" src="js/admin-support-logs.js"></script>
 </body>
+
 </html>
