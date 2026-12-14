@@ -9,6 +9,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 // Keep the catalogue below identical to public/js/admin-access.js and firestore.rules.
 
 export const LOG_COLLECTION = 'adminAccessLogs';
+const REVOCATION_COLLECTION = 'adminRevocations';
 export const SCHOOL_PANELS = ['analytics', 'status', 'news', 'forms', 'photos', 'downloads', 'feedback', 'supporters', 'students'];
 export const PANEL_PERMS = {
     news: ['news.write', 'news.send'],
@@ -115,7 +116,10 @@ export async function changeAccess({ auth, db, actor, action, user, access, revo
 
     try {
         await auth.setCustomUserClaims(user.uid, claims);
-        if (revokeSessions) await auth.revokeRefreshTokens(user.uid);
+        if (revokeSessions) {
+            await db.collection(REVOCATION_COLLECTION).doc(user.uid).set({ revokedAfter: Math.floor(Date.now() / 1000) });
+            await auth.revokeRefreshTokens(user.uid);
+        }
     } catch (error) {
         await logRef.set({ details: { ...entry.details, failed: true, failure: String(error?.message || error).slice(0, 300) } }, { merge: true })
             .catch(() => { });
