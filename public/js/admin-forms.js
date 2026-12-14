@@ -77,7 +77,19 @@ const ico = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>'
 };
 
-class Conflict extends Error {}
+class Conflict extends Error { }
+
+const canWrite = () => ctx.can('forms.write');
+const canPublish = () => ctx.can('forms.publish');
+const canRespond = () => ctx.can('forms.responses');
+const canOpenEditor = () => canWrite() || canPublish();
+const ACTION_GUARDS = {
+  new: canWrite, save: canWrite, delete: canWrite, 'add-q': canWrite, 'q-up': canWrite, 'q-down': canWrite,
+  'q-dup': canWrite, 'q-del': canWrite, 'opt-add': canWrite, 'opt-del': canWrite, 'clear-deadline': canWrite,
+  publish: canPublish, 'close-form': canPublish, reopen: canPublish, unpublish: canPublish,
+  edit: canOpenEditor, 'load-latest': canOpenEditor,
+  responses: canRespond, 'resp-export': canRespond, 'resp-refresh': canRespond, 'resp-view': canRespond
+};
 
 // ------------------------------------------------------------ utilities ----
 function toast(message, isError = false) {
@@ -205,7 +217,7 @@ const rowTime = (row) => row.createdAt?.toMillis?.() || 0;
 const newestFirst = (rows, max) => rows.sort((a, b) => rowTime(b) - rowTime(a)).slice(0, max);
 
 async function loadSubmissions(form, max) {
-  if (!countOf(form)) return [];
+  if (!canRespond() || !countOf(form)) return [];
   const snapshot = await getDocs(query(collection(ctx.db, 'forms', form.id, 'responses'), orderBy('submittedAt', 'desc'), limit(max)));
   return snapshot.docs.map((item) => {
     const data = item.data();
@@ -247,13 +259,13 @@ function renderListShell() {
       <div class="fm-stats" id="fm-stats"></div>
       <div class="fm-top-actions">
         <button class="nav-btn" type="button" data-act="open-activity">Activity log</button>
-        <button class="btn btn-publish" type="button" data-act="new">${ico.plus}<span>New form</span></button>
+        ${canWrite() ? `<button class="btn btn-publish" type="button" data-act="new">${ico.plus}<span>New form</span></button>` : ''}
       </div>
     </div>
     <div class="fm-toolbar">
       <div class="fb-filters" id="fm-filters" role="group" aria-label="Filter forms">
         ${[['all', 'All'], ['draft', 'Drafts'], ['published', 'Published'], ['closed', 'Closed']].map(([key, label]) =>
-          `<button class="dest-btn${ui.filter === key ? ' active' : ''}" type="button" data-act="filter" data-filter="${key}">${label}</button>`).join('')}
+    `<button class="dest-btn${ui.filter === key ? ' active' : ''}" type="button" data-act="filter" data-filter="${key}">${label}</button>`).join('')}
       </div>
       <div class="search-wrap">${ico.search}<input id="fm-search" class="input-text" type="search" placeholder="Search forms or IDs…" autocomplete="off" value="${esc(ui.search)}"></div>
     </div>
@@ -289,7 +301,7 @@ function renderListBody() {
     .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
 
   if (!rows.length) {
-    grid.innerHTML = `<div class="fm-empty">${total ? 'No forms match.' : 'No forms yet. Create your first form to get started.'}</div>`;
+    grid.innerHTML = `<div class="fm-empty">${total ? 'No forms match.' : (canWrite() ? 'No forms yet. Create your first form to get started.' : 'No forms yet.')}</div>`;
     return;
   }
 
@@ -299,7 +311,8 @@ function renderListBody() {
     const percent = max ? Math.min(100, Math.round((count / max) * 100)) : 0;
     const deadline = form.deadline?.toMillis?.();
     const stateKey = displayState(form).key;
-    return `<article class="fm-card fm-st-${stateKey}" data-id="${esc(form.id)}" tabindex="0">
+    const openable = canOpenEditor() || canRespond();
+    return `<article class="fm-card fm-st-${stateKey}${openable ? '' : ' fm-card-static'}" data-id="${esc(form.id)}"${openable ? ' tabindex="0"' : ''}>
       <div class="fm-card-top">${chip(form)}<code class="fm-id" title="Form ID">${esc(form.id)}</code></div>
       <h3 class="fm-title">${esc(form.title || 'Untitled form')}</h3>
       <p class="fm-desc">${esc(form.description || 'No description')}</p>
@@ -312,8 +325,8 @@ function renderListBody() {
         <span>Edited ${esc(formatHkt(form.updatedAt))}${form.updatedByName ? ` by ${esc(form.updatedByName)}` : ''}</span>
       </div>
       <div class="fm-actions">
-        <button class="nav-btn sm" type="button" data-act="edit" data-id="${esc(form.id)}">Edit</button>
-        <button class="nav-btn sm" type="button" data-act="responses" data-id="${esc(form.id)}">Responses</button>
+        ${canOpenEditor() ? `<button class="nav-btn sm" type="button" data-act="edit" data-id="${esc(form.id)}">${canWrite() ? 'Edit' : 'Manage'}</button>` : ''}
+        ${canRespond() ? `<button class="nav-btn sm" type="button" data-act="responses" data-id="${esc(form.id)}">Responses</button>` : ''}
         <button class="nav-btn sm" type="button" data-act="copy-link" data-id="${esc(form.id)}">${ico.copy}<span>Copy link</span></button>
         <button class="nav-btn sm fm-log-toggle" type="button" data-act="card-log" data-id="${esc(form.id)}" aria-expanded="${ui.openLogs.has(form.id)}">Activity log</button>
       </div>
@@ -520,6 +533,7 @@ function describeChanges(before, after) {
 // ------------------------------------------------------------ persistence ----
 async function persist({ status } = {}) {
   if (!editor || editor.saving) return false;
+  if (status && status !== editor.status ? !canPublish() : !canWrite()) return false;
   const { content, errors } = buildContent();
   if (errors.length) {
     toast(errors[0], true);
@@ -575,7 +589,7 @@ async function persist({ status } = {}) {
         const current = snapshot.data();
         if (current.revision !== editor.revision) throw new Conflict('revision');
         const update = {
-          ...content,
+          ...(canWrite() ? content : {}),
           status: targetStatus,
           revision: current.revision + 1,
           updatedAt: serverTimestamp(),
@@ -672,8 +686,8 @@ function renderBar() {
       <button class="subtab${editor.mode === 'preview' ? ' active' : ''}" type="button" data-act="mode" data-mode="preview" role="tab" aria-selected="${editor.mode === 'preview'}">Preview</button>
     </div>
     <div class="fm-bar-actions">
-      <button class="nav-btn" type="button" data-act="save"${busy ? ' disabled' : ''}>${busy ? 'Saving…' : (editor.status === 'draft' ? 'Save draft' : 'Save changes')}</button>
-      ${editor.status === 'draft' ? `<button class="btn btn-publish" type="button" data-act="publish"${busy ? ' disabled' : ''}>Publish</button>` : ''}
+      ${canWrite() ? `<button class="nav-btn" type="button" data-act="save"${busy ? ' disabled' : ''}>${busy ? 'Saving…' : (editor.status === 'draft' ? 'Save draft' : 'Save changes')}</button>` : '<span class="fm-hint">Read only</span>'}
+      ${editor.status === 'draft' && canPublish() ? `<button class="btn btn-publish" type="button" data-act="publish"${busy ? ' disabled' : ''}>Publish</button>` : ''}
     </div>`;
 }
 
@@ -709,6 +723,12 @@ function renderMain() {
   renderQuestionList();
 }
 
+function lockEditor() {
+  if (canWrite()) return;
+  root().querySelectorAll('#fm-main :is(input, textarea, select, button), #fm-side :is(input, textarea, select), #fm-side [data-act="clear-deadline"]')
+    .forEach((control) => { control.disabled = true; });
+}
+
 function renderQuestionList() {
   const list = $('fm-qlist');
   if (!list || !editor) return;
@@ -724,6 +744,7 @@ function renderQuestionList() {
   const counter = $('fm-add-count');
   if (counter) counter.textContent = `(${fields.length}/${LIMITS.fields})`;
   document.querySelectorAll('#fm-add-grid .fm-add-btn').forEach((button) => { button.disabled = fields.length >= LIMITS.fields; });
+  lockEditor();
 }
 
 function questionCard(field, index, total, badge) {
@@ -786,8 +807,10 @@ function renderSide() {
   let actions = '';
   if (saved) {
     if (editor.status === 'draft') {
-      actions = `<button class="btn btn-publish" type="button" data-act="publish">Publish form</button>
-        ${count === 0 ? '<button class="nav-btn nav-btn-danger" type="button" data-act="delete">Delete draft</button>' : ''}`;
+      actions = `${canPublish() ? '<button class="btn btn-publish" type="button" data-act="publish">Publish form</button>' : ''}
+        ${count === 0 && canWrite() ? '<button class="nav-btn nav-btn-danger" type="button" data-act="delete">Delete draft</button>' : ''}`;
+    } else if (!canPublish()) {
+      actions = '';
     } else if (editor.status === 'published') {
       actions = `<button class="nav-btn" type="button" data-act="close-form">Close form</button>
         ${count === 0 ? '<button class="nav-btn" type="button" data-act="unpublish">Revert to draft</button>' : ''}`;
@@ -831,7 +854,7 @@ function renderSide() {
       <h3>Status</h3>
       <div class="fm-status-line">${chip({ ...currentDoc(), status: editor.status })}<span id="fm-resp-count"><b>${count}</b> response${count === 1 ? '' : 's'}</span></div>
       <div class="fm-panel-actions">
-        <button class="nav-btn" type="button" data-act="responses" data-id="${esc(editor.id)}">View responses</button>
+        ${canRespond() ? `<button class="nav-btn" type="button" data-act="responses" data-id="${esc(editor.id)}">View responses</button>` : ''}
         ${actions}
       </div>
     </section>
@@ -843,6 +866,7 @@ function renderSide() {
       <div id="fm-form-log" class="fm-form-log"></div>
     </section>` : ''}`;
   updateDeadlineHint();
+  lockEditor();
 }
 
 function updateDeadlineHint() {
@@ -998,7 +1022,7 @@ function onFormsChanged() {
 // ---------------------------------------------------------- responses ----
 async function openResponses(id) {
   const form = forms.find((item) => item.id === id);
-  if (!form) return;
+  if (!form || !canRespond()) return;
   if (ui.view === 'editor' && !(await leaveEditor())) return;
   closeResponseModal();
   ui.view = 'responses';
@@ -1048,7 +1072,7 @@ function renderResponsesShell() {
       <button class="nav-btn" type="button" data-act="back">${ico.back}<span>All forms</span></button>
       <div class="fm-bar-title"><strong class="fm-bar-name">${esc(form.title)}</strong>${chip(form)}</div>
       <div class="fm-bar-actions">
-        <button class="nav-btn" type="button" data-act="edit" data-id="${esc(form.id)}">Edit form</button>
+        ${canOpenEditor() ? `<button class="nav-btn" type="button" data-act="edit" data-id="${esc(form.id)}">${canWrite() ? 'Edit form' : 'Manage form'}</button>` : ''}
         <button class="nav-btn" type="button" data-act="resp-refresh">Refresh</button>
         <button class="btn btn-publish" type="button" data-act="resp-export">Export CSV</button>
       </div>
@@ -1207,8 +1231,8 @@ function renderQuestionView() {
     ? answered.map(({ row, index, value }) => `<button class="fm-qans" type="button" data-act="resp-view" data-rid="${esc(row.id)}">
         <span class="fm-qans-who"><b>${esc(row.name || '—')}</b><span>${esc(row.email || '')}</span></span>
         <span class="fm-qans-text">${Array.isArray(value) && value.length && value.every(isFormImageId)
-          ? `<span class="img-grid mini">${imageGridHtml(value)}</span>`
-          : esc(formatAnswer(value))}</span>
+        ? `<span class="img-grid mini">${imageGridHtml(value)}</span>`
+        : esc(formatAnswer(value))}</span>
         <span class="fm-qans-num">#${index + 1}</span>
       </button>`).join('')
     : '<div class="fm-empty">Nobody answered this question.</div>';
@@ -1366,6 +1390,7 @@ const csvCell = (value) => {
 };
 
 async function exportResponses() {
+  if (!canRespond()) return;
   if (!resp?.rows) { toast('Responses are still loading.', true); return; }
   if (!resp.rows.length) { toast('There are no responses to export yet.', true); return; }
   const columns = responseColumns();
@@ -1477,7 +1502,7 @@ function renderLogs() {
     .filter((row) => matchesQuery([row.actorEmail], [row.actorName, ACTION_LABELS[row.action] || row.action, row.details?.title, row.target]));
   $('fm-log-count').textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`;
   body.innerHTML = rows.length ? rows.map((row) => {
-    const exists = forms.some((form) => form.id === row.target);
+    const exists = canOpenEditor() && forms.some((form) => form.id === row.target);
     return `<tr>
       <td>${esc(formatHkt(row.createdAt))}</td>
       <td><div>${esc(row.actorName || '—')}</div><div class="fm-sub">${esc(row.actorEmail || '')}</div></td>
@@ -1493,12 +1518,13 @@ async function onClick(event) {
   const target = event.target.closest('[data-act]');
   if (!target) {
     const card = event.target.closest('.fm-card');
-    if (card && ui.view === 'list' && !event.target.closest('.fm-logs')) startEdit(card.dataset.id);
+    if (card && ui.view === 'list' && !event.target.closest('.fm-logs')) openCard(card.dataset.id);
     const row = event.target.closest('.fm-trow');
     if (row && resp) openResponseModal(row.dataset.rid);
     return;
   }
   const act = target.dataset.act;
+  if (ACTION_GUARDS[act] && !ACTION_GUARDS[act]()) return;
   const questionId = target.closest('.fm-q')?.dataset.qid;
 
   switch (act) {
@@ -1672,9 +1698,14 @@ async function onClick(event) {
   }
 }
 
+function openCard(id) {
+  if (canOpenEditor()) startEdit(id);
+  else openResponses(id);
+}
+
 function startEdit(id) {
   const form = forms.find((item) => item.id === id);
-  if (!form) return;
+  if (!form || !canOpenEditor()) return;
   const proceed = async () => {
     if (ui.view === 'editor' && editor && editor.id !== id && !(await leaveEditor())) return;
     openEditor(editorFromDoc(form));
@@ -1794,7 +1825,7 @@ function onKeydown(event) {
       document.querySelector(`.fm-q[data-qid="${CSS.escape(field.id)}"] [data-opt="${Math.max(0, index - 1)}"]`)?.focus();
     }
   } else if (event.key === 'Enter' && event.target.classList?.contains('fm-card')) {
-    startEdit(event.target.dataset.id);
+    openCard(event.target.dataset.id);
   }
 }
 
