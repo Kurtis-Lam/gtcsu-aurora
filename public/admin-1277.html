@@ -779,7 +779,8 @@
             <p class="sl-help">Every vote writes one log with its IP address and device details, encrypted with
               <code>SUPPORT_ENCRYPTION_KEY</code>. Paste that key below to decrypt every log in this list. Decryption
               happens only in this browser tab; the key is never sent anywhere or saved, and it is cleared after 15
-              minutes idle. Use it only to investigate abuse. Logs are kept permanently.</p>
+              minutes idle. Use it only to investigate abuse. Logs are kept permanently.
+            </p>
             <div class="sl-key-row">
               <input type="password" id="sl-key-input" autocomplete="off" autocapitalize="off" spellcheck="false"
                 placeholder="Paste SUPPORT_ENCRYPTION_KEY (64 hex characters or base64)">
@@ -861,52 +862,39 @@
                   <button class="nav-btn" id="admins-refresh-btn" type="button">Refresh</button>
                 </div>
               </div>
-              <p id="admins-status" class="chart-sub">Loading…</p>
-              <div class="audit-table-wrap">
-                <table class="audit-table" style="min-width:760px;font-size:0.84rem;">
-                  <thead>
-                    <tr>
-                      <th>Account</th>
-                      <th>Access</th>
-                      <th>Status</th>
-                      <th>Last sign-in</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="admins-table-body">
-                    <tr>
-                      <td colspan="5" class="empty-cell">Loading…</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <p id="admins-status" class="chart-sub" role="status">Loading…</p>
+              <ul id="admins-list" class="adm-list"></ul>
               <p class="log-note">Adding, editing and removing admins here is recorded in the activity log. The person
-                must have signed in once with Google on this page, and must sign out and back in after a change. Direct
-                database access for a removed or reduced admin ends when their current sign-in expires (up to an hour);
-                the API stops at once. The <b>administrator</b> permission is granted and removed only with
+                must have signed in once with Google on this page, and must sign out and back in after a change. The
+                <b>administrator</b> permission is granted and removed only with
                 <code>node scripts/set-admin-claims.js &lt;email&gt;</code> (add <code>--revoke</code> to remove), which
-                is also recorded in the activity log.</p>
+                is also recorded in the activity log.
+              </p>
             </div>
 
-            <div class="card hidden" id="adm-form-card">
-              <div>
+            <dialog id="adm-dialog" class="adm-dialog" aria-labelledby="adm-form-title">
+              <div class="adm-dialog-head">
                 <h3 class="chart-title" id="adm-form-title">Add an admin</h3>
-                <p class="chart-sub">Choose the panels this admin can open and, inside them, what they may do. Panels
-                  without options are view only.</p>
+                <button class="adm-close" id="adm-close" type="button" aria-label="Close">&times;</button>
               </div>
-              <input id="adm-email" class="input-text" type="email" autocomplete="off"
-                placeholder="Google account email" aria-label="Google account email">
-              <div class="adm-pick-actions">
-                <button class="nav-btn sm" id="adm-select-all" type="button">Select everything</button>
-                <button class="nav-btn sm" id="adm-select-none" type="button">Clear</button>
+              <div class="adm-dialog-body">
+                <input id="adm-email" class="input-text" type="email" autocomplete="off"
+                  placeholder="Google account email" aria-label="Google account email">
+                <div class="adm-pick-head">
+                  <p class="chart-sub">Turn on a panel to let them view it, then pick what they can do.</p>
+                  <div class="adm-pick-actions">
+                    <button class="nav-btn sm" id="adm-select-all" type="button">Select all</button>
+                    <button class="nav-btn sm" id="adm-select-none" type="button">Clear</button>
+                  </div>
+                </div>
+                <div id="adm-panels" class="adm-panels"></div>
               </div>
-              <div id="adm-panels" class="adm-panels"></div>
-              <div class="adm-form-actions">
-                <button class="btn btn-publish" id="adm-save" type="button">Add admin</button>
+              <div class="adm-dialog-foot">
+                <p id="adm-form-status" role="status" aria-live="polite"></p>
                 <button class="nav-btn" id="adm-cancel" type="button">Cancel</button>
+                <button class="btn btn-publish" id="adm-save" type="button">Add admin</button>
               </div>
-              <p id="adm-form-status" class="chart-sub" role="status" aria-live="polite"></p>
-            </div>
+            </dialog>
           </div>
 
           <div id="admins-logs-pane" class="log-panel hidden">
