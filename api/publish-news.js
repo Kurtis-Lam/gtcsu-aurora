@@ -32,6 +32,7 @@ async function loadDeps() {
       nodemailer: nodemailerModule.default || nodemailerModule,
       getServices: firebase.getServices,
       verifiedAdmin: auth.verifiedAdmin,
+      hasPerm: auth.hasPerm,
       takeRateLimit: rateLimit.takeRateLimit,
       RATE_LIMITS: rateLimit.RATE_LIMITS
     };
@@ -207,7 +208,7 @@ export default async function handler(req, res) {
     console.error('publish-news could not load its dependencies:', error);
     return res.status(500).json({ error: 'Server failed to start. Check the Vercel function logs.' });
   }
-  const { nodemailer, getServices, verifiedAdmin, takeRateLimit, RATE_LIMITS } = services;
+  const { nodemailer, getServices, verifiedAdmin, hasPerm, takeRateLimit, RATE_LIMITS } = services;
 
   let claimed = false;
   let finalised = false;
@@ -222,6 +223,9 @@ export default async function handler(req, res) {
     const { db } = getServices();
     const { newsId, test, draft } = body(req);
     const isTest = test === true;
+    if (!(isTest ? (hasPerm(admin, 'news.write') || hasPerm(admin, 'news.send')) : hasPerm(admin, 'news.send'))) {
+      return res.status(403).json({ error: isTest ? 'You do not have permission to edit news.' : 'You do not have permission to send news emails.' });
+    }
     const quota = await takeRateLimit(db, isTest ? RATE_LIMITS.testNews : RATE_LIMITS.publishNews, String(admin.uid));
     if (!quota.allowed) {
       res.setHeader('Retry-After', String(quota.retryAfterSeconds));
