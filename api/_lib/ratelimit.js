@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   signUpload: { scope: 'sign-upload', limit: 120, windowMs: MINUTE_MS, memory: true },
   deletePhoto: { scope: 'delete-photo', limit: 10, windowMs: MINUTE_MS },
   listAdmins: { scope: 'list-admins', limit: 10, windowMs: MINUTE_MS },
+  manageAdmins: { scope: 'manage-admins', limit: 20, windowMs: MINUTE_MS },
   adminStatus: { scope: 'admin-status', limit: 30, windowMs: MINUTE_MS, memory: true },
   adminPing: { scope: 'admin-ping', limit: 120, windowMs: MINUTE_MS, memory: true },
   adminRecord: { scope: 'admin-record', limit: 2, windowMs: MINUTE_MS, memory: true },
