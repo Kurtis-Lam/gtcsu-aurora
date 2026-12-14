@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.0.1] - 2026-12-15
+
+### Changed
+- The Admins tab has a clearer admin list, and adding or editing an admin now opens in a popup with switches for panels and toggles for actions.
+
+### Fixed
+- Admins no longer see Edit, send, delete or upload controls for actions they were not given.
+- Admins without response access can open a form's activity log again.
+
+### Security
+- Form images, the admin view of the gallery, form and photo activity log entries, folder and photo changes and the support counter now require the matching permission.
+- Removing or changing an admin now ends their direct database access at once. Deploy `firestore.rules` together with this release.
+
 ## [4.0.0] - 2026-12-15
 
 ### Added
