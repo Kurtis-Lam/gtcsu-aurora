@@ -29,33 +29,36 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         return data;
     }
 
-    function accessCell(admin) {
-        if (admin.role === 'administrator') return '<span class="act-badge create">Administrator</span> <span class="adm-sub">All panels</span>';
-        if (admin.legacy || !admin.panels.length) return '<span class="act-badge delete">No access</span> <span class="adm-sub">Re-grant with the offline script</span>';
-        const perms = admin.perms.length ? `${admin.perms.length} permission${admin.perms.length === 1 ? '' : 's'}` : 'View only';
-        return `<div class="adm-chips">${admin.panels.map((key) => `<span class="adm-chip">${esc(panelLabel(key))}</span>`).join('')}</div><span class="adm-sub">${esc(perms)}</span>`;
+    function accessList(admin) {
+        if (admin.role === 'administrator') return '<li class="adm-grant"><b>Administrator</b>Every panel and action</li>';
+        if (admin.legacy || !admin.panels.length) return '<li class="adm-grant"><b>No access</b>Re-grant with the offline script</li>';
+        return admin.panels.map((key) => {
+            const panel = PANELS.find((item) => item.key === key);
+            const granted = (panel?.perms || []).filter((perm) => admin.perms.includes(perm.key)).map((perm) => perm.label);
+            return `<li class="adm-grant"><b>${esc(panelLabel(key))}</b>${esc(granted.join(', ') || 'View only')}</li>`;
+        }).join('');
     }
 
     function render() {
-        const body = $('admins-table-body');
         const me = auth.currentUser?.uid;
         $('admins-status').textContent = `${admins.length} admin account${admins.length === 1 ? '' : 's'}`;
-        body.innerHTML = admins.length ? admins.map((a) => {
-            const state = a.disabled ? 'Disabled' : (a.emailVerified ? 'Active' : 'Email not verified (no access)');
+        $('admins-list').innerHTML = admins.length ? admins.map((a) => {
+            const state = a.disabled ? 'Disabled' : (a.emailVerified ? 'Active' : 'Email not verified');
+            const name = a.displayName || a.email || '(no email)';
             let actions = '<span class="adm-sub">Offline script only</span>';
             if (a.uid === me) actions = '<span class="adm-sub">You</span>';
             else if (a.role !== 'administrator') {
-                actions = `<button class="nav-btn sm" type="button" data-adm="edit" data-uid="${esc(a.uid)}">Edit</button>
+                actions = `<button class="nav-btn sm" type="button" data-adm="edit" data-uid="${esc(a.uid)}">Edit access</button>
           <button class="nav-btn nav-btn-danger sm" type="button" data-adm="remove" data-uid="${esc(a.uid)}">Remove</button>`;
             }
-            return `<tr>
-        <td>${esc(a.email || '(no email)')}${a.uid === me ? ' <strong style="color:var(--aurora-teal);">(you)</strong>' : ''}<div class="adm-sub">${esc(a.displayName || '')}</div></td>
-        <td>${accessCell(a)}</td>
-        <td>${esc(state)}</td>
-        <td>${esc(fmt(a.lastSignInAt))}</td>
-        <td class="adm-actions">${actions}</td>
-      </tr>`;
-        }).join('') : '<tr><td colspan="5" class="empty-cell">No admin accounts found.</td></tr>';
+            return `<li class="adm-row${a.role === 'administrator' ? ' is-full' : ''}">
+        <span class="adm-avatar" aria-hidden="true">${esc([...name][0].toUpperCase())}</span>
+        <div class="adm-who"><strong>${esc(name)}</strong><span class="adm-sub">${esc(a.email)}</span></div>
+        <div class="adm-state${state === 'Active' ? '' : ' warn'}"><b>${state}</b><span class="adm-sub">Last sign-in ${esc(fmt(a.lastSignInAt))}</span></div>
+        <div class="adm-actions">${actions}</div>
+        <ul class="adm-access">${accessList(a)}</ul>
+      </li>`;
+        }).join('') : '<li class="adm-empty">No admin accounts found.</li>';
     }
 
     async function load() {
@@ -67,7 +70,7 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         } catch (err) {
             console.error('Could not load admins:', err);
             $('admins-status').textContent = `Could not load admins: ${err.message}`;
-            $('admins-table-body').innerHTML = '<tr><td colspan="5" class="empty-cell">Unavailable.</td></tr>';
+            $('admins-list').innerHTML = '<li class="adm-empty">Unavailable. Press Refresh to try again.</li>';
         }
     }
 
@@ -75,30 +78,61 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         $('adm-panels').innerHTML = PANELS.map((panel) => {
             const on = selected.panels.includes(panel.key);
             const perms = panel.perms.map((perm) => `
-        <label class="adm-perm"><input type="checkbox" data-perm="${esc(perm.key)}"${on && selected.perms.includes(perm.key) ? ' checked' : ''}${on ? '' : ' disabled'}> <span>${esc(perm.label)}</span></label>`).join('');
-            return `<div class="adm-panel" data-panel="${esc(panel.key)}">
-        <label class="adm-panel-head"><input type="checkbox" data-panel-box="${esc(panel.key)}"${on ? ' checked' : ''}> <b>${esc(panel.label)}</b> <span class="adm-sub">${esc(panel.desc)}${panel.perms.length ? '' : ' · view only'}</span></label>
+        <label class="adm-perm"><input type="checkbox" data-perm="${esc(perm.key)}"${on && selected.perms.includes(perm.key) ? ' checked' : ''}${on ? '' : ' disabled'}><span>${esc(perm.label)}</span></label>`).join('');
+            return `<div class="adm-panel${on ? ' on' : ''}">
+        <label class="adm-panel-head">
+          <span class="adm-panel-name"><b>${esc(panel.label)}</b><span class="adm-sub">${esc(panel.desc)}${panel.perms.length ? '' : ' (view only)'}</span></span>
+          <input type="checkbox" role="switch" data-panel-box="${esc(panel.key)}"${on ? ' checked' : ''}><span class="adm-switch" aria-hidden="true"></span>
+        </label>
         ${perms ? `<div class="adm-perms">${perms}</div>` : ''}
       </div>`;
         }).join('');
     }
 
+    function setStatus(message, isError = false) {
+        const status = $('adm-form-status');
+        status.textContent = message;
+        status.classList.toggle('error', isError);
+    }
+
+    function updateSummary() {
+        const { panels, perms } = selection();
+        setStatus(panels.length ? `${panels.length} panel${panels.length === 1 ? '' : 's'}, ${perms.length} action${perms.length === 1 ? '' : 's'}` : 'No panels selected');
+    }
+
+    function setPanel(wrap, on) {
+        wrap.classList.toggle('on', on);
+        wrap.querySelector('[data-panel-box]').checked = on;
+        wrap.querySelectorAll('[data-perm]').forEach((perm) => {
+            perm.disabled = !on;
+            if (!on) perm.checked = false;
+        });
+    }
+
+    function setEverything(on) {
+        $('adm-panels').querySelectorAll('.adm-panel').forEach((wrap) => {
+            setPanel(wrap, on);
+            if (on) wrap.querySelectorAll('[data-perm]').forEach((perm) => { perm.checked = true; });
+        });
+        updateSummary();
+    }
+
     function openForm(mode, admin) {
         editing = mode === 'new' ? 'new' : admin.uid;
-        $('adm-form-title').textContent = mode === 'new' ? 'Add an admin' : `Edit access for ${admin.email}`;
+        $('adm-form-title').textContent = mode === 'new' ? 'Add an admin' : `Edit access for ${admin.displayName || admin.email}`;
         $('adm-email').value = mode === 'new' ? '' : admin.email;
         $('adm-email').disabled = mode !== 'new';
         $('adm-save').textContent = mode === 'new' ? 'Add admin' : 'Save changes';
-        $('adm-form-status').textContent = '';
         renderPanelPicker(mode === 'new' ? undefined : admin);
-        $('adm-form-card').classList.remove('hidden');
-        $('adm-form-card').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        updateSummary();
+        if (!$('adm-dialog').open) $('adm-dialog').showModal();
+        $('adm-dialog').querySelector('.adm-dialog-body').scrollTop = 0;
         if (mode === 'new') $('adm-email').focus();
     }
 
     function closeForm() {
         editing = null;
-        $('adm-form-card').classList.add('hidden');
+        if ($('adm-dialog').open) $('adm-dialog').close();
     }
 
     function selection() {
@@ -110,14 +144,13 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
     async function save() {
         if (busy || !editing) return;
         const { panels, perms } = selection();
-        const status = $('adm-form-status');
-        if (!panels.length) { status.textContent = 'Select at least one panel.'; return; }
+        if (!panels.length) { setStatus('Select at least one panel.', true); return; }
         const isNew = editing === 'new';
         const email = $('adm-email').value.trim();
-        if (isNew && !email) { status.textContent = 'Enter the Google account email.'; return; }
+        if (isNew && !email) { setStatus('Enter the Google account email.', true); return; }
         busy = true;
         $('adm-save').disabled = true;
-        status.textContent = 'Saving…';
+        setStatus('Saving…');
         try {
             await request('POST', isNew ? { action: 'add', email, panels, perms } : { action: 'update', uid: editing, panels, perms });
             toast(isNew ? `${email} was added as an admin.` : 'Access updated. The admin must sign in again.');
@@ -125,7 +158,7 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
             await load();
             if (onChanged) onChanged();
         } catch (err) {
-            status.textContent = err.message;
+            setStatus(err.message, true);
         } finally {
             busy = false;
             $('adm-save').disabled = false;
@@ -157,23 +190,18 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         $('admins-refresh-btn').addEventListener('click', load);
         $('adm-add-btn').addEventListener('click', () => openForm('new'));
         $('adm-cancel').addEventListener('click', closeForm);
+        $('adm-close').addEventListener('click', closeForm);
+        $('adm-dialog').addEventListener('close', () => { editing = null; });
+        $('adm-dialog').addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
         $('adm-save').addEventListener('click', save);
-        $('adm-select-all').addEventListener('click', () => {
-            $('adm-panels').querySelectorAll('input[type="checkbox"]').forEach((box) => { box.checked = true; box.disabled = false; });
-        });
-        $('adm-select-none').addEventListener('click', () => {
-            $('adm-panels').querySelectorAll('input[type="checkbox"]').forEach((box) => { box.checked = false; box.disabled = !!box.dataset.perm; });
-        });
+        $('adm-select-all').addEventListener('click', () => setEverything(true));
+        $('adm-select-none').addEventListener('click', () => setEverything(false));
         $('adm-panels').addEventListener('change', (event) => {
             const box = event.target.closest('[data-panel-box]');
-            if (!box) return;
-            const wrap = box.closest('.adm-panel');
-            wrap.querySelectorAll('[data-perm]').forEach((perm) => {
-                perm.disabled = !box.checked;
-                if (!box.checked) perm.checked = false;
-            });
+            if (box) setPanel(box.closest('.adm-panel'), box.checked);
+            updateSummary();
         });
-        $('admins-table-body').addEventListener('click', (event) => {
+        $('admins-list').addEventListener('click', (event) => {
             const button = event.target.closest('[data-adm]');
             if (!button) return;
             const uid = button.dataset.uid;
