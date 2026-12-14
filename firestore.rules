@@ -8,6 +8,28 @@ service cloud.firestore {
         && request.auth.token.admin == true;
     }
 
+    // Admins differ in what they may do. `administrator` (set only by
+    // scripts/set-admin-claims.js) sees every panel; every other admin has the
+    // `panels` and `perms` claims chosen in the Admins panel. Keep these names in
+    // sync with api/_lib/admin-access.js and public/js/admin-access.js.
+    function isAdministrator() {
+      return isAdmin() && request.auth.token.get('administrator', false) == true;
+    }
+
+    function hasPanel(panel) {
+      return isAdministrator() || (isAdmin() && panel in request.auth.token.get('panels', []));
+    }
+
+    function hasPerm(perm) {
+      return isAdministrator() || (isAdmin() && perm in request.auth.token.get('perms', []));
+    }
+
+    // Student names are shown in several panels, so each of them may read the roster.
+    function canReadRoster() {
+      return hasPanel('students') || hasPanel('supporters') || hasPanel('downloads')
+        || hasPanel('forms') || hasPanel('feedback');
+    }
+
     function isSchoolUser() {
       return request.auth != null
         && request.auth.token.email_verified == true
@@ -22,9 +44,9 @@ service cloud.firestore {
     // Admin action logs are append-only. An admin can only write an entry under
     // their own identity, with the server's clock, and can never edit or delete
     // one afterwards (the Admin SDK used by api/*.js bypasses these rules).
-    function isValidAdminLog(allowedActions) {
+    function isValidAdminLog(panel, allowedActions) {
       let d = request.resource.data;
-      return isAdmin()
+      return hasPanel(panel)
         && d.keys().hasOnly(['action', 'actorUid', 'actorEmail', 'actorName', 'createdAt', 'target', 'details'])
         && d.keys().hasAll(['action', 'actorUid', 'actorEmail', 'createdAt'])
         && d.action in allowedActions
@@ -55,9 +77,25 @@ service cloud.firestore {
         && (d.status != 'draft' || d.responseCount == 0);
     }
 
+    // Publishing (status) and editing (everything else) are separate permissions.
+    function formChangedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function formUpdateAllowed() {
+      return (!formChangedKeys().hasAny(['status', 'publishedAt']) || hasPerm('forms.publish'))
+        && (formChangedKeys().hasOnly(['status', 'publishedAt', 'revision', 'updatedAt', 'updatedByName']) || hasPerm('forms.write'));
+    }
+
+    function formLogAllowed() {
+      let isResponseLog = request.resource.data.action in ['form.responses.view', 'form.responses.export'];
+      return (isResponseLog && hasPerm('forms.responses'))
+        || (!isResponseLog && (hasPerm('forms.write') || hasPerm('forms.publish')));
+    }
+
     // Student roster used by the admin Student Lookup panel. Admins only; never public.
     match /studentRoster/{studentId} {
-      allow read: if isAdmin();
+      allow read: if canReadRoster();
       allow write: if false;
     }
 
@@ -67,34 +105,37 @@ service cloud.firestore {
     }
 
     match /pageviews/{pageviewId} {
-      allow read, write, delete: if isAdmin();
+      allow read: if hasPanel('analytics');
+      allow write, delete: if isAdministrator();
     }
 
     match /feedbacks/{feedbackId} {
-      allow read, delete: if isAdmin();
+      allow read: if hasPanel('feedback');
+      allow delete: if hasPerm('feedback.delete');
       allow create, update: if false;
     }
 
     match /feedbackAdminLogs/{id} {
-      allow read: if isAdmin();
-      allow create: if isValidAdminLog(['feedback.delete']);
+      allow read: if hasPanel('feedback');
+      allow create: if isValidAdminLog('feedback', ['feedback.delete']) && hasPerm('feedback.delete');
       allow update, delete: if false;
     }
 
     match /publicFeedbacks/{feedbackId} {
-      allow read, write: if isAdmin();
+      allow read, write: if isAdministrator();
     }
 
     match /counters/{counterId} {
       allow get: if counterId == 'supportCounter';
-      allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow list: if hasPanel('supporters');
+      allow create, update, delete: if hasPerm('supporters.edit');
     }
 
     match /supporters/{id} {
-      allow read, delete: if isAdmin();
+      allow read: if hasPanel('supporters');
+      allow delete: if hasPerm('supporters.delete');
       allow create: if false;
-      allow update: if isAdmin()
+      allow update: if hasPerm('supporters.edit')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])
         && isValidString(request.resource.data.note, 200);
     }
@@ -105,22 +146,27 @@ service cloud.firestore {
     }
 
     match /supportLogs/{id} {
-      allow read: if isAdmin();
+      allow read: if hasPanel('supporters');
       allow write: if false;
     }
 
     match /galleryFolders/{id} {
-      allow read: if isSchoolUser() || isAdmin();
-      allow write: if isAdmin();
+      allow read: if isSchoolUser() || hasPanel('photos') || hasPanel('downloads');
+      allow create: if hasPerm('photos.upload') || hasPerm('photos.edit');
+      allow update: if hasPerm('photos.edit');
+      allow delete: if hasPerm('photos.delete');
     }
 
     match /galleryImages/{id} {
-      allow read, write: if isAdmin();
+      allow read: if hasPanel('photos') || hasPanel('downloads');
+      allow create: if hasPerm('photos.upload');
+      allow update: if hasPerm('photos.edit');
+      allow delete: if hasPerm('photos.delete');
     }
 
     match /photoAdminLogs/{id} {
-      allow read: if isAdmin();
-      allow create: if isValidAdminLog([
+      allow read: if hasPanel('photos');
+      allow create: if isValidAdminLog('photos', [
         'photo.upload', 'photo.rename', 'photo.massrename', 'photo.delete',
         'folder.create', 'folder.rename', 'folder.delete', 'folder.thumbnail'
       ]);
@@ -128,17 +174,17 @@ service cloud.firestore {
     }
 
     match /photoDownloadLogs/{id} {
-      allow read: if isAdmin();
+      allow read: if hasPanel('downloads');
       allow write: if false;
     }
 
     match /photoDownloadStats/{id} {
-      allow read: if isAdmin();
+      allow read: if hasPanel('downloads');
       allow write: if false;
     }
 
     match /photoDownloadUsers/{uid} {
-      allow read: if isAdmin();
+      allow read: if hasPanel('downloads');
       allow write: if false;
     }
 
@@ -167,10 +213,10 @@ service cloud.firestore {
     // api/submit-form.js (Admin SDK), which enforces the one-response-per-account
     // rule, the response limit and the deadline inside a transaction.
     match /forms/{formId} {
-      allow get: if isAdmin()
+      allow get: if hasPanel('forms')
         || (isSchoolUser() && resource.data.status in ['published', 'closed']);
-      allow list: if isAdmin();
-      allow create: if isAdmin()
+      allow list: if hasPanel('forms');
+      allow create: if hasPerm('forms.write')
         && formId.matches('^[a-z0-9]{12}$')
         && validFormDoc(request.resource.data)
         && request.resource.data.status == 'draft'
@@ -178,26 +224,27 @@ service cloud.firestore {
         && request.resource.data.revision == 1
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if hasPanel('forms')
+        && formUpdateAllowed()
         && validFormDoc(request.resource.data)
         && request.resource.data.responseCount == resource.data.responseCount
         && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin()
+      allow delete: if hasPerm('forms.write')
         && resource.data.status == 'draft'
         && resource.data.responseCount == 0;
 
       match /responses/{uid} {
-        allow get: if isAdmin() || (isSchoolUser() && request.auth.uid == uid);
-        allow list: if isAdmin();
+        allow get: if hasPerm('forms.responses') || (isSchoolUser() && request.auth.uid == uid);
+        allow list: if hasPerm('forms.responses');
         allow write: if false;
       }
     }
 
     match /formAdminLogs/{id} {
-      allow read: if isAdmin();
-      allow create: if isValidAdminLog([
+      allow read: if hasPanel('forms');
+      allow create: if formLogAllowed() && isValidAdminLog('forms', [
         'form.create', 'form.update', 'form.publish', 'form.unpublish',
         'form.close', 'form.reopen', 'form.delete',
         'form.responses.view', 'form.responses.export'
@@ -206,8 +253,15 @@ service cloud.firestore {
     }
 
     // Who sent which news email and when. Written only by api/publish-news.js.
+    // Who added, changed or removed an admin. Written only by api/list-admins.js and
+    // scripts/set-admin-claims.js (Admin SDK); administrators can read it.
+    match /adminAccessLogs/{id} {
+      allow read: if isAdministrator();
+      allow write: if false;
+    }
+
     match /newsEmailStatus/{id} {
-      allow read: if isAdmin();
+      allow read: if hasPanel('news');
       allow write: if false;
     }
 
@@ -221,25 +275,27 @@ service cloud.firestore {
 
     // Published announcements are public; read receipts remain account-private.
     match /news/{newsId} {
-      allow get, list: if isAdmin() || (
+      allow get, list: if hasPanel('news') || (
         resource.data.status == 'published'
         && resource.data.deleted == false
       );
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if hasPerm('news.write');
 
       match /logs/{logId} {
-        allow read, write: if isAdmin();
+        allow read: if hasPanel('news');
+        allow write: if hasPerm('news.write');
       }
     }
 
     // Drafts are private to the admin team and never appear in public news queries.
     match /newsDrafts/{draftId} {
-      allow read, write: if isAdmin();
+      allow read: if hasPanel('news');
+      allow write: if hasPerm('news.write');
     }
 
     // Each school account can read and update only its own per-article receipt.
     match /newsReads/{receiptId} {
-      allow read: if isAdmin() || (isSchoolUser() && resource.data.uid == request.auth.uid);
+      allow read: if hasPanel('news') || (isSchoolUser() && resource.data.uid == request.auth.uid);
       allow create: if isSchoolUser()
         && request.resource.data.keys().hasOnly(['uid', 'newsId', 'revision', 'readAt'])
         && request.resource.data.uid == request.auth.uid
@@ -263,13 +319,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/news/$(request.resource.data.newsId)).data.deleted == false
         && request.resource.data.revision >= 1
         && request.resource.data.revision <= get(/databases/$(database)/documents/news/$(request.resource.data.newsId)).data.get('revision', 1);
-      allow delete: if isAdmin() || (isSchoolUser() && resource.data.uid == request.auth.uid);
+      allow delete: if hasPerm('news.write') || (isSchoolUser() && resource.data.uid == request.auth.uid);
     }
 
     // Subscription addresses are private and can only be created by their
     // verified school account. Unsubscribes are handled by the signed email link.
     match /newsSubscriptions/{uid} {
-      allow read: if isAdmin() || (isSchoolUser() && request.auth.uid == uid);
+      allow read: if hasPanel('news') || (isSchoolUser() && request.auth.uid == uid);
       allow create: if isSchoolUser()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['uid', 'email', 'language', 'subscribed', 'createdAt'])
