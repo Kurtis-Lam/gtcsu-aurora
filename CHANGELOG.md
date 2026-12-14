@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.0.0] - 2026-12-15
+
+### Added
+- Administrators can add, edit and remove admins from the Admins tab, choosing which panels each admin can see and what they may do in them (for example upload, delete, publish or send).
+- The Admins tab has an Activity log that records every admin added, changed or removed, including changes made with the offline script.
+
+### Changed
+- `scripts/set-admin-claims.js` now only grants or revokes the administrator permission, which shows every admin panel and allows managing admins. Each run is recorded in the activity log.
+- Admins without the administrator permission see only their assigned panels, and the buttons for actions they cannot do are hidden.
+
+### Security
+- Panel and action permissions are enforced in `firestore.rules` and the photo, news and status APIs, not only in the page.
+- Removing or changing an admin signs them out of the API straight away.
+- **Migration:** deploy `firestore.rules`, then run `node scripts/set-admin-claims.js <email>` for every existing admin. Admins granted before this version have no panels until then.
+
 ## [3.14.0] - 2026-12-13
 
 ### Added
