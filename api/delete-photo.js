@@ -1,6 +1,6 @@
 import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken } from './_lib/http.js';
-import { verifiedAdmin } from './_lib/auth.js';
+import { verifiedAdmin, hasPerm } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, removeFromGalleryIndex } from './_lib/cloudinary-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
@@ -77,6 +77,7 @@ export default async function handler(req, res) {
   try {
     const admin = await verifiedAdmin(bearerToken(req));
     if (!admin) return res.status(403).json({ error: 'Admins only.' });
+    if (!hasPerm(admin, 'photos.delete')) return res.status(403).json({ error: 'You do not have permission to delete photos.' });
 
     const { imageId, imageIds } = body(req);
     const bulk = imageIds !== undefined;
