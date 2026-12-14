@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { bearerToken } from './http.js';
-import { verifySchoolUser, authenticateGalleryUser } from './auth.js';
+import { verifySchoolUser, verifiedAdmin, hasPerm } from './auth.js';
 import { getServices, withTimeout } from './firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './ratelimit.js';
 import { cloudinaryClient } from './cloudinary-gallery.js';
@@ -83,14 +83,17 @@ export async function signFormUpload(req, res, payload) {
 }
 
 // Called by api/photo-image.js when the request carries a publicId.
-// Admins can open any form image; students only their own.
+// Admins who may view responses can open any form image; students only their own.
 export async function serveFormImage(req, res) {
   try {
-    const session = await authenticateGalleryUser(bearerToken(req));
-    if (!session) return res.status(403).json({ error: 'A verified school account is required.' });
+    const token = bearerToken(req);
+    const admin = await verifiedAdmin(token);
+    const reviewer = admin && hasPerm(admin, 'forms.responses') ? admin : null;
+    const viewer = reviewer || await verifySchoolUser(token);
+    if (!viewer) return res.status(403).json({ error: 'A verified school account is required.' });
 
     const { db } = getServices();
-    const quota = await takeRateLimit(db, RATE_LIMITS.formImage, String(session.decoded.uid));
+    const quota = await takeRateLimit(db, RATE_LIMITS.formImage, String(viewer.uid));
     if (!quota.allowed) {
       res.setHeader('Retry-After', String(quota.retryAfterSeconds));
       return res.status(429).json({ error: 'Too many image requests. Try again shortly.' });
@@ -103,7 +106,7 @@ export async function serveFormImage(req, res) {
 
     const parsed = parseFormImageId(publicId);
     if (!parsed) return res.status(400).json({ error: 'Invalid image.' });
-    if (!session.admin && parsed.uid !== session.decoded.uid) {
+    if (!reviewer && parsed.uid !== viewer.uid) {
       return res.status(403).json({ error: 'You can only view your own images.' });
     }
 
