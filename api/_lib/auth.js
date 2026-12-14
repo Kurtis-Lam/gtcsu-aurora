@@ -61,17 +61,13 @@ export function hasPerm(decoded, perm) {
   return decoded.administrator === true || (Array.isArray(decoded.perms) && decoded.perms.includes(perm));
 }
 
-export async function isAdminByRules(idToken) {
-  return (await verifiedAdmin(idToken)) !== null;
-}
+const hasGalleryPanel = (decoded) => hasPanel(decoded, 'photos') || hasPanel(decoded, 'downloads');
 
-// School accounts and administrators may use the gallery.
+// School accounts may use the gallery. Admins get the admin view of it, and
+// admins outside the school get in at all, only with a gallery panel.
 export async function authenticateGalleryUser(idToken) {
   const school = await verifySchoolUser(idToken);
-  if (school) {
-    const admin = school.admin === true ? await isAdminByRules(idToken) : false;
-    return { decoded: school, admin };
-  }
+  if (school) return { decoded: school, admin: hasGalleryPanel(school) };
   const adminDecoded = await verifiedAdmin(idToken);
-  return adminDecoded ? { decoded: adminDecoded, admin: true } : null;
+  return adminDecoded && hasGalleryPanel(adminDecoded) ? { decoded: adminDecoded, admin: true } : null;
 }
