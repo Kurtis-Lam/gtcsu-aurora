@@ -2,16 +2,20 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken, clientIp } from './_lib/http.js';
 import { collectStatus } from './_lib/status.js';
 import { isCronRequest, recordSample, readHistory } from './_lib/history.js';
-import { verifiedAdmin } from './_lib/auth.js';
+import { verifiedAdmin, isAdministrator, hasPanel } from './_lib/auth.js';
+import { AccessError, accessFromClaims, assertCanBeAdmin, changeAccess, normaliseAccess } from './_lib/admin-access.js';
 import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 
-// Lists every Firebase account that carries the `admin: true` custom claim.
-// Admins only: the caller is verified through the same Firestore-rules check
-// the other admin APIs use. GET is read-only; grant or revoke with
-// scripts/set-admin-claims.js. POST recomputes the download-actions counter
-// (kept in this file to stay within the Hobby plan's 12 function limit).
+// Admin management. Everything here is kept in this one file to stay within the
+// Hobby plan's 12 function limit.
+//   GET  ?view=ping|record|status|history   health checks (status/history need the Backend Status panel)
+//   GET                                     lists every account with the `admin: true` claim (administrators only)
+//   POST { action: 'add' | 'update' | 'remove', ... }   manage limited admins (administrators only, logged)
+//   POST { apply? }                         recomputes the download-actions counter (administrators only)
+// The `administrator` permission is granted and revoked only with
+// scripts/set-admin-claims.js, so it can never be changed from the website.
 const BACKFILL_PAGE_SIZE = 500;
 
 async function backfillDownloadActions(db, apply) {
@@ -22,7 +26,7 @@ async function backfillDownloadActions(db, apply) {
   let withoutBatch = 0;
   let last = null;
 
-  for (;;) {
+  for (; ;) {
     let q = logs.orderBy('__name__').select('uid', 'batchId', 'downloadId').limit(BACKFILL_PAGE_SIZE);
     if (last) q = q.startAfter(last);
     const snap = await q.get();
@@ -69,6 +73,54 @@ async function backfillDownloadActions(db, apply) {
   return result;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function manageAdmin(res, { auth, db }, caller, payload) {
+  const action = payload.action;
+  const actor = { uid: caller.uid, email: caller.email, name: caller.name, source: 'website' };
+
+  if (action === 'add') {
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    if (!EMAIL_PATTERN.test(email) || email.length > 254) throw new AccessError('Enter a valid email address.');
+    const access = normaliseAccess(payload);
+    let user;
+    try {
+      user = await auth.getUserByEmail(email);
+    } catch (err) {
+      if (err?.code === 'auth/user-not-found') throw new AccessError('No account with that email yet. Ask them to sign in once with Google on the admin page, then add them.', 404);
+      throw err;
+    }
+    assertCanBeAdmin(user);
+    if (user.customClaims?.admin === true) throw new AccessError('This account is already an admin. Use Edit to change its access.', 409);
+    // The person is not an admin yet, so there is no session to revoke.
+    const result = await changeAccess({ auth, db, actor, action: 'admin.add', user, access, revokeSessions: false });
+    return res.status(200).json({ ok: true, access: result.after });
+  }
+
+  if (action !== 'update' && action !== 'remove') throw new AccessError('Unknown action.');
+  const uid = typeof payload.uid === 'string' ? payload.uid : '';
+  if (!uid || uid.length > 128) throw new AccessError('Choose an admin.');
+  if (uid === caller.uid) throw new AccessError('You cannot change your own access.', 403);
+  let user;
+  try {
+    user = await auth.getUser(uid);
+  } catch (err) {
+    if (err?.code === 'auth/user-not-found') throw new AccessError('That account no longer exists.', 404);
+    throw err;
+  }
+  if (user.customClaims?.admin !== true) throw new AccessError('That account is not an admin.', 404);
+  if (user.customClaims.administrator === true) throw new AccessError('Administrators can only be changed with the offline script (scripts/set-admin-claims.js).', 403);
+
+  // Revoking sessions makes the API reject the person's old tokens straight away.
+  if (action === 'remove') {
+    const result = await changeAccess({ auth, db, actor, action: 'admin.remove', user, access: null, revokeSessions: true });
+    return res.status(200).json({ ok: true, access: result.after });
+  }
+  const access = normaliseAccess(payload);
+  const result = await changeAccess({ auth, db, actor, action: 'admin.update', user, access, revokeSessions: true });
+  return res.status(200).json({ ok: true, access: result.after });
+}
+
 export default async function handler(req, res) {
   if (!guard(req, res, ['GET', 'POST'])) return;
 
@@ -101,6 +153,13 @@ export default async function handler(req, res) {
     const caller = await verifiedAdmin(bearerToken(req));
     if (!caller) return res.status(403).json({ error: 'Admins only.' });
 
+    if ((view === 'status' || view === 'history') && !hasPanel(caller, 'status')) {
+      return res.status(403).json({ error: 'You do not have access to Backend Status.' });
+    }
+    if (view !== 'status' && view !== 'history' && !isAdministrator(caller)) {
+      return res.status(403).json({ error: 'Administrators only.' });
+    }
+
     if (view === 'status') {
       const limit = await takeRateLimit(null, RATE_LIMITS.adminStatus, String(caller.uid));
       if (!limit.allowed) {
@@ -121,7 +180,16 @@ export default async function handler(req, res) {
 
     const { auth, db } = getServices();
     if (req.method === 'POST') {
-      return res.status(200).json(await backfillDownloadActions(db, body(req)?.apply === true));
+      const payload = body(req) || {};
+      if (payload.action !== undefined) {
+        const manageQuota = await takeRateLimit(db, RATE_LIMITS.manageAdmins, String(caller.uid));
+        if (!manageQuota.allowed) {
+          res.setHeader('Retry-After', String(manageQuota.retryAfterSeconds));
+          return res.status(429).json({ error: 'Too many admin changes. Wait a moment and try again.' });
+        }
+        return await manageAdmin(res, { auth, db }, caller, payload);
+      }
+      return res.status(200).json(await backfillDownloadActions(db, payload.apply === true));
     }
     const quota = await takeRateLimit(db, RATE_LIMITS.listAdmins, String(caller.uid));
     if (!quota.allowed) {
@@ -134,7 +202,13 @@ export default async function handler(req, res) {
       const page = await auth.listUsers(1000, pageToken);
       for (const u of page.users) {
         if (u.customClaims?.admin !== true) continue;
+        const access = accessFromClaims(u.customClaims);
         admins.push({
+          role: access.role,
+          panels: access.role === 'administrator' ? [] : access.panels,
+          perms: access.role === 'administrator' ? [] : access.perms,
+          // Granted before panels existed: has no access until re-granted with the offline script.
+          legacy: access.role === 'limited' && !Array.isArray(u.customClaims.panels),
           uid: u.uid,
           email: u.email || '',
           displayName: u.displayName || '',
@@ -153,6 +227,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ admins });
   } catch (err) {
     console.error('list-admins error:', err?.code || '', err.message);
+    if (err instanceof AccessError) return res.status(err.status).json({ error: err.message });
     if (err?.code === 'CONCURRENT_CHANGE') return res.status(409).json({ error: err.message });
     if (isQuotaError(err) || err?.code === 'FIRESTORE_TIMEOUT') return sendQuotaUnavailable(res, 'The admin list is unavailable.');
     return res.status(500).json({ error: 'Could not load admins.' });
