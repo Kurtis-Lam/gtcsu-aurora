@@ -225,11 +225,11 @@ const ALL_TABS = [
     title: 'Backend Status', sub: 'Live health, ping and latency of everything behind the site'
   },
   {
-    btn: tabNewsBtn, panel: 'news', section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE }),
+    btn: tabNewsBtn, panel: 'news', section: newsSection, onShow: () => initAdminNews({ db, auth, apiBase: API_BASE, can }),
     title: 'News', sub: 'Write, publish and email announcements'
   },
   {
-    btn: tabFormsBtn, panel: 'forms', section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE }),
+    btn: tabFormsBtn, panel: 'forms', section: formsSection, onShow: () => initAdminForms({ db, auth, apiBase: API_BASE, can }),
     title: 'Forms', sub: 'Build forms, set limits and deadlines, and collect responses'
   },
   {
@@ -261,6 +261,7 @@ const TAB_PHOTOS = ALL_TABS.find(t => t.btn === tabPhotosBtn);
 
 // ---------- Access (panels and permissions from the signed claims) ----------
 let adminAccess = readAccess({});
+const can = perm => adminAccess.hasPerm(perm);
 const adminAdmins = initAdminAdmins({
   auth,
   apiBase: API_BASE,
@@ -456,8 +457,7 @@ function stopListeners() {
 // dashboard and which panels to show. firestore.rules still enforce access on every read and write, and
 // isAdminUser() below re-checks against the server in the background.
 async function checkAdminAccess(user) {
-  let result = await user.getIdTokenResult();
-  if (result.claims.admin !== true) result = await user.getIdTokenResult(true); // pick up a freshly granted claim
+  const result = await user.getIdTokenResult(true); // always read the current panels and permissions
   const ok = result.claims.admin === true
     && result.claims.email_verified === true
     && result.signInProvider === 'google.com';
@@ -2190,7 +2190,7 @@ function cancelFolderDrag() {
 }
 
 folderTreeEl.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || folderDrag || folderReorderBusy) return;
+  if (e.button !== 0 || folderDrag || folderReorderBusy || !can('photos.edit')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) return;
   const node = e.target.closest('.folder-node');
   if (!node || node.dataset.folderId === UNSORTED || node.dataset.parentId) return;
@@ -2322,6 +2322,7 @@ async function cleanFolderName(raw, parentId, ignoreId) {
 }
 
 async function createFolder(parentId) {
+  if (!can('photos.upload')) return;
   const raw = await uiPrompt(parentId ? 'Name for the new subfolder:' : 'Name for the new folder:', { title: parentId ? 'New subfolder' : 'New folder', placeholder: 'e.g. Summer Camp 2026', okText: 'Create' });
   const name = await cleanFolderName(raw, parentId);
   if (!name) return;
@@ -3283,6 +3284,7 @@ async function runUploads(entries, source = 'computer') {
 
 // Loose photos go into the folder that is currently open.
 async function handleFiles(fileList) {
+  if (!can('photos.upload')) return;
   const all = Array.from(fileList);
   const files = all.filter(f => f.type.startsWith('image/'));
   const skipped = all.length - files.length;
@@ -3304,6 +3306,7 @@ const folderLabel = raw => String(raw ?? '').replace(/\//g, '-').replace(/\s+/g,
 // items: [{ file, path }] where path is "Folder/Sub/photo.jpg". Every directory that
 // holds a photo becomes a folder under parentId (null = top level).
 async function handleFolderUpload(items, parentId, source = 'folder') {
+  if (!can('photos.upload')) return;
   const imgs = items.filter(it => it.file.type.startsWith('image/'));
   if (imgs.length === 0) { toast('No photos found in that folder', true); return; }
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
@@ -3359,6 +3362,7 @@ async function handleFolderUpload(items, parentId, source = 'folder') {
 }
 
 async function handleZipUpload(zipFile, parentId) {
+  if (!can('photos.upload')) return;
   if (uploadsRunning) { toast('Please wait for the current upload to finish', true); return; }
   if (zipFile.size > 250 * 1024 * 1024) { toast('ZIP files must be 250 MB or smaller.', true); return; }
   if (!window.JSZip) { toast('The ZIP reader could not be loaded. Refresh and try again.', true); return; }
