@@ -44,6 +44,23 @@ export async function verifiedAdmin(idToken) {
   return decoded;
 }
 
+// Administrators (claim set only by scripts/set-admin-claims.js) see every panel
+// and manage admins. Other admins only get the panels and permissions listed in
+// their `panels` and `perms` claims. Mirrors hasPanel()/hasPerm() in firestore.rules.
+export function isAdministrator(decoded) {
+  return decoded?.admin === true && decoded.administrator === true;
+}
+
+export function hasPanel(decoded, panel) {
+  if (decoded?.admin !== true) return false;
+  return decoded.administrator === true || (Array.isArray(decoded.panels) && decoded.panels.includes(panel));
+}
+
+export function hasPerm(decoded, perm) {
+  if (decoded?.admin !== true) return false;
+  return decoded.administrator === true || (Array.isArray(decoded.perms) && decoded.perms.includes(perm));
+}
+
 export async function isAdminByRules(idToken) {
   return (await verifiedAdmin(idToken)) !== null;
 }
