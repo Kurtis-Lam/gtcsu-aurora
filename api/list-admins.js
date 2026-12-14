@@ -212,6 +212,7 @@ export default async function handler(req, res) {
           uid: u.uid,
           email: u.email || '',
           displayName: u.displayName || '',
+          photoURL: u.photoURL || u.providerData.find((p) => p.providerId === 'google.com')?.photoURL || '',
           emailVerified: u.emailVerified === true,
           disabled: u.disabled === true,
           // The Firestore rules need a verified email in addition to the claim.
