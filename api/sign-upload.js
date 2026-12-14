@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { guard, body, bearerToken } from './_lib/http.js';
 import { signFormUpload } from './_lib/form-image-routes.js';
-import { verifiedAdmin } from './_lib/auth.js';
+import { verifiedAdmin, hasPerm } from './_lib/auth.js';
 import { getServices, withTimeout } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 
@@ -27,6 +27,7 @@ export default async function handler(req, res) {
   try {
     const admin = await withTimeout(verifiedAdmin(bearerToken(req)), 15000, 'admin verification');
     if (!admin) return res.status(403).json({ error: 'Admins only.' });
+    if (!hasPerm(admin, 'photos.upload')) return res.status(403).json({ error: 'You do not have permission to upload photos.' });
     const { db } = getServices();
     const quota = await takeRateLimit(db, RATE_LIMITS.signUpload, String(admin.uid));
     if (!quota.allowed) {
