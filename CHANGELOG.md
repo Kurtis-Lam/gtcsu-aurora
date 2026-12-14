@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.1.0] - 2026-12-15
+
+### Added
+- The Admins tab shows each admin's Google profile picture, or their initial if there is none.
+
 ## [4.0.1] - 2026-12-15
 
 ### Changed
