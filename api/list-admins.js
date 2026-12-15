@@ -4,7 +4,7 @@ import { collectStatus } from './_lib/status.js';
 import { isCronRequest, recordSample, readHistory } from './_lib/history.js';
 import { purgeExpiredData } from './_lib/retention.js';
 import { verifiedAdmin, isAdministrator, hasPanel } from './_lib/auth.js';
-import { AccessError, accessFromClaims, assertCanBeAdmin, changeAccess, normaliseAccess } from './_lib/admin-access.js';
+import { AccessError, accessFromClaims, assertCanBeAdmin, changeAccess, normaliseAccess } from './_lib/admin-claims.js';
 import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
