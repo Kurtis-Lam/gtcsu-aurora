@@ -89,7 +89,7 @@
       "maxDuration": 30
     },
     "api/list-admins.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/submit-form.js": {
       "maxDuration": 30
