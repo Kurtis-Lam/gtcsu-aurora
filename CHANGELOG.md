@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.1] - 2026-12-15
+
+### Fixed
+- The Feedback page now works again: the "Sign in with school account" button hides once you are signed in and Submit Feedback becomes available. The page script had been blocked by the site's security policy because its hash was out of date.
+- The Disclaimer and Photos pages show their content again. Their reveal scripts had been blocked for the same reason, which left the content invisible.
+- The SU promotion video now shows a message and lets you try again if the video cannot be loaded, instead of leaving a blank player.
+
 ## [5.1.0] - 2026-12-15
 
 ### Added
