@@ -1118,7 +1118,10 @@
 
               <div class="chart-card" id="photos-main-card">
                 <div class="chart-header">
-                  <h3 class="chart-title" id="current-folder-title">Photos</h3>
+                  <div class="folder-heading">
+                    <span class="folder-heading-thumb hidden" id="current-folder-thumb" title="Folder thumbnail"></span>
+                    <h3 class="chart-title" id="current-folder-title">Photos</h3>
+                  </div>
                   <div class="chart-header-actions">
                     <button class="nav-btn sm hidden" id="mass-rename-btn" type="button">Mass rename</button>
                     <button class="nav-btn sm hidden" id="new-subfolder-btn" type="button">+ Subfolder here</button>
@@ -1129,7 +1132,7 @@
 
                 <div class="upload-target" id="upload-target">Adding to: <strong id="upload-target-label">Top
                     level</strong> <span style="opacity:.6;">Right-click a folder or photo to rename or delete it.
-                    Shift-click to select several folders.</span></div>
+                    Shift-click to select several folders. Drag photos onto a folder to move them.</span></div>
 
                 <div id="upload-actions" class="upload-actions">
                   <button type="button" class="di-launch-btn" id="act-upload-photos">
@@ -1185,20 +1188,15 @@
                   <input type="file" id="upload-zip-input" accept=".zip,application/zip" hidden>
                 </div>
 
-                <div id="upload-dropzone" class="upload-dropzone hidden" aria-label="Drop photos or folders here">
-                  <div class="dz-icon">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="17 8 12 3 7 8" />
-                      <line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
-                  </div>
-                  <div class="dz-title" id="dz-title">Drag &amp; drop photos or folders here</div>
-                  <div class="dz-sub">Dropped folders become subfolders &middot; JPG, PNG, WebP &middot; photos over 10
-                    MB are compressed automatically</div>
-                </div>
+                <div id="upload-status" class="upload-status hidden" role="status"></div>
                 <div id="upload-progress-list" class="upload-progress-list"></div>
+
+                <div id="photo-select-bar" class="folder-select-bar hidden">
+                  <span id="photo-select-count" aria-live="polite"></span>
+                  <button class="nav-btn sm" id="photo-select-all" type="button">Select all</button>
+                  <button class="nav-btn sm" id="photo-select-clear" type="button">Clear</button>
+                  <button class="nav-btn sm" id="photo-select-move" type="button">Move to…</button>
+                </div>
 
                 <div id="photos-grid-admin" class="photos-grid-admin">
                   <div class="empty-state">Loading photos…</div>
@@ -1212,7 +1210,8 @@
             <div class="card">
               <div>
                 <h3 class="chart-title">Photo activity log</h3>
-                <p class="chart-sub">Uploads, renames, thumbnail changes, deletes and folder changes, summarised per
+                <p class="chart-sub">Uploads, renames, moves, thumbnail changes, deletes and folder changes, summarised
+                  per
                   action, with the admin who did them.</p>
               </div>
               <div class="log-toolbar">
@@ -1221,6 +1220,7 @@
                   <button class="dest-btn" data-pa="upload" type="button">Uploaded</button>
                   <button class="dest-btn" data-pa="create" type="button">Created</button>
                   <button class="dest-btn" data-pa="rename" type="button">Renamed</button>
+                  <button class="dest-btn" data-pa="move" type="button">Moved</button>
                   <button class="dest-btn" data-pa="thumbnail" type="button">Thumbnails</button>
                   <button class="dest-btn" data-pa="delete" type="button">Deleted</button>
                 </div>
@@ -1300,6 +1300,19 @@
         <button class="btn btn-ghost" id="ui-dlg-cancel" type="button">Cancel</button>
         <button class="btn btn-publish" id="ui-dlg-ok" type="button">OK</button>
       </div>
+    </div>
+  </div>
+
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+      </svg>
+      <strong id="drop-overlay-title"></strong>
+      <span id="drop-overlay-hint"></span>
     </div>
   </div>
 
