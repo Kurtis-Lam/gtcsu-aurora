@@ -6,7 +6,7 @@ const root = document.documentElement;
 
 const RIPPLE_SELECTOR = [
   '.nav-btn', '.nav-auth-btn', '.lang-toggle', '.info-toggle', '.info-close', '.cta', '.submit-btn',
-  '.identity-toggle', '.support-button', '.read-btn', '.google-btn', '.filter-btn', '.ghost-btn',
+  '.identity-toggle', '.read-btn', '.google-btn', '.filter-btn', '.ghost-btn',
   '.download-btn', '.card-download', '.lightbox-close', '.aurora-modal-btn', '.page-btn', '.tab-btn',
   '.btn', '.dest-btn', '.dz-btn', '.expand-btn', '.modal-close-btn'
 ].join(',');
@@ -24,7 +24,7 @@ const isLite = () => root.classList.contains('fx-lite');
 function enableLite() {
   if (isLite()) return;
   root.classList.add('fx-lite');
-  try { sessionStorage.setItem(LITE_KEY, '1'); } catch {}
+  try { sessionStorage.setItem(LITE_KEY, '1'); } catch { }
 }
 
 // Decorative effects are switched off only on genuinely weak devices or when the
@@ -35,7 +35,7 @@ function detectLowEnd() {
   const memory = nav.deviceMemory || 8;
   const saveData = !!(nav.connection && nav.connection.saveData);
   let remembered = false;
-  try { remembered = sessionStorage.getItem(LITE_KEY) === '1'; } catch {}
+  try { remembered = sessionStorage.getItem(LITE_KEY) === '1'; } catch { }
   if (cores <= 2 || memory <= 2 || saveData || remembered) root.classList.add('fx-lite');
 }
 
