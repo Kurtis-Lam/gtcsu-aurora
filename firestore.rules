@@ -17,7 +17,7 @@ service cloud.firestore {
     // Admins differ in what they may do. `administrator` (set only by
     // scripts/set-admin-claims.js) sees every panel; every other admin has the
     // `panels` and `perms` claims chosen in the Admins panel. Keep these names in
-    // sync with api/_lib/admin-access.js and public/js/admin-access.js.
+    // sync with api/_lib/admin-claims.js and public/js/admin-panels.js.
     function isAdministrator() {
       return isAdmin() && request.auth.token.get('administrator', false) == true;
     }
