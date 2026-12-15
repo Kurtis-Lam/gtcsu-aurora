@@ -17,7 +17,6 @@ const ENV_VARS = [
   { name: 'GMAIL_APP_PASSWORD', required: true },
   { name: 'IP_HASH_SECRET', required: false, minBytes: 32 },
   { name: 'WATERMARK_SECRET', required: false },
-  { name: 'SUPPORT_ENCRYPTION_KEY', required: false },
   { name: 'OPENROUTER_API_KEY', required: false },
   { name: 'ALLOWED_ORIGINS', required: false },
   { name: 'APP_CHECK_MODE', required: false },
