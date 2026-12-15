@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.2.0] - 2026-12-15
+
+### Added
+- Photos can be moved to another folder in the Photo Gallery, by dragging them onto a folder or with "Move to…". Deploy `firestore.rules` together with this release.
+- Folder thumbnails are shown in the folder list, on subfolder cards and beside the open folder’s name.
+- Dragging files into the Photo Gallery now turns the whole screen into the drop area.
+
+### Removed
+- The drag and drop box and the "No photos directly in this folder" message.
+
 ## [4.1.0] - 2026-12-15
 
 ### Added
