@@ -2,6 +2,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { guard, body, bearerToken, clientIp } from './_lib/http.js';
 import { collectStatus } from './_lib/status.js';
 import { isCronRequest, recordSample, readHistory } from './_lib/history.js';
+import { purgeExpiredData } from './_lib/retention.js';
 import { verifiedAdmin, isAdministrator, hasPanel } from './_lib/auth.js';
 import { AccessError, accessFromClaims, assertCanBeAdmin, changeAccess, normaliseAccess } from './_lib/admin-access.js';
 import { getServices } from './_lib/firebase.js';
@@ -143,6 +144,18 @@ export default async function handler(req, res) {
     } catch (err) {
       console.error('status record error:', err?.code || '', err.message);
       return res.status(503).json({ error: 'Could not record the sample.' });
+    }
+  }
+
+  if (view === 'purge') {
+    if (!isCronRequest(bearerToken(req))) return res.status(403).json({ error: 'Forbidden' });
+    const limit = await takeRateLimit(null, RATE_LIMITS.adminPurge, 'cron');
+    if (!limit.allowed) return res.status(429).json({ error: 'Purged too recently.' });
+    try {
+      return res.status(200).json({ ok: true, ...(await purgeExpiredData()) });
+    } catch (err) {
+      console.error('retention purge error:', err?.code || '', err.message);
+      return res.status(503).json({ error: 'Could not purge expired data.' });
     }
   }
 
