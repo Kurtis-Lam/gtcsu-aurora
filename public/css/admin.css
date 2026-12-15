@@ -1,7 +1,7 @@
 /* =============================================================================
    Aurora Admin Console
    Layout: fixed sidebar + sticky top bar + content canvas.
-   Class names used by js/admin-news.js and js/admin-support-logs.js are kept.
+   Class names used by js/admin-news.js are kept.
    ========================================================================== */
 
 :root {
@@ -1161,8 +1161,6 @@ section.view {
 .card,
 .chart-card,
 .kpi-card,
-.supporters-table-wrap,
-.sl-panel,
 .news-admin-card,
 .news-subscribers {
   background: var(--card-bg);
@@ -1173,8 +1171,7 @@ section.view {
 }
 
 .card,
-.chart-card,
-.supporters-table-wrap {
+.chart-card {
   padding: 22px;
 }
 
@@ -1187,11 +1184,6 @@ section.view {
 .chart-card {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-}
-
-.supporters-table-wrap {
-  overflow-x: auto;
   min-width: 0;
 }
 
@@ -1265,10 +1257,6 @@ section.view {
 .kpi-subtitle {
   font-size: 0.76rem;
   color: var(--faint);
-}
-
-.kpi-value.support-value {
-  color: var(--support-blue);
 }
 
 .kpi-card.k-cyan {
@@ -1446,7 +1434,6 @@ section.view {
    Tables (shared look)
    ========================================================================== */
 .audit-table-wrap,
-.sl-table-wrap,
 .news-sub-table-wrap,
 .table-wrap {
   width: 100%;
@@ -1456,8 +1443,6 @@ section.view {
 
 .audit-table,
 .logs-table,
-.supporters-table,
-.sl-table,
 .news-sub-table,
 .log-table {
   width: 100%;
@@ -1473,8 +1458,6 @@ section.view {
 
 .audit-table th,
 .logs-table th,
-.supporters-table th,
-.sl-table th,
 .news-sub-table th,
 .log-table th {
   position: sticky;
@@ -1491,15 +1474,8 @@ section.view {
   border-bottom: 1px solid var(--line-strong);
 }
 
-.supporters-table th,
-.sl-table th {
-  color: var(--support-blue);
-}
-
 .audit-table td,
 .logs-table td,
-.supporters-table td,
-.sl-table td,
 .news-sub-table td,
 .log-table td {
   padding: 12px 14px;
@@ -1509,43 +1485,17 @@ section.view {
   color: rgba(228, 247, 243, 0.88);
 }
 
-.supporters-table td {
-  font-family: inherit;
-}
-
 .audit-table tr:hover td,
 .logs-table tr:hover td,
-.supporters-table tr:hover td,
-.sl-table tr:hover td,
 .news-sub-table tr:hover td,
 .log-table tr:hover td {
   background: var(--surface-hover);
-}
-
-.supporters-table tr.clickable-row {
-  cursor: pointer;
 }
 
 .empty-cell {
   text-align: center;
   color: var(--faint) !important;
   padding: 34px 14px !important;
-}
-
-.supporters-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.supporters-actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
 }
 
 /* pagination */
@@ -3222,153 +3172,6 @@ body.fm-modal-open * {
 }
 
 /* =============================================================================
-   Supporter logs (js/admin-support-logs.js)
-   ========================================================================== */
-.sl-panel {
-  margin-top: 20px;
-  padding: 22px;
-}
-
-.sl-panel h3 {
-  margin: 0 0 6px;
-}
-
-.sl-help {
-  font-size: 0.82rem;
-  color: var(--muted);
-  line-height: 1.65;
-  margin: 0 0 14px;
-}
-
-.sl-key-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.sl-key-row input[type="password"],
-.sl-key-row input[type="text"] {
-  flex: 1 1 320px;
-  min-width: 0;
-  padding: 10px 14px;
-  border-radius: 11px;
-  border: 1px solid var(--line-strong);
-  background: rgba(4, 10, 15, 0.6);
-  color: #fff;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.85rem;
-}
-
-.sl-key-row input:focus {
-  outline: none;
-  border-color: var(--aurora-teal);
-  box-shadow: 0 0 0 3px rgba(47, 230, 184, 0.14);
-}
-
-.sl-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8rem;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.sl-status {
-  min-height: 1.2em;
-  margin: 10px 0 0;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
-.sl-status[data-tone="ok"] {
-  color: var(--aurora-teal);
-}
-
-.sl-status[data-tone="warn"] {
-  color: #ffd166;
-}
-
-.sl-status[data-tone="error"] {
-  color: #ff6b6b;
-}
-
-.sl-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 18px 0 12px;
-}
-
-.sl-toolbar input {
-  padding: 9px 14px;
-  border-radius: 11px;
-  border: 1px solid var(--line-strong);
-  background: rgba(4, 10, 15, 0.6);
-  color: #fff;
-  min-width: 240px;
-}
-
-.sl-toolbar input:focus {
-  outline: none;
-  border-color: var(--aurora-teal);
-}
-
-.sl-count {
-  font-size: 0.78rem;
-  color: var(--faint);
-}
-
-.sl-table {
-  min-width: 760px;
-}
-
-.sl-muted {
-  color: var(--faint);
-  font-size: 0.78rem;
-}
-
-.sl-bad {
-  color: #ff6b6b;
-}
-
-.sl-empty {
-  text-align: center;
-  color: var(--faint);
-  padding: 28px !important;
-}
-
-.sl-ip {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--aurora-teal);
-  user-select: all;
-}
-
-.sl-table details {
-  margin-top: 4px;
-}
-
-.sl-table summary {
-  cursor: pointer;
-  font-size: 0.75rem;
-  color: var(--aurora-cyan);
-}
-
-.sl-table pre {
-  margin: 6px 0 0;
-  padding: 8px;
-  max-width: 360px;
-  overflow: auto;
-  white-space: pre-wrap;
-  background: rgba(4, 10, 15, 0.7);
-  border-radius: 8px;
-  font-size: 0.72rem;
-}
-
-/* =============================================================================
    Responsive
    ========================================================================== */
 @media (max-width: 1180px) {
@@ -3461,8 +3264,7 @@ body.fm-modal-open * {
   }
 
   .card,
-  .chart-card,
-  .supporters-table-wrap {
+  .chart-card {
     padding: 16px;
   }
 }
@@ -6757,14 +6559,8 @@ body[data-deny~="photos.edit"] #mass-rename-btn,
 body[data-deny~="photos.edit"] #act-upload-thumb,
 body[data-deny~="photos.edit"] #act-remove-thumb,
 body[data-deny~="photos.delete"] #folder-select-delete,
-body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"],
-body[data-deny~="supporters.edit"] #supporters-section .save-note-btn {
+body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"] {
   display: none !important;
-}
-
-body[data-deny~="supporters.edit"] #supporters-section .supporter-note-input {
-  pointer-events: none;
-  opacity: 0.8;
 }
 
 .folder-thumb,
