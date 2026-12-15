@@ -31,7 +31,7 @@ import { initAdminStudents } from './admin-students.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
-import { readAccess } from './admin-access.js';
+import { readAccess } from './admin-panels.js';
 import { initAdminAdmins } from './admin-admins.js';
 import { loadDownloadTrend } from './admin-trends.js';
 import { initAdminSearch } from './admin-search.js';
