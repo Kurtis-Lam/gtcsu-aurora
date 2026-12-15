@@ -23,9 +23,7 @@ export const RATE_LIMITS = {
   publishNews: { scope: 'publish-news', limit: 5, windowMs: HOUR_MS },
   submitForm: { scope: 'submit-form', limit: 30, windowMs: MINUTE_MS, memory: true },
   signFormUpload: { scope: 'sign-form-upload', limit: 40, windowMs: 10 * MINUTE_MS, memory: true },
-  formImage: { scope: 'form-image', limit: 300, windowMs: MINUTE_MS, memory: true },
-  supportRead: { scope: 'support-read', limit: 300, windowMs: MINUTE_MS, memory: true },
-  supportVote: { scope: 'support-vote', limit: 60, windowMs: MINUTE_MS }
+  formImage: { scope: 'form-image', limit: 300, windowMs: MINUTE_MS, memory: true }
 };
 
 // High-volume, low-risk limits (analytics pings, thumbnails, listings) are
