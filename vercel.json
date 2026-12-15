@@ -1,4 +1,10 @@
 {
+  "crons": [
+    {
+      "path": "/api/list-admins?view=purge",
+      "schedule": "0 19 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/api/pageview",
