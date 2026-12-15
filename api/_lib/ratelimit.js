@@ -19,6 +19,7 @@ export const RATE_LIMITS = {
   adminStatus: { scope: 'admin-status', limit: 30, windowMs: MINUTE_MS, memory: true },
   adminPing: { scope: 'admin-ping', limit: 120, windowMs: MINUTE_MS, memory: true },
   adminRecord: { scope: 'admin-record', limit: 2, windowMs: MINUTE_MS, memory: true },
+  adminPurge: { scope: 'admin-purge', limit: 2, windowMs: HOUR_MS, memory: true },
   testNews: { scope: 'test-news', limit: 20, windowMs: HOUR_MS },
   publishNews: { scope: 'publish-news', limit: 5, windowMs: HOUR_MS },
   submitForm: { scope: 'submit-form', limit: 30, windowMs: MINUTE_MS, memory: true },
