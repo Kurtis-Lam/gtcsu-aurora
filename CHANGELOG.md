@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.0.0] - 2026-12-15
+
+### Changed
+- The Disclaimer (English and Chinese) now has a Personal Data Collection Statement that lists what is collected, why, who can access it and which outside services receive it, with a note that feedback titles and descriptions are sent to OpenRouter for a spam check.
+- The Disclaimer now sets fixed retention periods for each kind of personal data and explains how to ask for access to, correction of or earlier deletion of your data, including the reply time, the contact point and the right to complain to the Privacy Commissioner.
+- The feedback form notice now says feedback is checked for spam by an AI service and links to the Personal Data Collection Statement.
+- Photo downloads now say records are kept for 12 months instead of permanently. The download notice has a new version, so everyone is asked to accept it again.
+
+### Removed
+- The Support Us button, counter and short link, the Supporters tab and its permissions in the admin portal, the support logs, and the `api/support.js` function. Existing support data is no longer readable by the site; delete the `supporters`, `supporterIpCooldowns`, `supportLogs` collections and the `counters/supportCounter` document in Firestore, and the `SUPPORT_ENCRYPTION_KEY` variable in Vercel. Deploy `firestore.rules` together with this release.
+- The security audit's priority-findings paragraph and the promise to set retention policies later from the Disclaimer.
+
 ## [4.2.0] - 2026-12-15
 
 ### Added
