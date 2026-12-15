@@ -32,7 +32,7 @@ service cloud.firestore {
 
     // Student names are shown in several panels, so each of them may read the roster.
     function canReadRoster() {
-      return hasPanel('students') || hasPanel('supporters') || hasPanel('downloads')
+      return hasPanel('students') || hasPanel('downloads')
         || hasPanel('forms') || hasPanel('feedback');
     }
 
@@ -139,31 +139,6 @@ service cloud.firestore {
 
     match /publicFeedbacks/{feedbackId} {
       allow read, write: if isAdministrator();
-    }
-
-    match /counters/{counterId} {
-      allow get: if counterId == 'supportCounter';
-      allow list: if hasPanel('supporters');
-      allow create, update, delete: if isAdministrator();
-    }
-
-    match /supporters/{id} {
-      allow read: if hasPanel('supporters');
-      allow delete: if hasPerm('supporters.delete');
-      allow create: if false;
-      allow update: if hasPerm('supporters.edit')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])
-        && isValidString(request.resource.data.note, 200);
-    }
-
-
-    match /supporterIpCooldowns/{id} {
-      allow read, write: if false;
-    }
-
-    match /supportLogs/{id} {
-      allow read: if hasPanel('supporters');
-      allow write: if false;
     }
 
     match /galleryFolders/{id} {
