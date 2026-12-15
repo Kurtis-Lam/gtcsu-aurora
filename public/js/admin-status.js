@@ -15,7 +15,7 @@ const SLOW_MS = 1200;
 const ROUTE_SLOW_MS = 3000;
 const ROUTES = [
   'delete-photo', 'feedback', 'list-admins', 'list-photos', 'pageview', 'photo-download',
-  'photo-image', 'publish-news', 'sign-upload', 'submit-form', 'support', 'unsubscribe-news'
+  'photo-image', 'publish-news', 'sign-upload', 'submit-form', 'unsubscribe-news'
 ];
 const SERVER_SERVICES = [
   ['firestore', 'Firestore database'],
@@ -437,8 +437,8 @@ function renderDetails() {
   $('st-env').innerHTML = state.report ? state.report.environment.map((item) => `
     <div><dt><code>${escapeHtml(item.name)}</code></dt><dd>${item.state === 'ok' ? '<span class="st-pill" data-state="ok">Set</span>'
       : item.state === 'warn' ? '<span class="st-pill" data-state="warn">Too short</span>'
-      : item.state === 'down' ? '<span class="st-pill" data-state="down">Missing</span>'
-      : '<span class="st-pill" data-state="off">Optional, not set</span>'}</dd></div>`).join('') : emptyList('Not loaded yet');
+        : item.state === 'down' ? '<span class="st-pill" data-state="down">Missing</span>'
+          : '<span class="st-pill" data-state="off">Optional, not set</span>'}</dd></div>`).join('') : emptyList('Not loaded yet');
 
   $('st-events').innerHTML = state.events.length
     ? state.events.slice(0, 10).map((e) => `<li>${pill(e.key)}<span>${escapeHtml(e.text)}</span><time>${escapeHtml(formatTime(e.at))}</time></li>`).join('')
