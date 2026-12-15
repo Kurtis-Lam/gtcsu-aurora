@@ -105,7 +105,7 @@ service cloud.firestore {
       let action = request.resource.data.action;
       return (action == 'photo.upload' && hasPerm('photos.upload'))
         || (action == 'folder.create' && hasPerm('photos.upload'))
-        || (action in ['photo.rename', 'photo.massrename', 'folder.rename', 'folder.thumbnail'] && hasPerm('photos.edit'))
+        || (action in ['photo.rename', 'photo.massrename', 'photo.move', 'folder.rename', 'folder.thumbnail'] && hasPerm('photos.edit'))
         || (action in ['photo.delete', 'folder.delete'] && hasPerm('photos.delete'));
     }
 
@@ -178,14 +178,14 @@ service cloud.firestore {
       allow read: if hasPanel('photos') || hasPanel('downloads');
       allow create: if hasPerm('photos.upload');
       allow update: if hasPerm('photos.edit')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'title', 'folderPath', 'updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'title', 'folderId', 'folderPath', 'updatedAt']);
       allow delete: if hasPerm('photos.delete');
     }
 
     match /photoAdminLogs/{id} {
       allow read: if hasPanel('photos');
       allow create: if photoLogAllowed() && isValidAdminLog('photos', [
-        'photo.upload', 'photo.rename', 'photo.massrename', 'photo.delete',
+        'photo.upload', 'photo.rename', 'photo.massrename', 'photo.move', 'photo.delete',
         'folder.create', 'folder.rename', 'folder.delete', 'folder.thumbnail'
       ]);
       allow update, delete: if false;
