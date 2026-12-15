@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.1.2] - 2026-12-15
+
+### Fixed
+- The admin page loads again. Its access script had been replaced by server code that browsers cannot run, which stopped the page from starting and also broke the Admins tab and the offline admin script. The browser and server parts are now separate files, `admin-panels.js` and `admin-claims.js`, so they can no longer be mixed up.
+
 ## [5.1.1] - 2026-12-15
 
 ### Fixed
