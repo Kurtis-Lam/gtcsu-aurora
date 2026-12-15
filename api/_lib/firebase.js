@@ -1,5 +1,5 @@
 // Lazily-initialised Firebase Admin SDK (used for privileged writes that the
-// browser must never be able to do itself: feedback, support votes, rate limits).
+// browser must never be able to do itself: feedback, rate limits).
 //
 // Env: FIREBASE_SERVICE_ACCOUNT = the service-account JSON (raw or base64).
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
