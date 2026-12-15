@@ -2,7 +2,7 @@
 // permissions) and remove one. Everything goes through /api/list-admins, which
 // records each change in the activity log. The "administrator" permission is
 // only ever granted with scripts/set-admin-claims.js.
-import { PANELS } from './admin-access.js';
+import { PANELS } from './admin-panels.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
