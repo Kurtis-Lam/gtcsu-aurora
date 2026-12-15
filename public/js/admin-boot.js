@@ -43,14 +43,14 @@
   // `at` = percent at which the stage begins. `step` = checklist row it lights up.
   var STAGES = [
     // init: waiting for the Firebase scripts to download
-    { key: 'init',   at: 0,   step: 'connect', lines: ['Waking the aurora\u2026', 'Establishing a secure connection\u2026', 'Handshaking with Firebase\u2026'] },
+    { key: 'init', at: 0, step: 'connect', lines: ['Waking the aurora\u2026', 'Establishing a secure connection\u2026', 'Handshaking with Firebase\u2026'] },
     // auth: scripts are running, waiting for Firebase to restore the session
-    { key: 'auth',   at: 20,  step: 'session', lines: ['Checking your session\u2026', 'Looking for a saved sign-in\u2026'] },
+    { key: 'auth', at: 20, step: 'session', lines: ['Checking your session\u2026', 'Looking for a saved sign-in\u2026'] },
     // access: the user is known, checking they are an admin
-    { key: 'access', at: 45,  step: 'access',  lines: ['Verifying admin permissions\u2026', 'Checking your credentials\u2026'] },
-    // data: loading analytics, feedback and supporters
-    { key: 'data',   at: 62,  step: 'data',    lines: ['Loading site analytics\u2026', 'Fetching the feedback inbox\u2026', 'Syncing supporters\u2026'] },
-    { key: 'ready',  at: 100, step: 'data',    lines: ['All set.'] }
+    { key: 'access', at: 45, step: 'access', lines: ['Verifying admin permissions\u2026', 'Checking your credentials\u2026'] },
+    // data: loading analytics and feedback
+    { key: 'data', at: 62, step: 'data', lines: ['Loading site analytics\u2026', 'Fetching the feedback inbox\u2026'] },
+    { key: 'ready', at: 100, step: 'data', lines: ['All set.'] }
   ];
   var STEP_ORDER = ['connect', 'session', 'access', 'data'];
 
