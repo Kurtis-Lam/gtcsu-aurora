@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.1.0] - 2026-12-15
+
+### Added
+- A daily cleanup now deletes personal data 12 months after it was collected, so the retention periods in the Disclaimer are enforced automatically. It covers website analytics, feedback, photo-download records, administrator activity logs, news read and delivery records, and form responses with their uploaded images 12 months after the form closes. It runs from `vercel.json` at 03:00 Hong Kong time and needs `CRON_SECRET` set in Vercel.
+
+### Changed
+- Website analytics are now kept for 12 months instead of 6, and the Disclaimer says so in English and Chinese.
+- The Disclaimer now states that news delivery and read records are kept for 12 months, separately from subscription records.
+
 ## [5.0.0] - 2026-12-15
 
 ### Changed
