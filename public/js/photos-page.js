@@ -3,7 +3,7 @@ import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob, formatBytes } from './photo-loader.js';
 import { readPhotoCache, readCachedThumb, storeCachedThumb, preloadPhotos, getPhotoBackendNotice, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 
-const CONSENT_VERSION = '2026-10-v1';
+const CONSENT_VERSION = '2026-12-v1';
 
 const authContainer = document.getElementById('auth-container');
 const galleryContent = document.getElementById('gallery-content');
@@ -172,14 +172,14 @@ try {
   if (savedView === 'grid' || savedView === 'rows') viewMode = savedView;
   if (['name', 'size', 'date'].includes(savedSort)) sortKey = savedSort;
   if (savedDir === 'asc' || savedDir === 'desc') sortDir = savedDir;
-} catch {}
+} catch { }
 
 function savePrefs() {
   try {
     localStorage.setItem('aurora_photos_view', viewMode);
     localStorage.setItem('aurora_photos_sort', sortKey);
     localStorage.setItem('aurora_photos_dir', sortDir);
-  } catch {}
+  } catch { }
 }
 
 const escapeHtml = (str) => String(str ?? '')
@@ -354,11 +354,11 @@ async function loadThumbnail(imageEl) {
 
 const thumbnailObserver = 'IntersectionObserver' in window
   ? new IntersectionObserver(entries => entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        thumbnailObserver.unobserve(entry.target);
-        loadThumbnail(entry.target);
-      }
-    }), { rootMargin: '1500px' })
+    if (entry.isIntersecting) {
+      thumbnailObserver.unobserve(entry.target);
+      loadThumbnail(entry.target);
+    }
+  }), { rootMargin: '1500px' })
   : null;
 
 function observeThumbnails(root = gridEl) {
@@ -783,7 +783,7 @@ function prefetchNeighbours(index, sequence, user, generation) {
     if (!next || viewCache.has(next.id)) return;
     loadViewBlob(next, user, {
       isCancelled: () => sequence !== lightboxFetchSequence || !isPhotoCacheSessionCurrent(user, generation)
-    }).catch(() => {});
+    }).catch(() => { });
   });
 }
 
