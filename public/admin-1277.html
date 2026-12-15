@@ -192,14 +192,6 @@
             </svg>
             <span>Feedbacks</span>
           </button>
-          <button class="tab-btn" id="tab-supporters-btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path
-                d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-            </svg>
-            <span>Supporters</span>
-          </button>
 
           <div class="nav-label">Misc.</div>
           <button class="tab-btn" id="tab-students-btn" type="button">
@@ -705,118 +697,6 @@
               <button id="forms-confirm-ok" class="nav-btn" type="button">OK</button>
             </div>
           </dialog>
-        </section>
-
-        <!-- ================  Supporters  ================ -->
-        <section id="supporters-section" class="view hidden">
-          <div class="kpi-grid">
-            <div class="kpi-card k-blue">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path
-                    d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                </svg></span>
-              <span class="kpi-title">Total Support Clicks</span>
-              <span class="kpi-value support-value" id="kpi-total-supports">0</span>
-              <span class="kpi-subtitle">All-time count shown on feedbacks.html</span>
-            </div>
-            <div class="kpi-card k-blue">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-                </svg></span>
-              <span class="kpi-title">Unique Supporters</span>
-              <span class="kpi-value support-value" id="kpi-unique-supporters">0</span>
-              <span class="kpi-subtitle">Distinct registered voter devices (accounts are tracked separately)</span>
-            </div>
-            <div class="kpi-card k-blue">
-              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 7v5l3 2" />
-                </svg></span>
-              <span class="kpi-title">Most Recent Support</span>
-              <span class="kpi-value support-value" id="kpi-last-support" style="font-size:1.45rem;">None yet</span>
-              <span class="kpi-subtitle">Time since last vote</span>
-            </div>
-          </div>
-
-          <div class="supporters-table-wrap">
-            <div class="supporters-header">
-              <h3 class="chart-title">Registered Supporters (Devices &amp; Accounts)</h3>
-              <div class="supporters-actions">
-                <label for="supporters-sort-select"
-                  style="font-size:0.8rem;color:var(--aurora-cyan);font-weight:700;">Sort by</label>
-                <select id="supporters-sort-select" class="select-input">
-                  <option value="time">Latest Time</option>
-                  <option value="votes">Most Votes</option>
-                  <option value="cooldown">On Cooldown</option>
-                </select>
-              </div>
-            </div>
-            <table class="supporters-table">
-              <thead>
-                <tr>
-                  <th>Supporter (Account / Device)</th>
-                  <th>Votes Cast</th>
-                  <th>Last Vote</th>
-                  <th>Cooldown Status</th>
-                  <th>Admin Note</th>
-                </tr>
-              </thead>
-              <tbody id="supporters-table-body">
-                <tr>
-                  <td colspan="5" class="empty-cell">Loading supporters…</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="sl-panel" id="support-logs-panel">
-            <h3 class="chart-title">Support Logs (encrypted IP &amp; device)</h3>
-            <p class="sl-help">Every vote writes one log with its IP address and device details, encrypted with
-              <code>SUPPORT_ENCRYPTION_KEY</code>. Paste that key below to decrypt every log in this list. Decryption
-              happens only in this browser tab; the key is never sent anywhere or saved, and it is cleared after 15
-              minutes idle. Use it only to investigate abuse. Logs are kept permanently.
-            </p>
-            <div class="sl-key-row">
-              <input type="password" id="sl-key-input" autocomplete="off" autocapitalize="off" spellcheck="false"
-                placeholder="Paste SUPPORT_ENCRYPTION_KEY (64 hex characters or base64)">
-              <label class="sl-check"><input type="checkbox" id="sl-show-key"> Show</label>
-              <button class="nav-btn" id="sl-decrypt-btn" type="button">Decrypt all logs</button>
-              <button class="nav-btn" id="sl-clear-btn" type="button">Clear key</button>
-            </div>
-            <p class="sl-status" id="sl-status" role="status" aria-live="polite"></p>
-            <div class="sl-toolbar">
-              <input type="search" id="sl-filter"
-                placeholder="Filter by IP, email, device, time, student ID, class, nickname, teacher or name"
-                autocomplete="off">
-              <span class="sl-count" id="sl-count"></span>
-            </div>
-            <div class="sl-table-wrap">
-              <table class="sl-table">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Account</th>
-                    <th>IP address</th>
-                    <th>Device</th>
-                    <th>Retention</th>
-                  </tr>
-                </thead>
-                <tbody id="sl-body">
-                  <tr>
-                    <td colspan="5" class="sl-empty">Open this tab to load support logs.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div style="text-align:center;margin-top:14px;">
-              <button class="nav-btn hidden" id="sl-more-btn" type="button">Load 100 more</button>
-            </div>
-          </div>
         </section>
 
         <!-- ================  Admins  ================ -->
@@ -1358,19 +1238,7 @@
     </div>
   </div>
 
-  <!-- Supporter detail modal -->
-  <div id="detail-modal" class="modal-overlay hidden">
-    <div class="modal-content" style="max-width:550px;">
-      <div class="modal-header">
-        <h2 class="modal-title" id="detail-modal-title">Full Log &amp; Device Details</h2>
-        <button id="close-detail-modal-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-body" id="detail-modal-body" style="display:flex;flex-direction:column;gap:12px;"></div>
-    </div>
-  </div>
-
   <script type="module" src="js/admin.js"></script>
-  <script type="module" src="js/admin-support-logs.js"></script>
 </body>
 
 </html>
