@@ -61,17 +61,15 @@ function deferred() {
 // One promise per dashboard dataset; the loading screen waits for all of them.
 let firstLoads = null;
 function resetFirstLoads() {
-  firstLoads = { analytics: deferred(), feedback: deferred(), supporters: deferred() };
+  firstLoads = { analytics: deferred(), feedback: deferred() };
 }
 
-const SUPPORT_COOLDOWN_MS = 10 * 60 * 1000;
 let currentUser = null;
 let analyticsPollTimer = null;
 let analyticsRows = new Map();
 let analyticsSyncedAt = 0;
 let analyticsFullAt = 0;
 let analyticsSyncing = false;
-let supportersLoadedAt = 0;
 let analyticsRetryTimer = null;
 let analyticsRetryAttempts = 0;
 let analyticsRenderTimer = null;
@@ -155,7 +153,6 @@ let activeDateRangeDays = 7;
 let allActivityLogs = [];
 let currentPage = 1;
 const LOGS_PER_PAGE = 20;
-let currentSortMode = 'time';
 
 function getHKTDateString(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Hong_Kong" }).format(date);
@@ -195,7 +192,6 @@ function maskId(id) {
 
 const tabAnalyticsBtn = document.getElementById('tab-analytics-btn');
 const tabFeedbackBtn = document.getElementById('tab-feedback-btn');
-const tabSupportersBtn = document.getElementById('tab-supporters-btn');
 const tabPhotosBtn = document.getElementById('tab-photos-btn');
 const tabPhotoAuditBtn = document.getElementById('tab-photo-audit-btn');
 const tabAdminsBtn = document.getElementById('tab-admins-btn');
@@ -206,7 +202,6 @@ const tabStatusBtn = document.getElementById('tab-status-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
-const supportersSection = document.getElementById('supporters-section');
 const photosSection = document.getElementById('photos-section');
 const photoAuditSection = document.getElementById('photo-audit-section');
 const adminsSection = document.getElementById('admins-section');
@@ -243,10 +238,6 @@ const ALL_TABS = [
   {
     btn: tabFeedbackBtn, panel: 'feedback', section: feedbackSection, onShow: null,
     title: 'Feedbacks', sub: 'Messages from students, plus a log of every deletion'
-  },
-  {
-    btn: tabSupportersBtn, panel: 'supporters', section: supportersSection, onShow: () => { if (Date.now() - supportersLoadedAt > 15 * 60 * 1000) void loadSupporterList(); },
-    title: 'Supporters', sub: 'Who is backing the cabinet and when each can vote again'
   },
   {
     btn: tabStudentsBtn, panel: 'students', section: studentsSection, onShow: () => initAdminStudents(),
@@ -353,49 +344,6 @@ expandLogsBtn.addEventListener('click', (e) => {
 closeModalBtn.addEventListener('click', () => logsModal.classList.add('hidden'));
 logsModal.addEventListener('click', (e) => { if (e.target === logsModal) logsModal.classList.add('hidden'); });
 
-const detailModal = document.getElementById('detail-modal');
-const closeDetailModalBtn = document.getElementById('close-detail-modal-btn');
-closeDetailModalBtn.addEventListener('click', () => detailModal.classList.add('hidden'));
-detailModal.addEventListener('click', (e) => { if (e.target === detailModal) detailModal.classList.add('hidden'); });
-
-function showLogDetailsModal(info) {
-  const modalBody = document.getElementById('detail-modal-body');
-  const cooldownHtml = info.isOnCooldown === true
-    ? '<span class="event-tag closed">On cooldown</span>'
-    : info.isOnCooldown === false
-      ? '<span class="event-tag opened">Ready</span>'
-      : 'N/A';
-  modalBody.innerHTML = `
-    <div class="detail-field">
-      <label>${escapeHtml(info.idLabel || 'Supporter ID')}</label>
-      <span style="color: var(--aurora-teal);">${escapeHtml(info.deviceId || 'N/A')}</span>
-    </div>
-    ${info.email ? `
-    <div class="detail-field">
-      <label>${escapeHtml(info.emailLabel || 'Email')}</label>
-      <span style="color: var(--aurora-cyan); font-weight: 600;">${escapeHtml(info.email)}</span>
-    </div>` : ''}
-    <div class="detail-field">
-      <label>Total Votes Cast</label>
-      <span style="color: var(--support-blue); font-weight: 700;">${escapeHtml(info.clicks !== undefined ? String(info.clicks) : 'N/A')}</span>
-    </div>
-    <div class="detail-field">
-      <label>Timestamp / Last Action</label>
-      <span>${escapeHtml(info.timeStr || 'N/A')} (${escapeHtml(info.timeAgo || 'N/A')})</span>
-    </div>
-    <div class="detail-field">
-      <label>Cooldown Status</label>
-      <div>${cooldownHtml}</div>
-    </div>
-    ${info.note ? `
-    <div class="detail-field">
-      <label>Admin Note</label>
-      <span style="font-family: sans-serif; color: #ffd166;">${escapeHtml(info.note)}</span>
-    </div>` : ''}
-  `;
-  detailModal.classList.remove('hidden');
-}
-
 prevPageBtn.addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderLogsModal(); } });
 nextPageBtn.addEventListener('click', () => {
   const maxPages = Math.ceil(filteredActivityLogs().length / LOGS_PER_PAGE) || 1;
@@ -426,13 +374,10 @@ function stopListeners() {
   analyticsRows = new Map();
   analyticsSyncedAt = 0;
   analyticsFullAt = 0;
-  supportersLoadedAt = 0;
   clearStudentRoster();
   if (analyticsRenderTimer) { clearTimeout(analyticsRenderTimer); analyticsRenderTimer = null; }
   analyticsPendingSnapshot = null;
   analyticsRenderedOnce = false;
-  if (supportersUnsubCounter) { supportersUnsubCounter(); supportersUnsubCounter = null; }
-  if (supportersUnsubList) { supportersUnsubList(); supportersUnsubList = null; }
   photoAuditUnsubs.forEach(unsubscribe => unsubscribe());
   photoAuditUnsubs = [];
   photoAuditLoaded = false;
@@ -537,13 +482,12 @@ onAuthStateChanged(auth, async (user) => {
   // Only load what this admin may read; the rest resolves at once so the loader is not held up.
   if (access.hasPanel('analytics')) loadAnalyticsData(); else loads.analytics.resolve();
   if (access.hasPanel('feedback')) loadAdminFeedbacks(); else loads.feedback.resolve();
-  if (access.hasPanel('supporters')) loadSupportersData(); else loads.supporters.resolve();
-  if (['students', 'supporters', 'downloads', 'forms', 'feedback'].some(key => access.hasPanel(key))) loadStudentRoster().catch(() => { });
+  if (['students', 'downloads', 'forms', 'feedback'].some(key => access.hasPanel(key))) loadStudentRoster().catch(() => { });
 
-  const keys = ['analytics', 'feedback', 'supporters'];
+  const keys = ['analytics', 'feedback'];
   let finished = 0;
   keys.forEach(k => loads[k].promise.then(() => { finished += 1; Boot.data(finished, keys.length); }));
-  // Only analytics gates the loader, capped at 3 s; feedback and supporters fill in as they arrive.
+  // Only analytics gates the loader, capped at 3 s; feedback fills in as it arrives.
   await Promise.race([
     loads.analytics.promise,
     new Promise(resolve => setTimeout(resolve, 3000))
@@ -1306,165 +1250,7 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
-let supportersUnsubCounter = null;
-let supportersUnsubList = null;
-let latestSupporterDocs = [];
-
-document.getElementById('supporters-sort-select').addEventListener('change', (e) => {
-  currentSortMode = e.target.value;
-  renderSupportersTable();
-});
-
-function loadSupportersData() {
-  if (supportersUnsubCounter) supportersUnsubCounter();
-  if (supportersUnsubList) supportersUnsubList();
-
-  supportersUnsubCounter = null;
-  supportersUnsubList = null;
-
-  getDoc(doc(db, "counters", "supportCounter"))
-    .then((snap) => {
-      const total = snap.exists() ? (snap.data().count || 0) : 0;
-      document.getElementById('kpi-total-supports').textContent = total.toLocaleString();
-    })
-    .catch((err) => console.error('Could not load support counter:', err))
-    .finally(() => firstLoads?.supporters.resolve());
-}
-
-async function loadSupporterList() {
-  const loads = firstLoads;
-  try {
-    const querySnapshot = await getDocs(collection(db, "supporters"));
-    latestSupporterDocs = [];
-    querySnapshot.forEach((docSnap) => latestSupporterDocs.push({ id: docSnap.id, ...docSnap.data() }));
-    supportersLoadedAt = Date.now();
-    renderSupportersTable();
-  } catch (err) {
-    console.error('Could not load supporters:', err);
-    $id('supporters-table-body').innerHTML = `<tr><td colspan="5" class="empty-cell">Could not load supporters (${escapeHtml(err?.code || 'error')}).</td></tr>`;
-  } finally {
-    loads?.supporters.resolve();
-  }
-}
-
 function tsToMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : 0; }
-
-function supporterKind(s) {
-  if (s.type === 'account' || String(s.id).startsWith('user_')) return 'account';
-  if (String(s.id).startsWith('ip_')) return 'legacy';
-  return 'device';
-}
-function supporterEmail(s) {
-  return supporterKind(s) === 'account' ? (s.email || null) : (s.lastEmail || null);
-}
-
-function supporterClicks(s) {
-  const value = Number(s?.clicks);
-  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
-}
-function supporterCellHtml(s) {
-  const kind = supporterKind(s);
-  const email = supporterEmail(s);
-  const tag = (t) => `<span style="font-size:0.7rem; color:rgba(223,246,242,0.5);">${t}</span>`;
-  if (kind === 'account') {
-    return `<strong style="color: var(--aurora-cyan);">${escapeHtml(email || '(no email)')}</strong> ${tag('account')}`;
-  }
-  const label = kind === 'legacy' ? 'legacy IP' : 'device';
-  return `${escapeHtml(maskId(s.id))} ${tag(label)}` +
-    (email ? `<div style="font-size:0.75rem; color: var(--aurora-cyan); margin-top:2px;">signed in as ${escapeHtml(email)}</div>` : '');
-}
-
-function renderSupportersTable() {
-  const tbody = document.getElementById('supporters-table-body');
-  document.getElementById('kpi-unique-supporters').textContent = latestSupporterDocs.filter(s => supporterKind(s) !== 'account').length.toLocaleString();
-
-  if (!latestSupporterDocs.length) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:rgba(223,246,242,0.5); padding: 30px;">No supporters yet.</td></tr>`;
-    document.getElementById('kpi-last-support').textContent = 'None yet';
-    return;
-  }
-
-  const sorted = [...latestSupporterDocs].sort((a, b) => {
-    const lastA = tsToMillis(a.lastClickAt);
-    const lastB = tsToMillis(b.lastClickAt);
-    const isCooldownA = lastA ? (SUPPORT_COOLDOWN_MS - (Date.now() - lastA)) > 0 : false;
-    const isCooldownB = lastB ? (SUPPORT_COOLDOWN_MS - (Date.now() - lastB)) > 0 : false;
-
-    if (currentSortMode === 'votes') return supporterClicks(b) - supporterClicks(a) || lastB - lastA;
-    if (currentSortMode === 'cooldown') {
-      if (isCooldownA !== isCooldownB) return isCooldownA ? -1 : 1;
-      return lastB - lastA;
-    }
-    return lastB - lastA;
-  });
-
-  const mostRecent = [...latestSupporterDocs].sort((a, b) => tsToMillis(b.lastClickAt) - tsToMillis(a.lastClickAt))[0];
-  const mostRecentMillis = mostRecent ? tsToMillis(mostRecent.lastClickAt) : 0;
-  document.getElementById('kpi-last-support').textContent = mostRecentMillis ? getRelativeTimeAgo(new Date(mostRecentMillis)) : 'None yet';
-
-  let rows = '';
-  sorted.forEach((s) => {
-    const lastClickMillis = tsToMillis(s.lastClickAt);
-    const lastClickDate = lastClickMillis ? new Date(lastClickMillis) : null;
-    const remainingMs = lastClickDate ? SUPPORT_COOLDOWN_MS - (Date.now() - lastClickDate.getTime()) : 0;
-    const isCooldown = remainingMs > 0;
-    const cooldownLabel = isCooldown ? `<span class="event-tag closed">On cooldown</span>` : `<span class="event-tag opened">Ready</span>`;
-
-    rows += `
-      <tr class="clickable-row" data-id="${escapeHtml(s.id)}">
-        <td title="Click to view details">${supporterCellHtml(s)}</td>
-        <td>${supporterClicks(s).toLocaleString()}</td>
-        <td><strong style="color: var(--support-blue);">${lastClickDate ? getRelativeTimeAgo(lastClickDate) : 'N/A'}</strong></td>
-        <td>${cooldownLabel}</td>
-        <td class="note-cell">
-          <div style="display: flex; gap: 6px; align-items: center;">
-            <input type="text" class="input-text supporter-note-input" data-id="${escapeHtml(s.id)}" value="${escapeHtml(s.note || '')}" placeholder="Who is this?" style="padding: 6px 8px; font-size: 0.8rem;">
-            <button class="btn btn-publish save-note-btn" data-id="${escapeHtml(s.id)}" style="padding: 6px 10px; font-size: 0.75rem;">Save</button>
-          </div>
-        </td>
-      </tr>
-    `;
-  });
-
-  tbody.innerHTML = rows;
-
-  tbody.querySelectorAll('.clickable-row').forEach(row => {
-    row.addEventListener('click', (e) => {
-      if (e.target.closest('.note-cell')) return; // editing a note must not open the detail popup
-      const docId = row.getAttribute('data-id');
-      const s = sorted.find(item => item.id === docId);
-      if (!s) return;
-      const lastClickMillis = tsToMillis(s.lastClickAt);
-      const lastClickDate = lastClickMillis ? new Date(lastClickMillis) : null;
-      const remainingMs = lastClickDate ? SUPPORT_COOLDOWN_MS - (Date.now() - lastClickDate.getTime()) : 0;
-
-      const kind = supporterKind(s);
-      showLogDetailsModal({
-        idLabel: kind === 'account' ? 'Account ID (Firebase UID)' : kind === 'legacy' ? 'Supporter ID (Legacy Keyed Hash of IP)' : 'Device ID (Keyed Hash)',
-        emailLabel: kind === 'account' ? 'Account Email' : 'Last Signed-in Email',
-        email: supporterEmail(s),
-        deviceId: kind === 'account' ? s.id.replace(/^user_/, '') : s.id,
-        clicks: supporterClicks(s),
-        timeStr: lastClickDate ? formatHKTTime(lastClickDate) : 'N/A',
-        timeAgo: lastClickDate ? getRelativeTimeAgo(lastClickDate) : 'N/A',
-        isOnCooldown: remainingMs > 0,
-        note: s.note
-      });
-    });
-  });
-
-  tbody.querySelectorAll('.save-note-btn').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      const id = e.target.getAttribute('data-id');
-      const input = tbody.querySelector(`.supporter-note-input[data-id="${CSS.escape(id)}"]`);
-      const note = input ? input.value.trim() : '';
-      try {
-        await updateDoc(doc(db, "supporters", id), { note });
-        toast("Note saved");
-      } catch (err) { uiError(err.message, "Couldn't save note"); }
-    });
-  });
-}
 
 function auditHkt(value) {
   if (!value) return '—';
@@ -4235,7 +4021,6 @@ $id('plog-filters').addEventListener('click', e => {
 });
 
 onStudentRosterChange(() => {
-  if (latestSupporterDocs.length) renderSupportersTable();
   if (photoAuditLogs.length) renderPhotoDownloadAudit();
   if (allActivityLogs.length) { renderLogPreview(); renderLogsModal(); }
   if (feedbackItems.length) renderFeedbackList();
