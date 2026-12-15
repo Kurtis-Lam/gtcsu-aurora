@@ -2225,45 +2225,6 @@ section.view {
   font-weight: 700;
 }
 
-.upload-dropzone {
-  position: relative;
-  cursor: default;
-  margin-bottom: 14px;
-  padding: 34px 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
-  border: 2px dashed rgba(127, 233, 240, 0.34);
-  border-radius: 18px;
-  background: rgba(127, 233, 240, 0.03);
-  transition: all .2s ease;
-}
-
-.upload-dropzone:hover {
-  border-color: var(--aurora-teal);
-  background: rgba(47, 230, 184, 0.06);
-}
-
-.upload-dropzone.dragging {
-  border-color: var(--aurora-teal);
-  background: rgba(47, 230, 184, 0.13);
-}
-
-.upload-dropzone.busy {
-  opacity: 0.85;
-}
-
-.upload-dropzone.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.upload-dropzone {
-  padding: 22px 20px;
-}
-
 .upload-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2329,11 +2290,6 @@ section.view {
   cursor: not-allowed;
 }
 
-#photos-main-card.dragging {
-  outline: 2px dashed var(--aurora-teal);
-  outline-offset: 4px;
-}
-
 .di-choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2376,43 +2332,6 @@ section.view {
   .di-choices {
     grid-template-columns: 1fr;
   }
-}
-
-.dz-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: rgba(47, 230, 184, 0.14);
-  color: var(--aurora-teal);
-  transition: transform .2s ease;
-}
-
-.upload-dropzone:hover .dz-icon,
-.upload-dropzone.dragging .dz-icon {
-  transform: translateY(-3px);
-}
-
-.dz-title {
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-}
-
-.dz-sub {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.dz-btn {
-  margin-top: 6px;
-  padding: 9px 22px;
-  border-radius: 999px;
-  font-weight: 800;
-  font-size: 0.84rem;
-  background: var(--aurora-teal);
-  color: #04120e;
 }
 
 .upload-progress-list {
@@ -6148,23 +6067,6 @@ body.fm-modal-open * {
   flex-wrap: wrap;
 }
 
-.upload-dropzone {
-  max-height: 160px;
-  overflow: hidden;
-  transition: all .2s ease, max-height .25s ease, padding .25s ease, margin .25s ease, opacity .2s ease;
-}
-
-.upload-dropzone.dz-away {
-  max-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  margin-top: 0;
-  margin-bottom: 0;
-  border-width: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .photo-admin-card.is-thumb {
   border-color: var(--aurora-teal);
 }
@@ -6847,7 +6749,6 @@ body[data-deny~="forms.publish"] #forms-section [data-act="reopen"],
 body[data-deny~="forms.responses"] #forms-section [data-act="responses"],
 body[data-deny~="forms.responses"] #forms-section [data-act="resp-export"],
 body[data-deny~="photos.upload"] #upload-actions,
-body[data-deny~="photos.upload"] #upload-dropzone,
 body[data-deny~="photos.upload"] #drive-import-btn,
 body[data-deny~="photos.upload"] #new-root-folder-btn,
 body[data-deny~="photos.upload"] #new-subfolder-btn,
@@ -6864,4 +6765,217 @@ body[data-deny~="supporters.edit"] #supporters-section .save-note-btn {
 body[data-deny~="supporters.edit"] #supporters-section .supporter-note-input {
   pointer-events: none;
   opacity: 0.8;
+}
+
+.folder-thumb,
+.subfolder-thumb,
+.folder-heading-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(127, 233, 240, 0.08);
+  color: var(--aurora-teal);
+}
+
+.folder-thumb {
+  width: 30px;
+  height: 30px;
+}
+
+.subfolder-thumb {
+  width: 48px;
+  height: 48px;
+}
+
+.folder-heading-thumb {
+  width: 56px;
+  height: 56px;
+}
+
+.folder-thumb img,
+.subfolder-thumb img,
+.folder-heading-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.folder-thumb img:not([src]),
+.subfolder-thumb img:not([src]),
+.folder-heading-thumb img:not([src]) {
+  visibility: hidden;
+}
+
+.folder-thumb svg {
+  width: 18px;
+  height: 18px;
+}
+
+.subfolder-thumb svg {
+  width: 26px;
+  height: 26px;
+}
+
+.folder-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.upload-status {
+  margin-bottom: 10px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--aurora-teal);
+}
+
+.photos-grid-admin:empty {
+  display: none;
+}
+
+.photo-admin-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background: rgba(5, 15, 22, 0.7);
+  color: #04141a;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.photo-admin-card:hover .photo-admin-check,
+.photo-admin-check:focus-visible,
+.photos-grid-admin.selecting .photo-admin-check {
+  opacity: 1;
+}
+
+.photo-admin-check[aria-pressed="true"] {
+  background: var(--aurora-teal);
+  border-color: var(--aurora-teal);
+}
+
+.photo-admin-check[aria-pressed="true"]::before {
+  content: "✓";
+}
+
+.photo-admin-card.selected {
+  border-color: var(--aurora-cyan);
+  box-shadow: 0 0 0 3px var(--aurora-cyan) inset;
+}
+
+.photo-admin-card.selected img {
+  opacity: 0.7;
+}
+
+.folder-node.drop-target,
+.subfolder-card.drop-target,
+.folder-crumbs button.drop-target {
+  outline: 2px dashed var(--aurora-teal);
+  outline-offset: -2px;
+  background: rgba(47, 230, 184, 0.2);
+}
+
+.move-dlg {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.move-list {
+  min-height: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.move-option {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px calc(10px + var(--depth) * 20px);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.move-option:hover:not(:disabled),
+.move-option:focus-visible {
+  background: var(--surface-hover);
+}
+
+.move-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.move-here {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45000;
+  display: flex;
+  padding: 20px;
+  background: rgba(4, 16, 22, 0.88);
+}
+
+.drop-overlay-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  border: 3px dashed var(--aurora-teal);
+  border-radius: 24px;
+  pointer-events: none;
+}
+
+.drop-overlay-box svg {
+  width: 64px;
+  height: 64px;
+  color: var(--aurora-teal);
+}
+
+.drop-overlay-box strong {
+  font-size: 1.5rem;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.drop-overlay-box span {
+  color: var(--muted);
+}
+
+@media (hover: none) {
+  .photo-admin-check {
+    opacity: 1;
+  }
 }
