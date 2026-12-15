@@ -35,7 +35,7 @@ This is the website for the **G.T. (Ellen Yeung) College 2026–27 Student Union
 ### What works locally
 
 - Static pages, navigation, language switching, styling and animations work out of the box.
-- The front end calls the production API configured in `public/js/api-config.js`, which only accepts known origins. Features that need it (feedback, support counter, photo gallery, admin portal, news publishing) may be refused from `localhost`. For those, mention in your PR that you could not test them, or run your own Firebase and Vercel projects and add your local origin to `ALLOWED_ORIGINS`.
+- The front end calls the production API configured in `public/js/api-config.js`, which only accepts known origins. Features that need it (feedback, photo gallery, admin portal, news publishing) may be refused from `localhost`. For those, mention in your PR that you could not test them, or run your own Firebase and Vercel projects and add your local origin to `ALLOWED_ORIGINS`.
 - Google sign‑in needs `localhost` listed as an authorised domain in your Firebase project. Gallery and admin features also need a school account or the admin claim, so please don't expect to test them against the live project.
 - To work on `api/`, run `npm install` (Node ≥ 20.3) and use your own Vercel project and credentials. Never use the production ones.
 
@@ -60,14 +60,13 @@ public/                        # served by Firebase Hosting
     ├── analytics.js           # page-view tracking
     ├── news-page.js, news-reads.js          # public news and read receipts
     ├── photos-page.js                       # gallery, selection, consent, ZIP download
-    ├── admin-news.js, admin-support-logs.js # admin portal modules
-    ├── support-crypto.js                    # admin-side log decryption helpers
+    ├── admin-news.js                        # admin portal modules
     ├── security-report.js                   # security report page
     ├── firebase-config.js     # Firebase project config (public by design)
     └── api-config.js          # API base URL
 
-api/                           # Vercel serverless functions (feedback, support, news, photos, admin)
-└── _lib/                      # shared helpers: auth, http/CORS, rate limits, Firebase, cloudinary-gallery, crypto, watermark
+api/                           # Vercel serverless functions (feedback, news, photos, admin)
+└── _lib/                      # shared helpers: auth, http/CORS, rate limits, Firebase, cloudinary-gallery, watermark
 scripts/                       # maintenance scripts (CSP hashes, admin claims, watermark extraction)
 firestore.rules                # database access rules
 firebase.json, vercel.json     # hosting config and security headers (incl. CSP)
@@ -106,7 +105,7 @@ Otherwise the browser will block your code in production. Prefer external script
 **Security and privacy.**
 - **Never commit secrets** (API keys, service-account files, `credentials/`, `.env` files, tokens, encryption or watermark keys). The Firebase web config in `js/firebase-config.js` is public by design; access is enforced by `firestore.rules` and server-side checks, not by hiding it.
 - Don't loosen `firestore.rules`, rate limits or the school-domain checks to make something easier. If a change needs it, open an issue first.
-- Don't add trackers or collect extra personal data. Features that record visitor details (feedback, support votes, photo downloads) must keep their on-page privacy or consent notice accurate. If you change what is stored, update the notice in both languages.
+- Don't add trackers or collect extra personal data. Features that record visitor details (feedback, photo downloads) must keep their on-page privacy or consent notice accurate. If you change what is stored, update the notice in both languages.
 - Don't commit real photos, member data or exports from the admin portal.
 - Found a security problem? Please **don't** open a public issue. Use GitHub's private vulnerability reporting (the repository's *Security* tab) or contact the maintainer directly.
 
@@ -126,7 +125,7 @@ Otherwise the browser will block your code in production. Prefer external script
 Short, present tense, and specific. For example:
 
 ```
-Fix support button cooldown text in Chinese
+Fix feedback button text in Chinese
 Add alt text to gallery images
 ```
 
