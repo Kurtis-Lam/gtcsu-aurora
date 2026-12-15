@@ -7,18 +7,18 @@ import { getServices } from './_lib/firebase.js';
 import { getGalleryImage, fetchDownloadSource } from './_lib/cloudinary-gallery.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from './_lib/watermark.js';
 
-const CONSENT_VERSION = '2026-10-v1';
+const CONSENT_VERSION = '2026-12-v1';
 
 function getClientDetails(userAgent = '') {
   const value = String(userAgent).slice(0, 1000);
   const browser = /Edg\//i.test(value) ? 'Edge'
     : /Firefox\//i.test(value) ? 'Firefox'
-    : /Chrome\//i.test(value) ? 'Chrome'
-    : /Safari\//i.test(value) ? 'Safari'
-    : 'Other';
+      : /Chrome\//i.test(value) ? 'Chrome'
+        : /Safari\//i.test(value) ? 'Safari'
+          : 'Other';
   const device = /iPad|Tablet/i.test(value) ? 'Tablet'
     : /Mobi|Android|iPhone|iPod/i.test(value) ? 'Mobile'
-    : value ? 'Desktop or unknown' : 'Unknown';
+      : value ? 'Desktop or unknown' : 'Unknown';
   return { browser, device };
 }
 
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
       try {
         const address = clientIp(req);
         if (address && address !== 'unknown') networkHash = hashIp(address);
-      } catch {}
+      } catch { }
     }
 
     const logRef = db.collection('photoDownloadLogs').doc(downloadId);
