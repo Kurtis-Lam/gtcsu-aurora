@@ -1,355 +1,618 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aurora — Student Feedback</title>
-<link rel="icon" type="image/jpeg" href="assets/aurora-logo.png">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aurora — Student Feedback</title>
+  <link rel="icon" type="image/jpeg" href="assets/aurora-logo.png">
 
-<script type="module" src="js/analytics.js"></script>
+  <script type="module" src="js/analytics.js"></script>
 
-<!-- Asset & Component Preloading --> 
-<link rel="preload" href="assets/aurora-logo.png" as="image">
-<link rel="stylesheet" href="css/aurora-bg.css">
-<link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
+  <!-- Asset & Component Preloading -->
+  <link rel="preload" href="assets/aurora-logo.png" as="image">
+  <link rel="stylesheet" href="css/aurora-bg.css">
+  <link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
 
-<script type="module" src="js/load-components.js"></script>
+  <script type="module" src="js/load-components.js"></script>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
 
-<style>
-  :root {
-    --void: #050b12;
-    --deep: #0a1a20;
-    --ink: #dff6f2;
-    --aurora-teal: #2fe6b8;
-    --aurora-green: #6ee89a;
-    --aurora-cyan: #7fe9f0;
-    --aurora-violet: #8f8cf0;
-    --glass-bg: rgba(10, 26, 32, 0.65);
-    --glass-border: rgba(127, 233, 240, 0.22);
-  }
-
-  * { margin:0; padding:0; box-sizing:border-box; }
-
-  html, body {
-    min-height: 100%;
-    background: var(--void);
-    color: var(--ink);
-    font-family: 'Manrope', sans-serif;
-    overflow-x: hidden;
-  }
-
-  .navbar, .page-container, footer, .lang-toggle {
-    opacity: 0;
-    transform: translateY(16px);
-    transition: opacity 0.35s ease-in, transform 0.35s ease-in;
-    pointer-events: none;
-  }
-
-  body.is-loaded .navbar,
-  body.is-loaded .page-container,
-  body.is-loaded footer,
-  body.is-loaded .lang-toggle {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-    transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  body.is-loaded .navbar { transition-delay: 0.15s; }
-  body.is-loaded .page-container { transition-delay: 0.35s; }
-  body.is-loaded footer, body.is-loaded .lang-toggle { transition-delay: 0.55s; }
-
-  .navbar {
-    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 1rem 4vw; background: rgba(6, 13, 22, 0.75);
-    border-bottom: 1px solid rgba(223, 246, 242, 0.12);
-  }
-
-  .nav-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-  .nav-logo { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(127, 233, 240, 0.4); }
-  .nav-title { font-family: 'Cinzel', serif; font-weight: 600; font-size: 1.15rem; color: #eafffb; }
-  .nav-links { display: flex; align-items: center; gap: 1rem; }
-  .nav-btn {
-    color: rgba(223, 246, 242, 0.85); text-decoration: none; font-size: 0.9rem;
-    font-weight: 500; padding: 8px 16px; border-radius: 999px; border: 1px solid transparent; transition: all 0.3s ease;
-  }
-  .nav-btn:hover, .nav-btn.active {
-    color: #ffffff; border-color: rgba(127, 233, 240, 0.4); background: rgba(127, 233, 240, 0.1);
-  }
-
-  .hamburger-btn {
-    display: none;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    flex-direction: column;
-    justify-content: space-between;
-    width: 24px;
-    height: 18px;
-    padding: 0;
-    z-index: 102;
-  }
-
-  .hamburger-btn span {
-    display: block;
-    width: 100%;
-    height: 2px;
-    background-color: var(--ink);
-    border-radius: 2px;
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
-  }
-
-  .hamburger-btn.open span:nth-child(1) {
-    transform: translateY(8px) rotate(45deg);
-  }
-
-  .hamburger-btn.open span:nth-child(2) {
-    opacity: 0;
-  }
-
-  .hamburger-btn.open span:nth-child(3) {
-    transform: translateY(-8px) rotate(-45deg);
-  }
-
-  .nav-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 11, 18, 0.7);
-    z-index: 98;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.35s ease, visibility 0.35s ease;
-  }
-
-  .nav-overlay.active {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  .lang-toggle {
-    position: fixed; bottom: 24px; right: 24px; z-index: 1000;
-    display: flex; align-items: center; gap: 8px; padding: 10px 18px;
-    border-radius: 999px; border: 1px solid rgba(127, 233, 240, 0.35);
-    background: rgba(10, 26, 32, 0.75);
-    color: #eafffb; font-size: 0.85rem; font-weight: 500; cursor: pointer;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4); transition: all 0.35s ease;
-  }
-  .lang-toggle:hover {
-    border-color: rgba(127, 233, 240, 0.8); background: rgba(18, 42, 50, 0.85);
-    box-shadow: 0 0 16px rgba(46, 230, 184, 0.3); transform: translateY(-2px);
-  }
-  .lang-toggle svg { width: 16px; height: 16px; stroke: rgba(223, 246, 242, 0.85); }
-
-  .sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--void); }
-  .bg-video {
-    position: absolute; top: 50%; left: 50%; min-width: 100%; min-height: 100%;
-    transform: translate(-50%, -50%); object-fit: cover;
-  }
-  .sky-overlay {
-    position: absolute; inset: 0;
-    background: radial-gradient(circle at center, rgba(5, 11, 18, 0.25) 0%, rgba(5, 11, 18, 0.75) 100%),
-                linear-gradient(180deg, rgba(5, 11, 18, 0.3) 0%, rgba(5, 11, 18, 0.8) 100%);
-    pointer-events: none;
-  }
-
-  .page-container { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 140px 5vw 80px; }
-  .header-section { text-align: center; margin-bottom: 40px; }
-  .page-subtitle { font-size: 0.85rem; letter-spacing: 0.2em; color: var(--aurora-cyan); text-transform: uppercase; margin-bottom: 12px; }
-  .page-title { font-family: 'Cinzel', serif; font-size: clamp(2.2rem, 5vw, 3.8rem); color: #ffffff; margin-bottom: 16px; }
-
-  .feedback-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 30px;
-  }
-
-  .glass-panel {
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: 16px;
-    padding: 28px;
-  }
-
-  .panel-title {
-    font-family: 'Cinzel', serif;
-    font-size: 1.3rem;
-    color: var(--aurora-teal);
-    margin-bottom: 20px;
-    border-bottom: 1px solid rgba(223, 246, 242, 0.15);
-    padding-bottom: 10px;
-  }
-
-  .form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-bottom: 18px;
-  }
-
-  .form-group label {
-    font-size: 0.88rem;
-    color: rgba(223, 246, 242, 0.85);
-    display: flex;
-    justify-content: space-between;
-  }
-
-  .word-counter { font-size: 0.78rem; color: rgba(223, 246, 242, 0.5); }
-  .word-counter.valid { color: var(--aurora-green); }
-
-  .form-input, .form-textarea {
-    width: 100%;
-    background: rgba(5, 11, 18, 0.7);
-    border: 1px solid rgba(127, 233, 240, 0.25);
-    border-radius: 8px;
-    padding: 12px 14px;
-    color: #ffffff;
-    font-family: 'Manrope', sans-serif;
-    font-size: 0.92rem;
-    outline: none;
-    transition: border-color 0.2s ease;
-  }
-
-  .form-input:focus, .form-textarea:focus {
-    border-color: var(--aurora-cyan);
-    box-shadow: 0 0 8px rgba(127, 233, 240, 0.2);
-  }
-
-  .form-textarea { min-height: 120px; resize: vertical; }
-
-  .submit-btn {
-    width: 100%;
-    padding: 14px;
-    border-radius: 999px;
-    border: 1px solid rgba(127, 233, 240, 0.5);
-    background: rgba(46, 230, 184, 0.15);
-    color: #ffffff;
-    font-weight: 600;
-    font-size: 0.95rem;
-    cursor: pointer;
-    transition: all 0.25s ease;
-  }
-
-  .submit-btn:hover:not(:disabled) {
-    background: rgba(46, 230, 184, 0.3);
-    border-color: var(--aurora-teal);
-    box-shadow: 0 0 12px rgba(46, 230, 184, 0.3);
-  }
-
-  .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .faq-list { display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
-  .faq-item {
-    background: rgba(5, 11, 18, 0.6);
-    border: 1px solid rgba(223, 246, 242, 0.15);
-    border-radius: 10px;
-    padding: 18px;
-  }
-  .faq-item-title { font-weight: 600; font-size: 1.05rem; color: var(--aurora-cyan); margin-bottom: 8px; }
-  .faq-item-desc { font-size: 0.9rem; color: rgba(223, 246, 242, 0.85); line-height: 1.6; }
-  .identity-control { display:flex; align-items:center; gap:12px; flex-wrap:nowrap; }
-  .identity-preview { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; color:rgba(223,246,242,.72); }
-  .identity-toggle { flex:none; border:1px solid rgba(127,233,240,.42); border-radius:999px; padding:7px 13px; color:#eafffb; background:rgba(127,233,240,.1); font:inherit; font-size:.8rem; cursor:pointer; }
-  .support-panel { margin-top:30px; text-align:center; scroll-margin-top:110px; }
-  .support-count { margin:16px 0; font:700 clamp(2.4rem,8vw,4rem) Cinzel,serif; color:white; text-shadow:0 0 24px rgba(110,195,255,.5); }
-  .support-button { border:1px solid rgba(110,195,255,.7); border-radius:999px; padding:13px 28px; background:linear-gradient(135deg,#8fd6ff,#6ec3ff); color:#04121c; font:700 1rem Manrope,sans-serif; cursor:pointer; }
-  .support-button:disabled { opacity:.6; cursor:not-allowed; }
-  .support-status { min-height:1.4em; margin-top:12px; color:rgba(223,246,242,.75); }
-  .support-local-count { margin-top:10px; font-size:.8rem; color:rgba(223,246,242,.65); }
-
-  .modal-overlay {
-    position: fixed; inset: 0; z-index: 2000;
-    background: rgba(5, 11, 18, 0.85);
-    display: flex; align-items: center; justify-content: center; padding: 20px;
-    opacity: 0; visibility: hidden; transition: all 0.3s ease;
-  }
-  .modal-overlay.active { opacity: 1; visibility: visible; }
-  .modal-card {
-    background: rgba(10, 26, 32, 0.95);
-    border: 1px solid rgba(127, 233, 240, 0.35);
-    border-radius: 16px; width: 100%; max-width: 480px; padding: 28px; text-align: center;
-  }
-
-  .progress-container {
-    width: 100%;
-    height: 10px;
-    background: rgba(5, 11, 18, 0.8);
-    border-radius: 999px;
-    border: 1px solid rgba(127, 233, 240, 0.2);
-    overflow: hidden;
-    margin: 18px 0 10px;
-    display: none;
-  }
-
-  .progress-bar-fill {
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, var(--aurora-teal), var(--aurora-cyan));
-    box-shadow: 0 0 10px rgba(46, 230, 184, 0.5);
-    border-radius: 999px;
-    transition: width 0.15s ease-out;
-  }
-
-  .time-remaining {
-    font-size: 0.82rem;
-    color: var(--aurora-cyan);
-    margin-top: 6px;
-    display: none;
-  }
-
-  footer { position: relative; z-index: 1; text-align: center; padding: 0 6vw 40px; font-size: 0.78rem; color: rgba(223, 246, 242, 0.4); }
-
-  @media (max-width: 768px) {
-    .hamburger-btn { display: flex; }
-    .navbar { justify-content: flex-start; gap: 16px; padding: 0.8rem 1rem; }
-    .nav-title { display: inline-block; }
-    .nav-links {
-      position: fixed; top: 0; left: 0; width: 260px; height: 100vh; height: 100dvh;
-      background: rgba(10, 26, 32, 0.95);
-      border-right: 1px solid rgba(127, 233, 240, 0.25); box-shadow: 4px 0 24px rgba(0, 0, 0, 0.5);
-      flex-direction: column; align-items: flex-start; padding: 80px 20px 24px; gap: 0.8rem;
-      transform: translateX(-100%); transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); z-index: 99;
+  <style>
+    :root {
+      --void: #050b12;
+      --deep: #0a1a20;
+      --ink: #dff6f2;
+      --aurora-teal: #2fe6b8;
+      --aurora-green: #6ee89a;
+      --aurora-cyan: #7fe9f0;
+      --aurora-violet: #8f8cf0;
+      --glass-bg: rgba(10, 26, 32, 0.65);
+      --glass-border: rgba(127, 233, 240, 0.22);
     }
-    .nav-links.active { transform: translateX(0); }
-    .nav-btn { width: 100%; text-align: left; padding: 10px 16px; font-size: 0.95rem; }
-    .lang-toggle { bottom: 16px; right: 16px; padding: 8px 14px; font-size: 0.8rem; }
-  }
-  /* ---------- Language toggle + switch transition (same as activities.html) ---------- */
-  .navbar, .page-container, .lang-toggle {
-    opacity: 0; transform: translateY(16px);
-    transition: opacity 0.35s ease-in, transform 0.35s ease-in; pointer-events: none;
-  }
-  body.is-loaded .navbar,
-  body.is-loaded .page-container,
-  body.is-loaded .lang-toggle {
-    opacity: 1; transform: translateY(0); pointer-events: auto;
-    transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  body.is-loaded .navbar { transition-delay: 0.15s; }
-  body.is-loaded .page-container { transition-delay: 0.35s; }
-  body.is-loaded .lang-toggle { transition-delay: 0.55s; }
 
-  .lang-toggle {
-    position: fixed; bottom: 24px; right: 24px; z-index: 1000;
-    display: flex; align-items: center; gap: 8px; padding: 10px 18px;
-    border-radius: 999px; border: 1px solid rgba(127, 233, 240, 0.35);
-    background: rgba(10, 26, 32, 0.75);
-    color: #eafffb; font-size: 0.85rem; font-weight: 500; cursor: pointer;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-  }
-  body.is-loaded .lang-toggle:hover {
-    border-color: rgba(127, 233, 240, 0.8); background: rgba(18, 42, 50, 0.85);
-    box-shadow: 0 0 16px rgba(46, 230, 184, 0.3); transform: translateY(-2px);
-  }
-  @media (max-width: 768px) {
-    .lang-toggle { bottom: 16px; right: 16px; padding: 8px 14px; font-size: 0.8rem; }
-  }
-</style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      background: var(--void);
+      color: var(--ink);
+      font-family: 'Manrope', sans-serif;
+      overflow-x: hidden;
+    }
+
+    .navbar,
+    .page-container,
+    footer,
+    .lang-toggle {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.35s ease-in, transform 0.35s ease-in;
+      pointer-events: none;
+    }
+
+    body.is-loaded .navbar,
+    body.is-loaded .page-container,
+    body.is-loaded footer,
+    body.is-loaded .lang-toggle {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+      transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.is-loaded .navbar {
+      transition-delay: 0.15s;
+    }
+
+    body.is-loaded .page-container {
+      transition-delay: 0.35s;
+    }
+
+    body.is-loaded footer,
+    body.is-loaded .lang-toggle {
+      transition-delay: 0.55s;
+    }
+
+    .navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 4vw;
+      background: rgba(6, 13, 22, 0.75);
+      border-bottom: 1px solid rgba(223, 246, 242, 0.12);
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+
+    .nav-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(127, 233, 240, 0.4);
+    }
+
+    .nav-title {
+      font-family: 'Cinzel', serif;
+      font-weight: 600;
+      font-size: 1.15rem;
+      color: #eafffb;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .nav-btn {
+      color: rgba(223, 246, 242, 0.85);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      transition: all 0.3s ease;
+    }
+
+    .nav-btn:hover,
+    .nav-btn.active {
+      color: #ffffff;
+      border-color: rgba(127, 233, 240, 0.4);
+      background: rgba(127, 233, 240, 0.1);
+    }
+
+    .hamburger-btn {
+      display: none;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      flex-direction: column;
+      justify-content: space-between;
+      width: 24px;
+      height: 18px;
+      padding: 0;
+      z-index: 102;
+    }
+
+    .hamburger-btn span {
+      display: block;
+      width: 100%;
+      height: 2px;
+      background-color: var(--ink);
+      border-radius: 2px;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+    }
+
+    .hamburger-btn.open span:nth-child(1) {
+      transform: translateY(8px) rotate(45deg);
+    }
+
+    .hamburger-btn.open span:nth-child(2) {
+      opacity: 0;
+    }
+
+    .hamburger-btn.open span:nth-child(3) {
+      transform: translateY(-8px) rotate(-45deg);
+    }
+
+    .nav-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 11, 18, 0.7);
+      z-index: 98;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .nav-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .lang-toggle {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(127, 233, 240, 0.35);
+      background: rgba(10, 26, 32, 0.75);
+      color: #eafffb;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      transition: all 0.35s ease;
+    }
+
+    .lang-toggle:hover {
+      border-color: rgba(127, 233, 240, 0.8);
+      background: rgba(18, 42, 50, 0.85);
+      box-shadow: 0 0 16px rgba(46, 230, 184, 0.3);
+      transform: translateY(-2px);
+    }
+
+    .lang-toggle svg {
+      width: 16px;
+      height: 16px;
+      stroke: rgba(223, 246, 242, 0.85);
+    }
+
+    .sky {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: var(--void);
+    }
+
+    .bg-video {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      min-width: 100%;
+      min-height: 100%;
+      transform: translate(-50%, -50%);
+      object-fit: cover;
+    }
+
+    .sky-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(5, 11, 18, 0.25) 0%, rgba(5, 11, 18, 0.75) 100%),
+        linear-gradient(180deg, rgba(5, 11, 18, 0.3) 0%, rgba(5, 11, 18, 0.8) 100%);
+      pointer-events: none;
+    }
+
+    .page-container {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 140px 5vw 80px;
+    }
+
+    .header-section {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    .page-subtitle {
+      font-size: 0.85rem;
+      letter-spacing: 0.2em;
+      color: var(--aurora-cyan);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .page-title {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(2.2rem, 5vw, 3.8rem);
+      color: #ffffff;
+      margin-bottom: 16px;
+    }
+
+    .feedback-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 30px;
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 28px;
+    }
+
+    .panel-title {
+      font-family: 'Cinzel', serif;
+      font-size: 1.3rem;
+      color: var(--aurora-teal);
+      margin-bottom: 20px;
+      border-bottom: 1px solid rgba(223, 246, 242, 0.15);
+      padding-bottom: 10px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .form-group label {
+      font-size: 0.88rem;
+      color: rgba(223, 246, 242, 0.85);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .word-counter {
+      font-size: 0.78rem;
+      color: rgba(223, 246, 242, 0.5);
+    }
+
+    .word-counter.valid {
+      color: var(--aurora-green);
+    }
+
+    .form-input,
+    .form-textarea {
+      width: 100%;
+      background: rgba(5, 11, 18, 0.7);
+      border: 1px solid rgba(127, 233, 240, 0.25);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: #ffffff;
+      font-family: 'Manrope', sans-serif;
+      font-size: 0.92rem;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+
+    .form-input:focus,
+    .form-textarea:focus {
+      border-color: var(--aurora-cyan);
+      box-shadow: 0 0 8px rgba(127, 233, 240, 0.2);
+    }
+
+    .form-textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(127, 233, 240, 0.5);
+      background: rgba(46, 230, 184, 0.15);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background: rgba(46, 230, 184, 0.3);
+      border-color: var(--aurora-teal);
+      box-shadow: 0 0 12px rgba(46, 230, 184, 0.3);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 10px;
+    }
+
+    .faq-item {
+      background: rgba(5, 11, 18, 0.6);
+      border: 1px solid rgba(223, 246, 242, 0.15);
+      border-radius: 10px;
+      padding: 18px;
+    }
+
+    .faq-item-title {
+      font-weight: 600;
+      font-size: 1.05rem;
+      color: var(--aurora-cyan);
+      margin-bottom: 8px;
+    }
+
+    .faq-item-desc {
+      font-size: 0.9rem;
+      color: rgba(223, 246, 242, 0.85);
+      line-height: 1.6;
+    }
+
+    .identity-control {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: nowrap;
+    }
+
+    .identity-preview {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: .82rem;
+      color: rgba(223, 246, 242, .72);
+    }
+
+    .identity-toggle {
+      flex: none;
+      border: 1px solid rgba(127, 233, 240, .42);
+      border-radius: 999px;
+      padding: 7px 13px;
+      color: #eafffb;
+      background: rgba(127, 233, 240, .1);
+      font: inherit;
+      font-size: .8rem;
+      cursor: pointer;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(5, 11, 18, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal-card {
+      background: rgba(10, 26, 32, 0.95);
+      border: 1px solid rgba(127, 233, 240, 0.35);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      padding: 28px;
+      text-align: center;
+    }
+
+    .progress-container {
+      width: 100%;
+      height: 10px;
+      background: rgba(5, 11, 18, 0.8);
+      border-radius: 999px;
+      border: 1px solid rgba(127, 233, 240, 0.2);
+      overflow: hidden;
+      margin: 18px 0 10px;
+      display: none;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--aurora-teal), var(--aurora-cyan));
+      box-shadow: 0 0 10px rgba(46, 230, 184, 0.5);
+      border-radius: 999px;
+      transition: width 0.15s ease-out;
+    }
+
+    .time-remaining {
+      font-size: 0.82rem;
+      color: var(--aurora-cyan);
+      margin-top: 6px;
+      display: none;
+    }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 0 6vw 40px;
+      font-size: 0.78rem;
+      color: rgba(223, 246, 242, 0.4);
+    }
+
+    @media (max-width: 768px) {
+      .hamburger-btn {
+        display: flex;
+      }
+
+      .navbar {
+        justify-content: flex-start;
+        gap: 16px;
+        padding: 0.8rem 1rem;
+      }
+
+      .nav-title {
+        display: inline-block;
+      }
+
+      .nav-links {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 260px;
+        height: 100vh;
+        height: 100dvh;
+        background: rgba(10, 26, 32, 0.95);
+        border-right: 1px solid rgba(127, 233, 240, 0.25);
+        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.5);
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 80px 20px 24px;
+        gap: 0.8rem;
+        transform: translateX(-100%);
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        z-index: 99;
+      }
+
+      .nav-links.active {
+        transform: translateX(0);
+      }
+
+      .nav-btn {
+        width: 100%;
+        text-align: left;
+        padding: 10px 16px;
+        font-size: 0.95rem;
+      }
+
+      .lang-toggle {
+        bottom: 16px;
+        right: 16px;
+        padding: 8px 14px;
+        font-size: 0.8rem;
+      }
+    }
+
+    /* ---------- Language toggle + switch transition (same as activities.html) ---------- */
+    .navbar,
+    .page-container,
+    .lang-toggle {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.35s ease-in, transform 0.35s ease-in;
+      pointer-events: none;
+    }
+
+    body.is-loaded .navbar,
+    body.is-loaded .page-container,
+    body.is-loaded .lang-toggle {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+      transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.is-loaded .navbar {
+      transition-delay: 0.15s;
+    }
+
+    body.is-loaded .page-container {
+      transition-delay: 0.35s;
+    }
+
+    body.is-loaded .lang-toggle {
+      transition-delay: 0.55s;
+    }
+
+    .lang-toggle {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(127, 233, 240, 0.35);
+      background: rgba(10, 26, 32, 0.75);
+      color: #eafffb;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    body.is-loaded .lang-toggle:hover {
+      border-color: rgba(127, 233, 240, 0.8);
+      background: rgba(18, 42, 50, 0.85);
+      box-shadow: 0 0 16px rgba(46, 230, 184, 0.3);
+      transform: translateY(-2px);
+    }
+
+    @media (max-width: 768px) {
+      .lang-toggle {
+        bottom: 16px;
+        right: 16px;
+        padding: 8px 14px;
+        font-size: 0.8rem;
+      }
+    }
+  </style>
 </head>
+
 <body class="is-loaded">
 
 
@@ -367,64 +630,94 @@
     <div class="feedback-grid">
       <div class="glass-panel">
         <h2 class="panel-title i18n" data-en="Submit Feedback" data-zh="提交意見">Submit Feedback</h2>
-        <p class="i18n" style="font-size:0.85rem; color:rgba(223,246,242,0.7); margin-bottom:14px;" data-en="Only the Student Union executive team can read what you submit. Nothing is published on this website." data-zh="只有學生會執行團隊可以閱覽你提交的內容，不會在本網站公開。">Only the Student Union executive team can read what you submit. Nothing is published on this website.</p>
+        <p class="i18n" style="font-size:0.85rem; color:rgba(223,246,242,0.7); margin-bottom:14px;"
+          data-en="Only the Student Union executive team can read what you submit. Nothing is published on this website."
+          data-zh="只有學生會執行團隊可以閱覽你提交的內容，不會在本網站公開。">Only the Student Union executive team can read what you submit.
+          Nothing is published on this website.</p>
         <div class="form-group">
           <label>
-            <span class="i18n" data-en="Title (at least 3 words)" data-zh="標題 (最少 3 個字詞)">Title (at least 3 words)</span>
+            <span class="i18n" data-en="Title (at least 3 words)" data-zh="標題 (最少 3 個字詞)">Title (at least 3
+              words)</span>
             <span id="title-counter" class="word-counter">0 / 3 words</span>
           </label>
-          <input type="text" id="fb-title" class="form-input" placeholder="Enter feedback title..." data-ph-en="Enter feedback title..." data-ph-zh="請輸入意見標題...">
+          <input type="text" id="fb-title" class="form-input" placeholder="Enter feedback title..."
+            data-ph-en="Enter feedback title..." data-ph-zh="請輸入意見標題...">
         </div>
         <div class="form-group">
           <label>
-            <span class="i18n" data-en="Description (at least 20 words)" data-zh="詳細內容 (最少 20 個字詞)">Description (at least 20 words)</span>
+            <span class="i18n" data-en="Description (at least 20 words)" data-zh="詳細內容 (最少 20 個字詞)">Description (at
+              least 20 words)</span>
             <span id="desc-counter" class="word-counter">0 / 20 words</span>
           </label>
-          <textarea id="fb-desc" class="form-textarea" placeholder="Provide detailed feedback..." data-ph-en="Provide detailed feedback..." data-ph-zh="請詳細描述你的意見..."></textarea>
+          <textarea id="fb-desc" class="form-textarea" placeholder="Provide detailed feedback..."
+            data-ph-en="Provide detailed feedback..." data-ph-zh="請詳細描述你的意見..."></textarea>
         </div>
         <div class="form-group" id="fb-signin-row">
-          <p class="i18n" style="font-size:0.8rem; color:rgba(223,246,242,0.6); margin-bottom:8px;" data-en="Feedback can only be submitted with your school account (@gtcollege.edu.hk). Your name and school email will be attached and visible to Student Union administrators only." data-zh="只有使用學校帳戶 (@gtcollege.edu.hk) 登入才可提交意見。你的姓名及學校電郵將會附上，並只有學生會管理員可以查看。">Feedback can only be submitted with your school account (@gtcollege.edu.hk). Your name and school email will be attached and visible to Student Union administrators only.</p>
-          <button type="button" id="fb-signin-btn" class="identity-toggle i18n" data-en="Sign in with school account" data-zh="使用學校帳戶登入">Sign in with school account</button>
+          <p class="i18n" style="font-size:0.8rem; color:rgba(223,246,242,0.6); margin-bottom:8px;"
+            data-en="Feedback can only be submitted with your school account (@gtcollege.edu.hk). Your name and school email will be attached and visible to Student Union administrators only. Your title and description are checked for spam by an AI service (OpenRouter). See the <a href=&quot;disclaimer&quot; style=&quot;color:inherit;text-decoration:underline;&quot;>Personal Data Collection Statement</a>."
+            data-zh="只有使用學校帳戶 (@gtcollege.edu.hk) 登入才可提交意見。你的姓名及學校電郵將會附上，並只有學生會管理員可以查看。你的標題及內容會由 AI 服務 (OpenRouter) 進行垃圾訊息檢查。詳見<a href=&quot;disclaimer&quot; style=&quot;color:inherit;text-decoration:underline;&quot;>收集個人資料聲明</a>。">
+            Feedback can only be submitted with your school account (@gtcollege.edu.hk). Your name and school email will
+            be attached and visible to Student Union administrators only. Your title and description are checked for
+            spam by an AI service (OpenRouter). See the <a href="disclaimer"
+              style="color:inherit;text-decoration:underline;">Personal Data Collection Statement</a>.</p>
+          <button type="button" id="fb-signin-btn" class="identity-toggle i18n" data-en="Sign in with school account"
+            data-zh="使用學校帳戶登入">Sign in with school account</button>
         </div>
-        <button id="fb-submit-btn" class="submit-btn i18n" data-en="Submit Feedback" data-zh="提交反饋" disabled>Submit Feedback</button>
+        <button id="fb-submit-btn" class="submit-btn i18n" data-en="Submit Feedback" data-zh="提交反饋" disabled>Submit
+          Feedback</button>
       </div>
 
       <div class="glass-panel">
-        <h2 class="panel-title i18n" data-en="Frequently Asked Questions (FAQ)" data-zh="常見問題 (FAQ)">Frequently Asked Questions (FAQ)</h2>
+        <h2 class="panel-title i18n" data-en="Frequently Asked Questions (FAQ)" data-zh="常見問題 (FAQ)">Frequently Asked
+          Questions (FAQ)</h2>
         <div class="faq-list">
           <div class="faq-item">
-            <div class="faq-item-title i18n" data-en="Q: How can I submit feedback?" data-zh="問：如何提交意見？">Q: How can I submit feedback?</div>
-            <div class="faq-item-desc i18n" data-en="Sign in with your school account, fill in the title (at least 3 words) and description (at least 20 words) in the form above, then click Submit Feedback." data-zh="請先使用學校帳戶登入，然後在上方的表單中填寫標題（最少 3 個字詞）和詳細內容（最少 20 個字詞），再點擊提交反饋。">Sign in with your school account, fill in the title (at least 3 words) and description (at least 20 words) in the form above, then click Submit Feedback.</div>
+            <div class="faq-item-title i18n" data-en="Q: How can I submit feedback?" data-zh="問：如何提交意見？">Q: How can I
+              submit feedback?</div>
+            <div class="faq-item-desc i18n"
+              data-en="Sign in with your school account, fill in the title (at least 3 words) and description (at least 20 words) in the form above, then click Submit Feedback."
+              data-zh="請先使用學校帳戶登入，然後在上方的表單中填寫標題（最少 3 個字詞）和詳細內容（最少 20 個字詞），再點擊提交反饋。">Sign in with your school account,
+              fill in the title (at least 3 words) and description (at least 20 words) in the form above, then click
+              Submit Feedback.</div>
           </div>
           <div class="faq-item">
-            <div class="faq-item-title i18n" data-en="Q: Is my submission anonymous?" data-zh="問：我的提交是匿名的嗎？">Q: Is my submission anonymous?</div>
-            <div class="faq-item-desc i18n" data-en="No. Feedback requires a verified school account, and your name and school email are stored with your submission. Only Student Union administrators can see submissions." data-zh="不是。提交意見須使用已驗證的學校帳戶，你的姓名及學校電郵會連同意見一併儲存。只有學生會管理員可以查看提交內容。">No. Feedback requires a verified school account, and your name and school email are stored with your submission. Only Student Union administrators can see submissions.</div>
+            <div class="faq-item-title i18n" data-en="Q: Is my submission anonymous?" data-zh="問：我的提交是匿名的嗎？">Q: Is my
+              submission anonymous?</div>
+            <div class="faq-item-desc i18n"
+              data-en="No. Feedback requires a verified school account, and your name and school email are stored with your submission. Only Student Union administrators can see submissions."
+              data-zh="不是。提交意見須使用已驗證的學校帳戶，你的姓名及學校電郵會連同意見一併儲存。只有學生會管理員可以查看提交內容。">No. Feedback requires a verified school
+              account, and your name and school email are stored with your submission. Only Student Union administrators
+              can see submissions.</div>
           </div>
           <div class="faq-item">
-            <div class="faq-item-title i18n" data-en="Q: How will the Student Union handle my feedback?" data-zh="問：學生會將如何處理我的意見？">Q: How will the Student Union handle my feedback?</div>
-            <div class="faq-item-desc i18n" data-en="Our executive team reviews submitted suggestions regularly to improve student welfare, campus events, and cabinet planning." data-zh="我們的執行團隊會定期審閱所有意見，用以改善學生福利、校園活動及內閣規劃。">Our executive team reviews submitted suggestions regularly to improve student welfare, campus events, and cabinet planning.</div>
+            <div class="faq-item-title i18n" data-en="Q: How will the Student Union handle my feedback?"
+              data-zh="問：學生會將如何處理我的意見？">Q: How will the Student Union handle my feedback?</div>
+            <div class="faq-item-desc i18n"
+              data-en="Our executive team reviews submitted suggestions regularly to improve student welfare, campus events, and cabinet planning."
+              data-zh="我們的執行團隊會定期審閱所有意見，用以改善學生福利、校園活動及內閣規劃。">Our executive team reviews submitted suggestions regularly
+              to improve student welfare, campus events, and cabinet planning.</div>
           </div>
           <div class="faq-item">
-            <div class="faq-item-title i18n" data-en="Q: What should I do if my submission is flagged as spam?" data-zh="問：如果我的反饋被標記為垃圾訊息該怎麼辦？">Q: What should I do if my submission is flagged as spam?</div>
-            <div class="faq-item-desc i18n" data-en="Ensure your submission contains constructive language, follows school regulations, and meets the required minimum word count." data-zh="請確保您的提交內容具建設性、符合學校規條，並達到所需的最低字數要求。">Ensure your submission contains constructive language, follows school regulations, and meets the required minimum word count.</div>
+            <div class="faq-item-title i18n" data-en="Q: What should I do if my submission is flagged as spam?"
+              data-zh="問：如果我的反饋被標記為垃圾訊息該怎麼辦？">Q: What should I do if my submission is flagged as spam?</div>
+            <div class="faq-item-desc i18n"
+              data-en="Ensure your submission contains constructive language, follows school regulations, and meets the required minimum word count."
+              data-zh="請確保您的提交內容具建設性、符合學校規條，並達到所需的最低字數要求。">Ensure your submission contains constructive language,
+              follows school regulations, and meets the required minimum word count.</div>
           </div>
           <div class="faq-item">
-            <div class="faq-item-title i18n" data-en="Q: How can I stay updated with the latest news?" data-zh="問：如何得知最新資訊？">Q: How can I stay updated with the latest news?</div>
-            <div class="faq-item-desc i18n" data-en="We share the latest updates on our official Instagram @gteyc_aurora2627 and on this website. Make sure to follow our IG and keep an eye on our Stories!" data-zh="我哋喺官方 IG @gteyc_aurora2627 同埋呢個網站都會有最新 update，記得追蹤我哋 IG 留意我哋嘅限時動態就可以啦！">We share the latest updates on our official Instagram @gteyc_aurora2627 and on this website. Make sure to follow our IG and keep an eye on our Stories!</div>
+            <div class="faq-item-title i18n" data-en="Q: How can I stay updated with the latest news?"
+              data-zh="問：如何得知最新資訊？">Q: How can I stay updated with the latest news?</div>
+            <div class="faq-item-desc i18n"
+              data-en="We share the latest updates on our official Instagram @gteyc_aurora2627 and on this website. Make sure to follow our IG and keep an eye on our Stories!"
+              data-zh="我哋喺官方 IG @gteyc_aurora2627 同埋呢個網站都會有最新 update，記得追蹤我哋 IG 留意我哋嘅限時動態就可以啦！">We share the latest
+              updates on our official Instagram @gteyc_aurora2627 and on this website. Make sure to follow our IG and
+              keep an eye on our Stories!</div>
           </div>
         </div>
       </div>
     </div>
 
-    <section class="glass-panel support-panel" id="support">
-      <h2 class="panel-title i18n" data-en="Support Us" data-zh="支持我們">Support Us</h2>
-      <p class="i18n" data-en="Every tap is a vote of confidence. You can support Aurora once every 10 minutes." data-zh="每次點擊都是對 Aurora 的支持，每 10 分鐘可支持一次。">Every tap is a vote of confidence. You can support Aurora once every 10 minutes.</p>
-      <div id="support-count" class="support-count" aria-live="polite">0</div>
-      <button id="support-btn" class="support-button" disabled data-en="Checking…" data-zh="正在檢查……">Checking…</button>
-      <p id="support-status" class="support-status" aria-live="polite"></p>
-      <p class="support-local-count i18n" data-en="To prevent misuse, we save your IP address and device details when you support Aurora. They are stored securely, and only authorised administrators can see them." data-zh="為防止濫用，當你支持 Aurora 時，我們會記錄你的 IP 位址及裝置資料。資料會安全儲存，只有獲授權的管理員可以查閱。">To prevent misuse, we save your IP address and device details when you support Aurora. They are stored securely, and only authorised administrators can see them.</p>
-      <p class="support-local-count"><span class="i18n" data-en="Your supports:" data-zh="你的支持次數：">Your supports:</span> <strong id="bar-clicks">0</strong></p>
-    </section>
   </main>
 
   <div id="modal-status" class="modal-overlay">
@@ -437,17 +730,17 @@
         <div class="time-remaining" id="status-time-remaining">Estimated time left: 4s</div>
         <p id="status-msg" style="color: rgba(223, 246, 242, 0.9); font-size:0.9rem; margin-top: 10px;"></p>
       </div>
-      <button id="status-action-btn" class="submit-btn i18n" data-en="OK" data-zh="確定" style="display:none; width:auto; padding:8px 24px; margin:0 auto;">OK</button>
+      <button id="status-action-btn" class="submit-btn i18n" data-en="OK" data-zh="確定"
+        style="display:none; width:auto; padding:8px 24px; margin:0 auto;">OK</button>
     </div>
   </div>
 
-  <footer class="i18n" data-en="G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora" data-zh="優才（楊殷有娣）書院  -  2026–27 學生會 Aurora">G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora</footer>
+  <footer class="i18n" data-en="G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora"
+    data-zh="優才（楊殷有娣）書院  -  2026–27 學生會 Aurora">G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora</footer>
 
   <script type="module">
     import { AuroraAuth } from './js/load-components.js';
     import { API_BASE, apiFetch } from './js/api-config.js';
-    import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
-    import { db, auth } from './js/firebase-config.js';
 
     let currentLang = localStorage.getItem('aurora_lang') || 'en';
     let progressTimer = null;
@@ -488,136 +781,6 @@
       }
     };
     const t = () => T[currentLang];
-    const supportText = {
-      en: { ready:'Support Aurora 💙', checking:'Checking…', already:'You have already supported recently.', thanks:'Thank you for your support! 💙', error:'Could not reach the server. Please try again later.' },
-      zh: { ready:'支持 Aurora 💙', checking:'正在檢查……', already:'你最近已經支持過了。', thanks:'感謝你的支持！💙', error:'無法連線至伺服器，請稍後再試。' }
-    };
-    const supportButton = $('support-btn');
-    const supportStatus = $('support-status');
-    const supportCount = $('support-count');
-    const supportLocalCount = $('bar-clicks');
-    const supportDeviceKey = 'aurora_device_id';
-    const supportLocalKey = 'aurora_local_support_clicks';
-    let supportTimer = null;
-    let supportCountdownEnds = 0;
-
-    function updateSupportButton() {
-      if (!supportButton) return;
-      if (supportCountdownEnds > Date.now()) {
-        supportButton.disabled = true;
-        supportButton.textContent = `${Math.floor((supportCountdownEnds - Date.now() + 999) / 1000)}s`;
-      } else {
-        supportButton.disabled = false;
-        supportButton.textContent = supportText[currentLang].ready;
-      }
-    }
-
-    async function collectDeviceInfo() {
-      const info = {};
-      const uad = navigator.userAgentData;
-      if (!uad) return info;
-      info.mobile = !!uad.mobile;
-      info.platform = uad.platform || '';
-      try {
-        const high = await uad.getHighEntropyValues(['model', 'platformVersion']);
-        info.model = high.model || '';
-        info.platformVersion = high.platformVersion || '';
-      } catch {}
-      return info;
-    }
-
-    async function supportRequest(method) {
-      const device = getSupportDeviceId();
-      const headers = {};
-      if (auth.currentUser) headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
-      const init = { method, headers };
-      if (method === 'POST') {
-        headers['Content-Type'] = 'application/json';
-        init.body = JSON.stringify({ deviceInfo: await collectDeviceInfo() });
-      }
-      return apiFetch(`${API_BASE}/api/support?device=${encodeURIComponent(device)}`, init);
-    }
-
-    function getSupportDeviceId() {
-      let id = null;
-      try { id = localStorage.getItem(supportDeviceKey); } catch {}
-      if (!id) {
-        const cookie = document.cookie.match(new RegExp(`(?:^|; )${supportDeviceKey}=([^;]*)`));
-        if (cookie) {
-          try { id = decodeURIComponent(cookie[1]); } catch {}
-        }
-      }
-      if (!id || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
-        id = crypto.randomUUID();
-      }
-      try { localStorage.setItem(supportDeviceKey, id); } catch {}
-      document.cookie = `${supportDeviceKey}=${encodeURIComponent(id)}; max-age=${60 * 60 * 24 * 365 * 2}; path=/; SameSite=Lax`;
-      return id;
-    }
-
-    function updateLocalSupportCount() {
-      let count = 0;
-      try { count = Number(localStorage.getItem(supportLocalKey)) || 0; } catch {}
-      supportLocalCount.textContent = String(count);
-    }
-
-    async function refreshSupportCooldown() {
-      try {
-        const response = await supportRequest('GET');
-        const result = await response.json();
-        if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
-        if (result.remainingMs > 0) startSupportCountdown(result.remainingMs);
-        else updateSupportButton();
-      } catch (error) {
-        console.error('Could not load support status:', error);
-        supportButton.disabled = true;
-        supportButton.textContent = supportText[currentLang].error;
-      }
-    }
-
-    function startSupportCountdown(remainingMs) {
-      clearInterval(supportTimer);
-      supportCountdownEnds = Date.now() + remainingMs;
-      updateSupportButton();
-      supportTimer = setInterval(() => {
-        if (Date.now() >= supportCountdownEnds) {
-          clearInterval(supportTimer);
-          supportCountdownEnds = 0;
-          supportStatus.textContent = '';
-        }
-        updateSupportButton();
-      }, 1000);
-    }
-
-    onSnapshot(doc(db, 'counters', 'supportCounter'), snapshot => {
-      if (snapshot.exists()) supportCount.textContent = (snapshot.data().count || 0).toLocaleString();
-    }, error => console.error('Could not load support counter:', error));
-    AuroraAuth.onChange(refreshSupportCooldown);
-    supportButton.addEventListener('click', async () => {
-      supportButton.disabled = true;
-      supportButton.textContent = supportText[currentLang].checking;
-      try {
-        const response = await supportRequest('POST');
-        const result = await response.json();
-        if (response.ok && result.ok) {
-          try { localStorage.setItem(supportLocalKey, String((Number(localStorage.getItem(supportLocalKey)) || 0) + 1)); } catch {}
-          updateLocalSupportCount();
-          supportStatus.textContent = supportText[currentLang].thanks;
-          startSupportCountdown(result.remainingMs || 600000);
-        } else if (response.status === 429 || result.remainingMs > 0) {
-          supportStatus.textContent = supportText[currentLang].already;
-          startSupportCountdown(result.remainingMs || 600000);
-        } else {
-          throw new Error(result.error || `HTTP ${response.status}`);
-        }
-      } catch (error) {
-        console.error('Support request failed:', error);
-        supportStatus.textContent = supportText[currentLang].error;
-        updateSupportButton();
-      }
-    });
-    updateLocalSupportCount();
-
     // ---- Language ----
     function setLanguage(lang) {
       currentLang = lang;
@@ -634,7 +797,6 @@
       if (langText) langText.textContent = lang === 'en' ? '繁體中文' : 'English';
       validateForm();
       refreshIdentityUI();
-      updateSupportButton();
     }
 
     window.setLanguage = setLanguage; // used by the shared language button
@@ -645,13 +807,13 @@
       const words = str.trim().split(/\s+/).filter(Boolean);
       // Only count words that have 2 or more characters (or common 1-char English words)
       const valid = words.filter(w => w.length >= 2 || /^[aI]$/i.test(w));
-      
+
       // Reject repetitive character noise (e.g. "kk k k k k")
       const unique = new Set(words.map(w => w.toLowerCase()));
       if (words.length >= 3 && unique.size <= Math.ceil(words.length * 0.35)) {
         return 0;
       }
-      
+
       return valid.length;
     }
 
@@ -669,7 +831,7 @@
 
     // ---- Modal + progress bar ----
     const openModal = (id) => $(id)?.classList.add('active');
-    const closeModal = (id) => $(id)?.classList.remove('active');$('status-action-btn').addEventListener('click', () => closeModal('modal-status'));
+    const closeModal = (id) => $(id)?.classList.remove('active'); $('status-action-btn').addEventListener('click', () => closeModal('modal-status'));
 
     function setStatus(title, msg, showOk) {
       $('status-title').textContent = title;
@@ -697,9 +859,9 @@
 
     function completeProgressBar() {
       clearInterval(progressTimer);
-      $('status-progress-bar').style.width = '100\%';$('status-time-remaining').textContent = t().done;
+      $('status-progress-bar').style.width = '100\%'; $('status-time-remaining').textContent = t().done;
       setTimeout(() => {
-        $('status-progress-container').style.display = 'none';$('status-time-remaining').style.display = 'none';
+        $('status-progress-container').style.display = 'none'; $('status-time-remaining').style.display = 'none';
       }, 500);
     }
 
@@ -787,4 +949,5 @@
     validateForm();
   </script>
 </body>
+
 </html>
