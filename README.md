@@ -32,7 +32,7 @@ It works on phones, tablets and computers. No app or download needed.
 - Tap **Sign In** in the top bar and choose your school Google account.
 - Only `@gtcollege.edu.hk` accounts count. If you pick a personal Gmail, the site simply ignores it and you stay signed out.
 - You need to sign in for: the **Photo Gallery**, **sending feedback**, and **marking news as read / getting news emails**.
-- Everything else (About Us, Activities, Financial, Schedule, Welfare, News, Support Us) can be used without signing in.
+- Everything else (About Us, Activities, Financial, Schedule, Welfare, News) can be used without signing in.
 
 ---
 
@@ -47,7 +47,7 @@ The bar at the top of every page has:
 | **Latest News** | Announcements. |
 | **Info ▾** | A drop-down with **Activities**, **Financial**, **Schedule** and **Welfare**. |
 | **Photos** | Event photo gallery (school account needed). |
-| **Feedbacks** | Feedback form, FAQ and the Support Us button. |
+| **Feedbacks** | Feedback form and FAQ. |
 | **Sign In / Sign Out** | Log in or out with your school account. |
 | **🌐 繁體中文 / English** | Switch language. |
 
@@ -100,12 +100,9 @@ A gallery of photos from our events, organised in folders.
 - If you are not signed in with a school account, you will see a sign-in prompt instead of the photos.
 
 ### 💬 Feedbacks
-Three things on one page:
+Two things on one page:
 1. **Feedback form:** tell the Student Union what you think.
 2. **FAQ:** answers to the most common questions.
-3. **Support Us:** a button and live counter. See below.
-
-You can also reach this section from the short link **/supportus**.
 
 ### 📑 School report
 Our school-facing report about how the website is run and kept safe. It is available at **/report**, can be switched between English and Chinese, and can be saved as a PDF.
@@ -124,16 +121,6 @@ Good to know:
 - The executive team goes through submissions regularly to improve welfare, events and planning.
 - Submissions are checked for spam. If yours is flagged, make sure it is constructive, follows school rules, and meets the word minimum, then try again.
 - If you send many in a short time, you may be asked to wait a moment.
-
----
-
-## ❤️ Support Us
-
-Tap the support button to cast a vote of confidence. The big number shows how many people have supported us in total, updated live.
-
-- You can support **once every 10 minutes**. A countdown shows when you can tap again.
-- If you are signed in, the site also shows **your own** number of supports.
-- To stop misuse, each support records your IP address and device details in encrypted form. They are used only for that purpose and can be read only by authorised administrators.
 
 ---
 
@@ -157,9 +144,6 @@ No. A verified school account is required and your name and school email are att
 
 **Why do I have to agree before downloading photos?**
 So every download can be traced if a photo is misused. It is the same for everyone.
-
-**Why can't I press Support again?**
-There is a 10-minute wait between supports. Come back when the timer finishes.
 
 **How do I stop getting news emails?**
 Use the **unsubscribe** link at the bottom of any announcement email.
