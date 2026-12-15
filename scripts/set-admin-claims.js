@@ -3,7 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import os from 'node:os';
 import path from 'node:path';
-import { assertCanBeAdmin, changeAccess } from '../api/_lib/admin-access.js';
+import { assertCanBeAdmin, changeAccess } from '../api/_lib/admin-claims.js';
 
 const args = process.argv.slice(2);
 const revoke = args[0] === '--revoke';
