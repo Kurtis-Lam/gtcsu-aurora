@@ -1,205 +1,409 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aurora - Disclaimer</title>
-<link rel="icon" type="image/jpeg" href="assets/aurora-logo.png">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aurora - Disclaimer</title>
+  <link rel="icon" type="image/jpeg" href="assets/aurora-logo.png">
 
-<script type="module" src="js/analytics.js"></script>
+  <script type="module" src="js/analytics.js"></script>
 
-<!-- Asset & Component Preloading --> 
-<link rel="preload" href="panel.html" as="fetch" crossorigin>
-<link rel="preload" href="assets/aurora-logo.png" as="image">
-<link rel="stylesheet" href="css/aurora-bg.css">
-<link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
-<link rel="preload" href="assets/background.mp4" as="video" type="video/mp4">
+  <!-- Asset & Component Preloading -->
+  <link rel="preload" href="panel.html" as="fetch" crossorigin>
+  <link rel="preload" href="assets/aurora-logo.png" as="image">
+  <link rel="stylesheet" href="css/aurora-bg.css">
+  <link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
+  <link rel="preload" href="assets/background.mp4" as="video" type="video/mp4">
 
-<script type="module" src="js/load-components.js"></script>
+  <script type="module" src="js/load-components.js"></script>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
 
-<style>
-  :root{
-    --void: #050b12;
-    --deep: #0a1a20;
-    --ink: #dff6f2;
-    --aurora-teal: #2fe6b8;
-    --aurora-cyan: #7fe9f0;
-    --aurora-violet: #8f8cf0;
-    --star: #ffffff;
-    --line: rgba(223, 246, 242, 0.18);
-    --glass-bg: rgba(10, 26, 32, 0.65);
-    --glass-border: rgba(127, 233, 240, 0.22);
-  }
-
-  *{ margin:0; padding:0; box-sizing:border-box; }
-
-  html {
-    overflow-y: scroll;
-    scrollbar-gutter: stable;
-    min-height: 100%;
-    background: var(--void);
-    color: var(--ink);
-    font-family: 'Manrope', sans-serif;
-  }
-
-  body {
-    min-height: 100%;
-    overflow-x: hidden;
-    position: relative;
-  }
-
-  .navbar, .page-container, footer, .lang-toggle {
-    opacity: 0;
-    transform: translateY(16px);
-    transition: opacity 0.35s ease-in, transform 0.35s ease-in;
-    pointer-events: none;
-  }
-
-  body.is-loaded .navbar,
-  body.is-loaded .page-container,
-  body.is-loaded footer,
-  body.is-loaded .lang-toggle {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-    transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  body.is-loaded .navbar { transition-delay: 0.15s; }
-  body.is-loaded .page-container { transition-delay: 0.35s; }
-  body.is-loaded footer, body.is-loaded .lang-toggle { transition-delay: 0.55s; }
-
-  .fade-in {
-    opacity: 0;
-    transform: translateY(24px);
-    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .fade-in.is-visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .navbar {
-    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 1rem 4vw; background: rgba(6, 13, 22, 0.75);
-    border-bottom: 1px solid rgba(223, 246, 242, 0.12);
-  }
-
-  .nav-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-  .nav-logo { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(127, 233, 240, 0.4); }
-  .nav-title { font-family: 'Cinzel', serif; font-weight: 600; font-size: 1.15rem; color: #eafffb; }
-  .nav-links { display: flex; align-items: center; gap: 1rem; }
-  .nav-btn {
-    color: rgba(223, 246, 242, 0.85); text-decoration: none; font-size: 0.9rem;
-    font-weight: 500; padding: 8px 16px; border-radius: 999px; border: 1px solid transparent; transition: all 0.3s ease;
-  }
-  .nav-btn:hover, .nav-btn.active {
-    color: #ffffff; border-color: rgba(127, 233, 240, 0.4); background: rgba(127, 233, 240, 0.1);
-  }
-
-  .hamburger-btn {
-    display: none;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    flex-direction: column;
-    justify-content: space-between;
-    width: 24px;
-    height: 18px;
-    padding: 0;
-    z-index: 102;
-  }
-
-  .hamburger-btn span {
-    display: block;
-    width: 100%;
-    height: 2px;
-    background-color: var(--ink);
-    border-radius: 2px;
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
-  }
-
-  .hamburger-btn.open span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
-  .hamburger-btn.open span:nth-child(2) { opacity: 0; }
-  .hamburger-btn.open span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
-
-  .nav-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 11, 18, 0.7);
-    z-index: 98;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.35s ease, visibility 0.35s ease;
-  }
-
-  .nav-overlay.active {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  .lang-toggle {
-    position: fixed; bottom: 24px; right: 24px; z-index: 1000;
-    display: flex; align-items: center; gap: 8px; padding: 10px 18px;
-    border-radius: 999px; border: 1px solid rgba(127, 233, 240, 0.35);
-    background: rgba(10, 26, 32, 0.75);
-    color: #eafffb; font-size: 0.85rem; font-weight: 500; cursor: pointer;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4); transition: all 0.35s ease;
-  }
-  .lang-toggle:hover {
-    border-color: rgba(127, 233, 240, 0.8); background: rgba(18, 42, 50, 0.85);
-    box-shadow: 0 0 16px rgba(46, 230, 184, 0.3); transform: translateY(-2px);
-  }
-
-  .sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--void); }
-  .bg-video {
-    position: absolute; top: 50%; left: 50%; min-width: 100%; min-height: 100%;
-    transform: translate(-50%, -50%); object-fit: cover;
-  }
-  .sky-overlay {
-    position: absolute; inset: 0;
-    background: radial-gradient(circle at center, rgba(5, 11, 18, 0.25) 0%, rgba(5, 11, 18, 0.75) 100%),
-                linear-gradient(180deg, rgba(5, 11, 18, 0.3) 0%, rgba(5, 11, 18, 0.8) 100%);
-    pointer-events: none;
-  }
-
-  .page-container { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 140px 5vw 80px; }
-  .header-section { text-align: center; margin-bottom: 50px; }
-  .page-subtitle { font-size: 0.85rem; letter-spacing: 0.2em; color: var(--aurora-cyan); text-transform: uppercase; margin-bottom: 12px; }
-  .page-title { font-family: 'Cinzel', serif; font-size: clamp(2.2rem, 5vw, 3.8rem); color: #ffffff; margin-bottom: 16px; }
-  .page-description { max-width: 720px; margin: 0 auto; font-size: 1.05rem; line-height: 1.8; color: rgba(223, 246, 242, 0.85); }
-
-  .disclaimer-card { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 28px 32px; margin: 0 auto 28px; max-width: 820px; }
-  .disclaimer-card h2 { font-family: 'Cinzel', serif; font-size: 1.25rem; color: var(--aurora-teal); margin-bottom: 14px; }
-  .disclaimer-card ul { padding-left: 20px; }
-  .disclaimer-card li { font-size: 0.95rem; line-height: 1.75; color: rgba(223, 246, 242, 0.88); margin-bottom: 10px; }
-  .disclaimer-note { max-width: 820px; margin: 0 auto 28px; font-size: 0.85rem; line-height: 1.6; color: rgba(223, 246, 242, 0.6); text-align: center; }
-
-  footer { position: relative; z-index: 1; text-align: center; padding: 0 6vw 40px; font-size: 0.78rem; color: rgba(223, 246, 242, 0.4); }
-
-  @media (max-width: 768px) {
-    .hamburger-btn { display: flex; }
-    .navbar { justify-content: flex-start; gap: 16px; padding: 0.8rem 1rem; }
-    .nav-title { display: inline-block; }
-    .nav-links {
-      position: fixed; top: 0; left: 0; width: 260px; height: 100vh; height: 100dvh;
-      background: rgba(10, 26, 32, 0.95);
-      border-right: 1px solid rgba(127, 233, 240, 0.25); box-shadow: 4px 0 24px rgba(0, 0, 0, 0.5);
-      flex-direction: column; align-items: flex-start; padding: 80px 20px 24px; gap: 0.8rem;
-      transform: translateX(-100%); transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); z-index: 99;
+  <style>
+    :root {
+      --void: #050b12;
+      --deep: #0a1a20;
+      --ink: #dff6f2;
+      --aurora-teal: #2fe6b8;
+      --aurora-cyan: #7fe9f0;
+      --aurora-violet: #8f8cf0;
+      --star: #ffffff;
+      --line: rgba(223, 246, 242, 0.18);
+      --glass-bg: rgba(10, 26, 32, 0.65);
+      --glass-border: rgba(127, 233, 240, 0.22);
     }
-    .nav-links.active { transform: translateX(0); }
-    .nav-btn { width: 100%; text-align: left; padding: 10px 16px; font-size: 0.95rem; }
-    .lang-toggle { bottom: 16px; right: 16px; padding: 8px 14px; font-size: 0.8rem; }
-    .disclaimer-card { padding: 20px 18px; }
-  }
-</style>
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      overflow-y: scroll;
+      scrollbar-gutter: stable;
+      min-height: 100%;
+      background: var(--void);
+      color: var(--ink);
+      font-family: 'Manrope', sans-serif;
+    }
+
+    body {
+      min-height: 100%;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    .navbar,
+    .page-container,
+    footer,
+    .lang-toggle {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.35s ease-in, transform 0.35s ease-in;
+      pointer-events: none;
+    }
+
+    body.is-loaded .navbar,
+    body.is-loaded .page-container,
+    body.is-loaded footer,
+    body.is-loaded .lang-toggle {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+      transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.is-loaded .navbar {
+      transition-delay: 0.15s;
+    }
+
+    body.is-loaded .page-container {
+      transition-delay: 0.35s;
+    }
+
+    body.is-loaded footer,
+    body.is-loaded .lang-toggle {
+      transition-delay: 0.55s;
+    }
+
+    .fade-in {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .fade-in.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 4vw;
+      background: rgba(6, 13, 22, 0.75);
+      border-bottom: 1px solid rgba(223, 246, 242, 0.12);
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+
+    .nav-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(127, 233, 240, 0.4);
+    }
+
+    .nav-title {
+      font-family: 'Cinzel', serif;
+      font-weight: 600;
+      font-size: 1.15rem;
+      color: #eafffb;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .nav-btn {
+      color: rgba(223, 246, 242, 0.85);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      transition: all 0.3s ease;
+    }
+
+    .nav-btn:hover,
+    .nav-btn.active {
+      color: #ffffff;
+      border-color: rgba(127, 233, 240, 0.4);
+      background: rgba(127, 233, 240, 0.1);
+    }
+
+    .hamburger-btn {
+      display: none;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      flex-direction: column;
+      justify-content: space-between;
+      width: 24px;
+      height: 18px;
+      padding: 0;
+      z-index: 102;
+    }
+
+    .hamburger-btn span {
+      display: block;
+      width: 100%;
+      height: 2px;
+      background-color: var(--ink);
+      border-radius: 2px;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+    }
+
+    .hamburger-btn.open span:nth-child(1) {
+      transform: translateY(8px) rotate(45deg);
+    }
+
+    .hamburger-btn.open span:nth-child(2) {
+      opacity: 0;
+    }
+
+    .hamburger-btn.open span:nth-child(3) {
+      transform: translateY(-8px) rotate(-45deg);
+    }
+
+    .nav-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 11, 18, 0.7);
+      z-index: 98;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .nav-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .lang-toggle {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(127, 233, 240, 0.35);
+      background: rgba(10, 26, 32, 0.75);
+      color: #eafffb;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      transition: all 0.35s ease;
+    }
+
+    .lang-toggle:hover {
+      border-color: rgba(127, 233, 240, 0.8);
+      background: rgba(18, 42, 50, 0.85);
+      box-shadow: 0 0 16px rgba(46, 230, 184, 0.3);
+      transform: translateY(-2px);
+    }
+
+    .sky {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: var(--void);
+    }
+
+    .bg-video {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      min-width: 100%;
+      min-height: 100%;
+      transform: translate(-50%, -50%);
+      object-fit: cover;
+    }
+
+    .sky-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(5, 11, 18, 0.25) 0%, rgba(5, 11, 18, 0.75) 100%),
+        linear-gradient(180deg, rgba(5, 11, 18, 0.3) 0%, rgba(5, 11, 18, 0.8) 100%);
+      pointer-events: none;
+    }
+
+    .page-container {
+      position: relative;
+      z-index: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 140px 5vw 80px;
+    }
+
+    .header-section {
+      text-align: center;
+      margin-bottom: 50px;
+    }
+
+    .page-subtitle {
+      font-size: 0.85rem;
+      letter-spacing: 0.2em;
+      color: var(--aurora-cyan);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .page-title {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(2.2rem, 5vw, 3.8rem);
+      color: #ffffff;
+      margin-bottom: 16px;
+    }
+
+    .page-description {
+      max-width: 720px;
+      margin: 0 auto;
+      font-size: 1.05rem;
+      line-height: 1.8;
+      color: rgba(223, 246, 242, 0.85);
+    }
+
+    .disclaimer-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin: 0 auto 28px;
+      max-width: 820px;
+    }
+
+    .disclaimer-card h2 {
+      font-family: 'Cinzel', serif;
+      font-size: 1.25rem;
+      color: var(--aurora-teal);
+      margin-bottom: 14px;
+    }
+
+    .disclaimer-card ul {
+      padding-left: 20px;
+    }
+
+    .disclaimer-card li {
+      font-size: 0.95rem;
+      line-height: 1.75;
+      color: rgba(223, 246, 242, 0.88);
+      margin-bottom: 10px;
+    }
+
+    .disclaimer-note {
+      max-width: 820px;
+      margin: 0 auto 28px;
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: rgba(223, 246, 242, 0.6);
+      text-align: center;
+    }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 0 6vw 40px;
+      font-size: 0.78rem;
+      color: rgba(223, 246, 242, 0.4);
+    }
+
+    @media (max-width: 768px) {
+      .hamburger-btn {
+        display: flex;
+      }
+
+      .navbar {
+        justify-content: flex-start;
+        gap: 16px;
+        padding: 0.8rem 1rem;
+      }
+
+      .nav-title {
+        display: inline-block;
+      }
+
+      .nav-links {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 260px;
+        height: 100vh;
+        height: 100dvh;
+        background: rgba(10, 26, 32, 0.95);
+        border-right: 1px solid rgba(127, 233, 240, 0.25);
+        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.5);
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 80px 20px 24px;
+        gap: 0.8rem;
+        transform: translateX(-100%);
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        z-index: 99;
+      }
+
+      .nav-links.active {
+        transform: translateX(0);
+      }
+
+      .nav-btn {
+        width: 100%;
+        text-align: left;
+        padding: 10px 16px;
+        font-size: 0.95rem;
+      }
+
+      .lang-toggle {
+        bottom: 16px;
+        right: 16px;
+        padding: 8px 14px;
+        font-size: 0.8rem;
+      }
+
+      .disclaimer-card {
+        padding: 20px 18px;
+      }
+    }
+  </style>
 </head>
+
 <body class="is-loaded">
 
   <div id="panel-container"></div>
@@ -210,81 +414,331 @@
     <div class="header-section fade-in">
       <p class="page-subtitle i18n" data-en="Legal Notice" data-zh="法律聲明">Legal Notice</p>
       <h1 class="page-title i18n" data-en="Disclaimer" data-zh="免責聲明">Disclaimer</h1>
-      <p class="page-description i18n" data-en="Terms on which this student-run website is operated under the School's supervision." data-zh="本學生營運網站在學校監督下的營運條款。">Terms on which this student-run website is operated under the School's supervision.</p>
+      <p class="page-description i18n"
+        data-en="Terms on which this student-run website is operated under the School's supervision."
+        data-zh="本學生營運網站在學校監督下的營運條款。">Terms on which this student-run website is operated under the School's
+        supervision.</p>
     </div>
 
-    <p class="disclaimer-note i18n" data-en="This website is operated by student members of the Students' Union Cabinet Aurora and is not the official website, agent or representative of G.T. (Ellen Yeung) College." data-zh="本網站由學生會內閣 Aurora 之學生成員營運，並非優才（楊殷有娣）書院之官方網站、代理或代表。">This website is operated by student members of the Students' Union Cabinet Aurora and is not the official website, agent or representative of G.T. (Ellen Yeung) College.</p>
+    <p class="disclaimer-note i18n"
+      data-en="This website is operated by student members of the Students' Union Cabinet Aurora and is not the official website, agent or representative of G.T. (Ellen Yeung) College."
+      data-zh="本網站由學生會內閣 Aurora 之學生成員營運，並非優才（楊殷有娣）書院之官方網站、代理或代表。">This website is operated by student members of the
+      Students' Union Cabinet Aurora and is not the official website, agent or representative of G.T. (Ellen Yeung)
+      College.</p>
 
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="1. Nature of the Website and school supervision" data-zh="1. 本網站性質及學校監督">1. Nature of the Website and school supervision</h2>
-          <ul>
-            <li class="i18n" data-en="The Website is a student project operated by the Students&#x27; Union Cabinet Aurora (“Aurora”) under the supervision of G.T. (Ellen Yeung) College (the “School”). The Website is not the official website of the School, and nothing on it constitutes an official statement, act or representation of the School unless expressly stated." data-zh="本網站為學生會內閣 Aurora（下稱「Aurora」）在優才（楊殷有娣）書院（下稱「學校」）監督下營運的學生項目。除非另有明確說明，本網站並非學校之官方網站，網站上的內容亦不構成學校之官方聲明、行為或表述。">The Website is a student project operated by the Students&#x27; Union Cabinet Aurora (“Aurora”) under the supervision of G.T. (Ellen Yeung) College (the “School”). The Website is not the official website of the School, and nothing on it constitutes an official statement, act or representation of the School unless expressly stated.</li>
-            <li class="i18n" data-en="The School has the final decision on whether the Website goes live, continues to operate, is suspended or is terminated." data-zh="學校對本網站是否上線、繼續營運、暫停或終止擁有最終決定權。">The School has the final decision on whether the Website goes live, continues to operate, is suspended or is terminated.</li>
-            <li class="i18n" data-en="Aurora shall promptly amend, suspend, take down or delete any content or feature of the Website upon the request of the School, the Teacher-in-Charge or their designated person." data-zh="如學校、負責老師或其指定人員提出要求，Aurora 須迅速修改、暫停、下架或刪除本網站的任何內容或功能。">Aurora shall promptly amend, suspend, take down or delete any content or feature of the Website upon the request of the School, the Teacher-in-Charge or their designated person.</li>
-            <li class="i18n" data-en="Technical administrative access to the Website does not constitute authority to approve content or to determine operating arrangements. Content that requires teacher or school approval is published only after approval has been given." data-zh="本網站的技術管理權限並不構成批准內容或決定營運安排的權力。需經老師或學校批准的內容，須在獲批准後方會發布。">Technical administrative access to the Website does not constitute authority to approve content or to determine operating arrangements. Content that requires teacher or school approval is published only after approval has been given.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="2. Account and system ownership" data-zh="2. 帳戶及系統擁有權">2. Account and system ownership</h2>
-          <ul>
-            <li class="i18n" data-en="Administrators of the Website are added, removed or changed only with the approval of the Teacher-in-Charge and School IT." data-zh="本網站管理員只會在負責老師及學校資訊科技人員批准下新增、移除或更改。">Administrators of the Website are added, removed or changed only with the approval of the Teacher-in-Charge and School IT.</li>
-            <li class="i18n" data-en="Administrator accounts, secrets and access rights are not shared with any person who has not been approved." data-zh="管理員帳戶、密鑰及存取權限不會向未獲批准的人士分享。">Administrator accounts, secrets and access rights are not shared with any person who has not been approved.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="3. Content and approval workflow" data-zh="3. 內容及審批流程">3. Content and approval workflow</h2>
-          <ul>
-            <li class="i18n" data-en="Content is handled under the agreed workflow: the content team drafts, the Website PIC conducts the first review, the teacher or School reviews where required, and an authorized person publishes." data-zh="內容按既定流程處理：內容小組撰稿，網站負責人作首次審閱，需要時由老師或學校審閱，最後由獲授權人士發布。">Content is handled under the agreed workflow: the content team drafts, the Website PIC conducts the first review, the teacher or School reviews where required, and an authorized person publishes.</li>
-            <li class="i18n" data-en="Content that requires teacher or School approval, including sensitive matters, official announcements, financial information and content involving students&#x27; personal data, is not published without that approval." data-zh="需經老師或學校批准的內容，包括敏感事項、正式公告、財務資料及涉及學生個人資料的內容，未經批准不會發布。">Content that requires teacher or School approval, including sensitive matters, official announcements, financial information and content involving students&#x27; personal data, is not published without that approval.</li>
-            <li class="i18n" data-en="Where the School considers any content inappropriate, inaccurate or unauthorized, Aurora shall immediately take it down or correct it and record the reason." data-zh="如學校認為任何內容不適當、不準確或未獲授權，Aurora 須立即下架或更正，並記錄原因。">Where the School considers any content inappropriate, inaccurate or unauthorized, Aurora shall immediately take it down or correct it and record the reason.</li>
-            <li class="i18n" data-en="The content of the Website is provided for general reference only. Aurora endeavours to keep it accurate and up to date but gives no warranty as to its completeness or accuracy, and the content does not constitute an official notice of the School." data-zh="本網站的內容僅供一般參考。Aurora 致力確保內容準確及即時更新，但不就其完整性或準確性作出保證，有關內容亦不構成學校之正式通告。">The content of the Website is provided for general reference only. Aurora endeavours to keep it accurate and up to date but gives no warranty as to its completeness or accuracy, and the content does not constitute an official notice of the School.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="4. Data, privacy and third-party services" data-zh="4. 資料、私隱及第三方服務">4. Data, privacy and third-party services</h2>
-          <ul>
-            <li class="i18n" data-en="Data is processed only for purposes necessary to operate the Website, and data collection is kept to a minimum." data-zh="資料只會為營運本網站所需的目的而處理，並將資料收集減至最低。">Data is processed only for purposes necessary to operate the Website, and data collection is kept to a minimum.</li>
-            <li class="i18n" data-en="Some features of the Website involve third-party services (including Firebase, Vercel, Cloudinary, OpenRouter and Gmail). These services continue to be used only with the School&#x27;s approval of the services and data flows concerned. Where the School does not approve, the relevant features shall be disabled or modified." data-zh="本網站部分功能涉及第三方服務（包括 Firebase、Vercel、Cloudinary、OpenRouter 及 Gmail）。有關服務只會在學校批准相關服務及資料流後繼續使用；如學校不批准，相關功能將予停用或修改。">Some features of the Website involve third-party services (including Firebase, Vercel, Cloudinary, OpenRouter and Gmail). These services continue to be used only with the School&#x27;s approval of the services and data flows concerned. Where the School does not approve, the relevant features shall be disabled or modified.</li>
-            <li class="i18n" data-en="Aurora shall cooperate with the School in setting data-retention and deletion policies (including photo-download records, support records, analytics and subscription data), and shall implement and test them as approved." data-zh="Aurora 會配合學校制定資料保留及刪除政策（包括相片下載紀錄、支援紀錄、分析數據及訂閱資料），並按批准內容實施及測試。">Aurora shall cooperate with the School in setting data-retention and deletion policies (including photo-download records, support records, analytics and subscription data), and shall implement and test them as approved.</li>
-            <li class="i18n" data-en="Feedback submissions are linked to the submitter&#x27;s school account. The feedback form is not anonymous and will not be described as such unless a genuinely anonymous feature has been built and tested." data-zh="意見提交與提交者的學校帳戶有關聯。意見表格並非匿名；在真正匿名的功能開發及測試完成前，不會將其稱為匿名。">Feedback submissions are linked to the submitter&#x27;s school account. The feedback form is not anonymous and will not be described as such unless a genuinely anonymous feature has been built and tested.</li>
-            <li class="i18n" data-en="Data collected through the Website shall not be used for any purpose beyond the operation of the Website, and shall not be disclosed to any third party without the School&#x27;s approval." data-zh="透過本網站收集的資料不得用於營運本網站以外的任何用途，亦不得在未經學校批准下向任何第三方披露。">Data collected through the Website shall not be used for any purpose beyond the operation of the Website, and shall not be disclosed to any third party without the School&#x27;s approval.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="5. Photo-download records and investigations" data-zh="5. 相片下載紀錄及調查">5. Photo-download records and investigations</h2>
-          <ul>
-            <li class="i18n" data-en="Watermarks and download records are tracing aids and not conclusive proof. They may support an investigation but cannot by themselves establish that a particular student edited or posted an image." data-zh="水印及下載紀錄只是追蹤輔助工具，並非確證。它們可支援調查，但本身不能證明某名學生編輯或發布了圖片。">Watermarks and download records are tracing aids and not conclusive proof. They may support an investigation but cannot by themselves establish that a particular student edited or posted an image.</li>
-            <li class="i18n" data-en="No student shall be publicly accused on the basis of a watermark or download record alone. Any investigation and any follow-up action are for the School to decide under School procedures." data-zh="不會僅憑水印或下載紀錄公開指控任何學生。任何調查及跟進行動，均由學校按校方程序決定。">No student shall be publicly accused on the basis of a watermark or download record alone. Any investigation and any follow-up action are for the School to decide under School procedures.</li>
-            <li class="i18n" data-en="Photo-download records are accessed, exported or used only when requested or approved by the Teacher-in-Charge, and access to investigation materials is restricted." data-zh="相片下載紀錄只會在負責老師要求或批准下查閱、匯出或使用，並會限制調查資料的存取。">Photo-download records are accessed, exported or used only when requested or approved by the Teacher-in-Charge, and access to investigation materials is restricted.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="6. Security and incident response" data-zh="6. 安全及事故應對">6. Security and incident response</h2>
-          <ul>
-            <li class="i18n" data-en="No website can be guaranteed to be free from unauthorized access. Aurora does not warrant that the Website will be uninterrupted, error-free or secure at all times, and gives no such guarantee to the School or to users." data-zh="沒有任何網站能保證不會被未經授權存取。Aurora 不保證本網站可不間斷、無錯誤或在任何時候均安全，亦不會向學校或用戶作出此等保證。">No website can be guaranteed to be free from unauthorized access. Aurora does not warrant that the Website will be uninterrupted, error-free or secure at all times, and gives no such guarantee to the School or to users.</li>
-            <li class="i18n" data-en="Security is maintained on an ongoing basis, including weekly, monthly and post-release checks, and changes are tested before release." data-zh="本網站會持續維護安全，包括每週、每月及發布後的檢查，並在發布前測試更改。">Security is maintained on an ongoing basis, including weekly, monthly and post-release checks, and changes are tested before release.</li>
-            <li class="i18n" data-en="In the event of a security or privacy incident (for example a compromised account, data exposure, leaked secret, unauthorized access or service outage), Aurora shall immediately notify the Teacher-in-Charge and School IT and, as needed, contain the impact, preserve records and assist recovery." data-zh="如發生安全或私隱事故（例如帳戶被入侵、資料外洩、密鑰洩漏、未經授權存取或服務中斷），Aurora 須立即通知負責老師及學校資訊科技人員，並按需要控制影響、保存紀錄及協助復原。">In the event of a security or privacy incident (for example a compromised account, data exposure, leaked secret, unauthorized access or service outage), Aurora shall immediately notify the Teacher-in-Charge and School IT and, as needed, contain the impact, preserve records and assist recovery.</li>
-            <li class="i18n" data-en="The priority findings listed in the report (admin-claim governance, the public security report page, feedback privacy wording, data retention, third-party data processing, upload limits, secret hygiene and production verification) shall be addressed as soon as possible, in cooperation with School IT on verification and testing." data-zh="報告所列的優先事項（管理員權限治理、公開的安全報告頁面、意見私隱字眼、資料保留、第三方資料處理、上傳限制、密鑰管理及正式環境驗證）將盡快處理，並配合學校資訊科技人員進行驗證及測試。">The priority findings listed in the report (admin-claim governance, the public security report page, feedback privacy wording, data retention, third-party data processing, upload limits, secret hygiene and production verification) shall be addressed as soon as possible, in cooperation with School IT on verification and testing.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="7. Handover and termination" data-zh="7. 交接及終止">7. Handover and termination</h2>
-          <ul>
-            <li class="i18n" data-en="Aurora shall keep complete technical documentation and change records. On handover or termination, source code, documentation and access rights shall be transferred, the relevant credentials rotated, and confirmation given that the School can continue to control the Website." data-zh="Aurora 須保存完整技術文件及變更紀錄。於交接或終止時，須移交源代碼、文件及存取權限，更換相關憑證，並確認學校能繼續掌控本網站。">Aurora shall keep complete technical documentation and change records. On handover or termination, source code, documentation and access rights shall be transferred, the relevant credentials rotated, and confirmation given that the School can continue to control the Website.</li>
-            <li class="i18n" data-en="Where a member responsible for the Website leaves their role, graduates or otherwise ceases to be responsible for it, that member shall cooperate with the School on handover and shall have their administrative and access rights removed." data-zh="如負責本網站的成員離任、畢業或不再負責本網站，該成員須配合學校交接，其管理及存取權限亦會被移除。">Where a member responsible for the Website leaves their role, graduates or otherwise ceases to be responsible for it, that member shall cooperate with the School on handover and shall have their administrative and access rights removed.</li>
-          </ul>
-          </div>
-          <div class="disclaimer-card fade-in">
-<h2 class="i18n" data-en="8. General" data-zh="8. 一般條款">8. General</h2>
-          <ul>
-            <li class="i18n" data-en="This disclaimer and the “Website Security, Photo Traceability &amp; Operations Plan” (the “Plan”) are based on the code and configuration of the Website. The Plan is not a penetration-test or compliance certificate, and its approval is subject to School IT verifying the live deployment." data-zh="本免責聲明及《網站安全、相片可追溯性及營運計劃》（下稱「該計劃」）乃根據本網站的代碼及配置而撰寫。該計劃並非滲透測試或合規證書，其批准須待學校資訊科技人員驗證正式部署後方可作實。">This disclaimer and the “Website Security, Photo Traceability &amp; Operations Plan” (the “Plan”) are based on the code and configuration of the Website. The Plan is not a penetration-test or compliance certificate, and its approval is subject to School IT verifying the live deployment.</li>
-            <li class="i18n" data-en="Aurora operates the Website honestly, transparently and responsibly, and accepts the School&#x27;s supervision, review and instructions." data-zh="Aurora 以誠實、透明及負責任的態度營運本網站，並接受學校的監督、審閱及指示。">Aurora operates the Website honestly, transparently and responsibly, and accepts the School&#x27;s supervision, review and instructions.</li>
-            <li class="i18n" data-en="To the extent permitted by law, neither Aurora nor its members accept liability for any loss or damage arising from the use of, or reliance on, the Website. Aurora may update this disclaimer from time to time, and the latest version published on the Website prevails." data-zh="在法律允許的範圍內，Aurora 及其成員對因使用或依賴本網站而引致的任何損失或損害概不負責。Aurora 可不時更新本免責聲明，並以本網站最新發布的版本為準。">To the extent permitted by law, neither Aurora nor its members accept liability for any loss or damage arising from the use of, or reliance on, the Website. Aurora may update this disclaimer from time to time, and the latest version published on the Website prevails.</li>
-          </ul>
-          </div>
+    <p class="disclaimer-note i18n" data-en="Last updated: 15 December 2026" data-zh="最後更新：2026 年 12 月 15 日">Last
+      updated: 15 December 2026</p>
+
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="1. Nature of the Website and school supervision" data-zh="1. 本網站性質及學校監督">1. Nature of
+        the Website and school supervision</h2>
+      <ul>
+        <li class="i18n"
+          data-en="The Website is a student project operated by the Students&#x27; Union Cabinet Aurora (“Aurora”) under the supervision of G.T. (Ellen Yeung) College (the “School”). The Website is not the official website of the School, and nothing on it constitutes an official statement, act or representation of the School unless expressly stated."
+          data-zh="本網站為學生會內閣 Aurora（下稱「Aurora」）在優才（楊殷有娣）書院（下稱「學校」）監督下營運的學生項目。除非另有明確說明，本網站並非學校之官方網站，網站上的內容亦不構成學校之官方聲明、行為或表述。">
+          The Website is a student project operated by the Students&#x27; Union Cabinet Aurora (“Aurora”) under the
+          supervision of G.T. (Ellen Yeung) College (the “School”). The Website is not the official website of the
+          School, and nothing on it constitutes an official statement, act or representation of the School unless
+          expressly stated.</li>
+        <li class="i18n"
+          data-en="The School has the final decision on whether the Website goes live, continues to operate, is suspended or is terminated."
+          data-zh="學校對本網站是否上線、繼續營運、暫停或終止擁有最終決定權。">The School has the final decision on whether the Website goes live,
+          continues to operate, is suspended or is terminated.</li>
+        <li class="i18n"
+          data-en="Aurora shall promptly amend, suspend, take down or delete any content or feature of the Website upon the request of the School, the Teacher-in-Charge or their designated person."
+          data-zh="如學校、負責老師或其指定人員提出要求，Aurora 須迅速修改、暫停、下架或刪除本網站的任何內容或功能。">Aurora shall promptly amend, suspend, take down
+          or delete any content or feature of the Website upon the request of the School, the Teacher-in-Charge or their
+          designated person.</li>
+        <li class="i18n"
+          data-en="Technical administrative access to the Website does not constitute authority to approve content or to determine operating arrangements. Content that requires teacher or school approval is published only after approval has been given."
+          data-zh="本網站的技術管理權限並不構成批准內容或決定營運安排的權力。需經老師或學校批准的內容，須在獲批准後方會發布。">Technical administrative access to the Website
+          does not constitute authority to approve content or to determine operating arrangements. Content that requires
+          teacher or school approval is published only after approval has been given.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="2. Account and system ownership" data-zh="2. 帳戶及系統擁有權">2. Account and system ownership
+      </h2>
+      <ul>
+        <li class="i18n"
+          data-en="Administrators of the Website are added, removed or changed only with the approval of the Teacher-in-Charge and School IT."
+          data-zh="本網站管理員只會在負責老師及學校資訊科技人員批准下新增、移除或更改。">Administrators of the Website are added, removed or changed only
+          with the approval of the Teacher-in-Charge and School IT.</li>
+        <li class="i18n"
+          data-en="Administrator accounts, secrets and access rights are not shared with any person who has not been approved."
+          data-zh="管理員帳戶、密鑰及存取權限不會向未獲批准的人士分享。">Administrator accounts, secrets and access rights are not shared with any
+          person who has not been approved.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="3. Content and approval workflow" data-zh="3. 內容及審批流程">3. Content and approval workflow
+      </h2>
+      <ul>
+        <li class="i18n"
+          data-en="Content is handled under the agreed workflow: the content team drafts, the Website PIC conducts the first review, the teacher or School reviews where required, and an authorized person publishes."
+          data-zh="內容按既定流程處理：內容小組撰稿，網站負責人作首次審閱，需要時由老師或學校審閱，最後由獲授權人士發布。">Content is handled under the agreed workflow:
+          the content team drafts, the Website PIC conducts the first review, the teacher or School reviews where
+          required, and an authorized person publishes.</li>
+        <li class="i18n"
+          data-en="Content that requires teacher or School approval, including sensitive matters, official announcements, financial information and content involving students&#x27; personal data, is not published without that approval."
+          data-zh="需經老師或學校批准的內容，包括敏感事項、正式公告、財務資料及涉及學生個人資料的內容，未經批准不會發布。">Content that requires teacher or School
+          approval, including sensitive matters, official announcements, financial information and content involving
+          students&#x27; personal data, is not published without that approval.</li>
+        <li class="i18n"
+          data-en="Where the School considers any content inappropriate, inaccurate or unauthorized, Aurora shall immediately take it down or correct it and record the reason."
+          data-zh="如學校認為任何內容不適當、不準確或未獲授權，Aurora 須立即下架或更正，並記錄原因。">Where the School considers any content inappropriate,
+          inaccurate or unauthorized, Aurora shall immediately take it down or correct it and record the reason.</li>
+        <li class="i18n"
+          data-en="The content of the Website is provided for general reference only. Aurora endeavours to keep it accurate and up to date but gives no warranty as to its completeness or accuracy, and the content does not constitute an official notice of the School."
+          data-zh="本網站的內容僅供一般參考。Aurora 致力確保內容準確及即時更新，但不就其完整性或準確性作出保證，有關內容亦不構成學校之正式通告。">The content of the Website is
+          provided for general reference only. Aurora endeavours to keep it accurate and up to date but gives no
+          warranty as to its completeness or accuracy, and the content does not constitute an official notice of the
+          School.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="4. Personal Data Collection Statement" data-zh="4. 收集個人資料聲明">4. Personal Data Collection
+        Statement</h2>
+      <ul>
+        <li class="i18n"
+          data-en="This statement is given in accordance with the Personal Data (Privacy) Ordinance (Cap. 486) (the “Ordinance”). Aurora operates the Website under the School&#x27;s supervision and collects the personal data described below through it."
+          data-zh="本聲明依據《個人資料（私隱）條例》（第 486 章）（下稱「條例」）作出。Aurora 在學校監督下營運本網站，並透過本網站收集下列個人資料。">This statement is given in
+          accordance with the Personal Data (Privacy) Ordinance (Cap. 486) (the “Ordinance”). Aurora operates the
+          Website under the School&#x27;s supervision and collects the personal data described below through it.</li>
+        <li class="i18n"
+          data-en="Sign-in: when you sign in with your school Google account, we receive your name, school email address and account ID. Purpose: to confirm that you are a member of the School and to give you access to features that require sign-in."
+          data-zh="登入：當你以學校 Google 帳戶登入時，我們會取得你的姓名、學校電郵地址及帳戶識別碼。目的：確認你是學校成員，並讓你使用需要登入的功能。">Sign-in: when you sign in
+          with your school Google account, we receive your name, school email address and account ID. Purpose: to
+          confirm that you are a member of the School and to give you access to features that require sign-in.</li>
+        <li class="i18n"
+          data-en="Feedback: the title and description you write, your name and school email address, and the time of submission. Purpose: to handle and reply to your feedback and to prevent spam and abuse. Before saving, the title and description are sent to OpenRouter, an AI service, for an automated spam check. Feedback is not anonymous and can be read by authorised Student Union administrators."
+          data-zh="意見：你撰寫的標題及內容、你的姓名及學校電郵地址，以及提交時間。目的：處理及回覆你的意見，並防止濫發訊息及濫用。標題及內容在儲存前會傳送至 AI 服務 OpenRouter 進行自動垃圾訊息檢查。意見並非匿名，獲授權的學生會管理員可查閱。">
+          Feedback: the title and description you write, your name and school email address, and the time of submission.
+          Purpose: to handle and reply to your feedback and to prevent spam and abuse. Before saving, the title and
+          description are sent to OpenRouter, an AI service, for an automated spam check. Feedback is not anonymous and
+          can be read by authorised Student Union administrators.</li>
+        <li class="i18n"
+          data-en="Forms: your answers, your name, school email address and account ID, and any images you upload. Purpose: to run the activity or survey the form relates to. A copy of your answers is emailed to you through Gmail. The first time you submit a form, your school email address is also added to the News email list unless you have already unsubscribed; you can unsubscribe at any time using the link in any email."
+          data-zh="表格：你的答案、姓名、學校電郵地址及帳戶識別碼，以及你上載的任何圖片。目的：進行該表格所屬的活動或調查。你的答案副本會透過 Gmail 以電郵寄給你。你首次提交表格時，如你尚未取消訂閱，你的學校電郵地址亦會加入新聞電郵名單；你可隨時使用任何一封電郵內的連結取消訂閱。">
+          Forms: your answers, your name, school email address and account ID, and any images you upload. Purpose: to
+          run the activity or survey the form relates to. A copy of your answers is emailed to you through Gmail. The
+          first time you submit a form, your school email address is also added to the News email list unless you have
+          already unsubscribed; you can unsubscribe at any time using the link in any email.</li>
+        <li class="i18n"
+          data-en="Photo downloads: your account ID, name and school email address, the photo downloaded, the date and time, your browser and device type, a keyed hash of your network address (not the address itself) and the ID of the invisible watermark embedded in the file. Purpose: to trace misuse of photos and to support an investigation when the School requests one."
+          data-zh="相片下載：你的帳戶識別碼、姓名及學校電郵地址、所下載的相片、日期及時間、瀏覽器及裝置類型、網絡位址的加密雜湊值（並非網絡位址本身），以及嵌入檔案的不可見水印編號。目的：追查相片被濫用的情況，並在學校要求時支援調查。">
+          Photo downloads: your account ID, name and school email address, the photo downloaded, the date and time, your
+          browser and device type, a keyed hash of your network address (not the address itself) and the ID of the
+          invisible watermark embedded in the file. Purpose: to trace misuse of photos and to support an investigation
+          when the School requests one.</li>
+        <li class="i18n"
+          data-en="News emails: your school email address, account ID, language preference, subscription status and delivery records. Purpose: to send you news from Aurora. Every email contains an unsubscribe link."
+          data-zh="新聞電郵：你的學校電郵地址、帳戶識別碼、語言偏好、訂閱狀態及發送紀錄。目的：向你發送 Aurora 的消息。每封電郵均附有取消訂閱連結。">News emails: your school email
+          address, account ID, language preference, subscription status and delivery records. Purpose: to send you news
+          from Aurora. Every email contains an unsubscribe link.</li>
+        <li class="i18n"
+          data-en="Website analytics: the page visited, the date and the time spent on the page, collected from all visitors. If you are signed in, your name and school email address are attached to that visit. Purpose: to understand how the Website is used and to improve it."
+          data-zh="網站分析：向所有訪客收集所瀏覽的頁面、日期及停留時間。如你已登入，你的姓名及學校電郵地址會附於該次瀏覽紀錄。目的：了解網站使用情況並加以改善。">Website analytics: the page
+          visited, the date and the time spent on the page, collected from all visitors. If you are signed in, your name
+          and school email address are attached to that visit. Purpose: to understand how the Website is used and to
+          improve it.</li>
+        <li class="i18n"
+          data-en="Security: to limit abuse, the Website uses a keyed hash of your IP address (not the address itself) to count requests. Purpose: to protect the Website from automated abuse."
+          data-zh="保安：為限制濫用，本網站以你的 IP 位址的加密雜湊值（並非 IP 位址本身）計算請求次數。目的：保護本網站免受自動化濫用。">Security: to limit abuse, the Website
+          uses a keyed hash of your IP address (not the address itself) to count requests. Purpose: to protect the
+          Website from automated abuse.</li>
+        <li class="i18n"
+          data-en="Student roster: the School supplies a roster (class, class number, Chinese and English names, nickname, gender, student ID, class teacher(s) and classroom). Authorised administrators use it only to match school accounts to student names inside the admin console. It is not shown to other visitors."
+          data-zh="學生名冊：學校提供名冊（班別、班號、中英文姓名、暱稱、性別、學生編號、班主任及課室）。獲授權的管理員只會在管理員後台使用名冊，將學校帳戶對應學生姓名，名冊不會向其他訪客顯示。">Student
+          roster: the School supplies a roster (class, class number, Chinese and English names, nickname, gender,
+          student ID, class teacher(s) and classroom). Authorised administrators use it only to match school accounts to
+          student names inside the admin console. It is not shown to other visitors.</li>
+        <li class="i18n"
+          data-en="Providing personal data is voluntary. If you choose not to sign in or provide it, you can still read the public pages, but you cannot use the features that need it (feedback, forms, the photo gallery and downloads, and news emails). A photo can be downloaded only after you accept the download audit notice."
+          data-zh="你是否提供個人資料屬自願性質。如你選擇不登入或不提供，仍可瀏覽公開頁面，但無法使用需要這些資料的功能（意見、表格、相片庫及下載，以及新聞電郵）。你須先接受下載稽核通知，方可下載相片。">
+          Providing personal data is voluntary. If you choose not to sign in or provide it, you can still read the
+          public pages, but you cannot use the features that need it (feedback, forms, the photo gallery and downloads,
+          and news emails). A photo can be downloaded only after you accept the download audit notice.</li>
+        <li class="i18n"
+          data-en="Your personal data is used only for the purposes stated above or directly related purposes. It is not sold, and it is not used for any other purpose unless you consent or the law permits or requires it."
+          data-zh="你的個人資料只會用於上述目的或與之直接有關的目的。資料不會被出售，亦不會用於其他目的，除非已得你同意，或法律許可或要求。">Your personal data is used only for the
+          purposes stated above or directly related purposes. It is not sold, and it is not used for any other purpose
+          unless you consent or the law permits or requires it.</li>
+        <li class="i18n"
+          data-en="Your personal data may be accessed by: (a) authorised Student Union administrators, within the access rights they have been given; (b) the Teacher-in-Charge, the School and School IT, for supervision, approval and investigation; and (c) service providers that process data for the Website: Google (Firebase Authentication, Cloud Firestore and Gmail), Vercel (hosting and server functions), Cloudinary (photo storage and delivery), and OpenRouter and the AI model providers it uses (feedback spam check). Some of these providers store or process data outside Hong Kong."
+          data-zh="你的個人資料可能由以下人士或機構取閱：(a) 獲授權的學生會管理員（僅限其獲授予的權限範圍）；(b) 負責老師、學校及學校資訊科技人員（用於監督、審批及調查）；以及 (c) 為本網站處理資料的服務供應商：Google（Firebase Authentication、Cloud Firestore 及 Gmail）、Vercel（網站託管及伺服器功能）、Cloudinary（相片儲存及傳送），以及 OpenRouter 及其使用的 AI 模型供應商（意見垃圾訊息檢查）。部分供應商會在香港以外地方儲存或處理資料。">
+          Your personal data may be accessed by: (a) authorised Student Union administrators, within the access rights
+          they have been given; (b) the Teacher-in-Charge, the School and School IT, for supervision, approval and
+          investigation; and (c) service providers that process data for the Website: Google (Firebase Authentication,
+          Cloud Firestore and Gmail), Vercel (hosting and server functions), Cloudinary (photo storage and delivery),
+          and OpenRouter and the AI model providers it uses (feedback spam check). Some of these providers store or
+          process data outside Hong Kong.</li>
+        <li class="i18n"
+          data-en="These services are used only with the School&#x27;s approval of the services and data flows concerned. Where the School does not approve, the relevant features shall be disabled or modified. Except where required by law, personal data is not disclosed to any other third party without the School&#x27;s approval."
+          data-zh="有關服務只會在學校批准相關服務及資料流後使用；如學校不批准，相關功能將予停用或修改。除法律要求外，未經學校批准，個人資料不會向任何其他第三方披露。">These services are used
+          only with the School&#x27;s approval of the services and data flows concerned. Where the School does not
+          approve, the relevant features shall be disabled or modified. Except where required by law, personal data is
+          not disclosed to any other third party without the School&#x27;s approval.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="5. Data retention and deletion" data-zh="5. 資料保留及刪除">5. Data retention and deletion</h2>
+      <ul>
+        <li class="i18n"
+          data-en="Personal data is kept no longer than needed for the purpose for which it was collected. Unless the School instructs otherwise, the following periods apply."
+          data-zh="個人資料的保留時間不會超過收集目的所需。除非學校另有指示，適用以下保留期。">Personal data is kept no longer than needed for the purpose
+          for which it was collected. Unless the School instructs otherwise, the following periods apply.</li>
+        <li class="i18n" data-en="Feedback (including name and email address): 12 months after submission."
+          data-zh="意見（包括姓名及電郵地址）：提交後 12 個月。">Feedback (including name and email address): 12 months after submission.
+        </li>
+        <li class="i18n" data-en="Form responses and uploaded images: 12 months after the form closes."
+          data-zh="表格回應及已上載的圖片：表格截止後 12 個月。">Form responses and uploaded images: 12 months after the form closes.</li>
+        <li class="i18n" data-en="Photo-download records and watermark references: 12 months after the download."
+          data-zh="相片下載紀錄及水印參考資料：下載後 12 個月。">Photo-download records and watermark references: 12 months after the
+          download.</li>
+        <li class="i18n"
+          data-en="Website analytics, including a name and email address attached to a visit: 6 months after the visit."
+          data-zh="網站分析資料（包括附於瀏覽紀錄的姓名及電郵地址）：瀏覽後 6 個月。">Website analytics, including a name and email address attached to
+          a visit: 6 months after the visit.</li>
+        <li class="i18n"
+          data-en="News subscription and delivery records: until you unsubscribe or leave the School, and then deleted within 3 months."
+          data-zh="新聞訂閱及發送紀錄：保留至你取消訂閱或離校為止，其後 3 個月內刪除。">News subscription and delivery records: until you unsubscribe or
+          leave the School, and then deleted within 3 months.</li>
+        <li class="i18n" data-en="Administrator activity logs: 12 months after the entry." data-zh="管理員活動紀錄：記錄後 12 個月。">
+          Administrator activity logs: 12 months after the entry.</li>
+        <li class="i18n"
+          data-en="Request-limit security records (hashed IP address): deleted automatically after the limit period expires, normally within two days."
+          data-zh="請求限制保安紀錄（IP 位址雜湊值）：限制期屆滿後自動刪除，一般在兩日內。">Request-limit security records (hashed IP address): deleted
+          automatically after the limit period expires, normally within two days.</li>
+        <li class="i18n"
+          data-en="Student roster: replaced whenever the School provides a new roster, and students who have left are removed at that time."
+          data-zh="學生名冊：學校每次提供新名冊時即予取代，已離校的學生會在此時移除。">Student roster: replaced whenever the School provides a new
+          roster, and students who have left are removed at that time.</li>
+        <li class="i18n"
+          data-en="If the School asks Aurora to preserve records for an investigation, those records are kept only until the matter is concluded and are then deleted promptly."
+          data-zh="如學校要求 Aurora 為調查保存紀錄，有關紀錄只會保存至事件完結為止，其後會盡快刪除。">If the School asks Aurora to preserve records for an
+          investigation, those records are kept only until the matter is concluded and are then deleted promptly.</li>
+        <li class="i18n"
+          data-en="When a retention period ends, the data is deleted or irreversibly anonymised. You may ask for earlier deletion of your data (see section 6); Aurora will agree unless the data is needed for an ongoing investigation or must be kept by law."
+          data-zh="保留期屆滿後，資料會被刪除或不可逆地匿名化。你可要求提早刪除你的資料（見第 6 節）；除非資料為進行中的調查所需或法律規定須保存，否則 Aurora 會同意有關要求。">When a retention
+          period ends, the data is deleted or irreversibly anonymised. You may ask for earlier deletion of your data
+          (see section 6); Aurora will agree unless the data is needed for an ongoing investigation or must be kept by
+          law.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="6. Access to and correction of your personal data" data-zh="6. 查閱及更正個人資料">6. Access to
+        and correction of your personal data</h2>
+      <ul>
+        <li class="i18n"
+          data-en="Under the Ordinance, you have the right to ask whether Aurora holds personal data about you and to be given a copy (a data access request), and to ask for inaccurate data to be corrected (a data correction request). A parent or guardian may make a request on behalf of a student who is a minor."
+          data-zh="根據條例，你有權查詢 Aurora 是否持有你的個人資料並索取副本（查閱資料要求），亦有權要求更正不準確的資料（改正資料要求）。未成年學生的家長或監護人可代為提出要求。">Under the
+          Ordinance, you have the right to ask whether Aurora holds personal data about you and to be given a copy (a
+          data access request), and to ask for inaccurate data to be corrected (a data correction request). A parent or
+          guardian may make a request on behalf of a student who is a minor.</li>
+        <li class="i18n"
+          data-en="To make a request, email gtcsu2627aurora@gmail.com, addressed to the Website Person-in-Charge, Students&#x27; Union Cabinet Aurora, G.T. (Ellen Yeung) College. Please use your school email address or otherwise identify yourself, so that we can confirm the request is yours."
+          data-zh="如要提出要求，請電郵至 gtcsu2627aurora@gmail.com，收件人為優才（楊殷有娣）書院學生會內閣 Aurora 網站負責人。請使用你的學校電郵地址或以其他方式表明身分，以便我們確認有關要求出自你本人。">
+          To make a request, email gtcsu2627aurora@gmail.com, addressed to the Website Person-in-Charge, Students&#x27;
+          Union Cabinet Aurora, G.T. (Ellen Yeung) College. Please use your school email address or otherwise identify
+          yourself, so that we can confirm the request is yours.</li>
+        <li class="i18n"
+          data-en="Aurora will reply within 40 days after receiving a request, as the Ordinance requires. If the data is held by the School, Aurora will pass the request to the Teacher-in-Charge. A request may be refused only on the grounds the Ordinance permits, and Aurora will explain the reason."
+          data-zh="Aurora 會按條例規定，在收到要求後 40 日內回覆。如資料由學校持有，Aurora 會將要求轉交負責老師。要求只會在條例許可的理由下被拒絕，Aurora 並會說明原因。">Aurora will
+          reply within 40 days after receiving a request, as the Ordinance requires. If the data is held by the School,
+          Aurora will pass the request to the Teacher-in-Charge. A request may be refused only on the grounds the
+          Ordinance permits, and Aurora will explain the reason.</li>
+        <li class="i18n"
+          data-en="You may stop receiving news emails at any time using the unsubscribe link in each email. If you have a concern about how your personal data is handled, please contact Aurora or the School. You may also complain to the Office of the Privacy Commissioner for Personal Data, Hong Kong (www.pcpd.org.hk)."
+          data-zh="你可隨時使用每封電郵內的取消訂閱連結停止接收新聞電郵。如你對個人資料的處理有任何疑慮，請聯絡 Aurora 或學校，亦可向香港個人資料私隱專員公署投訴（www.pcpd.org.hk）。">You
+          may stop receiving news emails at any time using the unsubscribe link in each email. If you have a concern
+          about how your personal data is handled, please contact Aurora or the School. You may also complain to the
+          Office of the Privacy Commissioner for Personal Data, Hong Kong (www.pcpd.org.hk).</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="7. Photo-download records and investigations" data-zh="7. 相片下載紀錄及調查">7. Photo-download
+        records and investigations</h2>
+      <ul>
+        <li class="i18n"
+          data-en="Watermarks and download records are tracing aids and not conclusive proof. They may support an investigation but cannot by themselves establish that a particular student edited or posted an image."
+          data-zh="水印及下載紀錄只是追蹤輔助工具，並非確證。它們可支援調查，但本身不能證明某名學生編輯或發布了圖片。">Watermarks and download records are tracing aids
+          and not conclusive proof. They may support an investigation but cannot by themselves establish that a
+          particular student edited or posted an image.</li>
+        <li class="i18n"
+          data-en="No student shall be publicly accused on the basis of a watermark or download record alone. Any investigation and any follow-up action are for the School to decide under School procedures."
+          data-zh="不會僅憑水印或下載紀錄公開指控任何學生。任何調查及跟進行動，均由學校按校方程序決定。">No student shall be publicly accused on the basis of a
+          watermark or download record alone. Any investigation and any follow-up action are for the School to decide
+          under School procedures.</li>
+        <li class="i18n"
+          data-en="Photo-download records are accessed, exported or used only when requested or approved by the Teacher-in-Charge, and access to investigation materials is restricted. Records are kept for the period stated in section 5."
+          data-zh="相片下載紀錄只會在負責老師要求或批准下查閱、匯出或使用，並會限制調查資料的存取。紀錄按第 5 節所述期限保存。">Photo-download records are accessed,
+          exported or used only when requested or approved by the Teacher-in-Charge, and access to investigation
+          materials is restricted. Records are kept for the period stated in section 5.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="8. Security and incident response" data-zh="8. 安全及事故應對">8. Security and incident
+        response</h2>
+      <ul>
+        <li class="i18n"
+          data-en="No website can be guaranteed to be free from unauthorized access. Aurora does not warrant that the Website will be uninterrupted, error-free or secure at all times, and gives no such guarantee to the School or to users."
+          data-zh="沒有任何網站能保證不會被未經授權存取。Aurora 不保證本網站可不間斷、無錯誤或在任何時候均安全，亦不會向學校或用戶作出此等保證。">No website can be guaranteed to
+          be free from unauthorized access. Aurora does not warrant that the Website will be uninterrupted, error-free
+          or secure at all times, and gives no such guarantee to the School or to users.</li>
+        <li class="i18n"
+          data-en="Security is maintained on an ongoing basis, including weekly, monthly and post-release checks, and changes are tested before release."
+          data-zh="本網站會持續維護安全，包括每週、每月及發布後的檢查，並在發布前測試更改。">Security is maintained on an ongoing basis, including weekly,
+          monthly and post-release checks, and changes are tested before release.</li>
+        <li class="i18n"
+          data-en="In the event of a security or privacy incident (for example a compromised account, data exposure, leaked secret, unauthorized access or service outage), Aurora shall immediately notify the Teacher-in-Charge and School IT and, as needed, contain the impact, preserve records and assist recovery."
+          data-zh="如發生安全或私隱事故（例如帳戶被入侵、資料外洩、密鑰洩漏、未經授權存取或服務中斷），Aurora 須立即通知負責老師及學校資訊科技人員，並按需要控制影響、保存紀錄及協助復原。">In the event
+          of a security or privacy incident (for example a compromised account, data exposure, leaked secret,
+          unauthorized access or service outage), Aurora shall immediately notify the Teacher-in-Charge and School IT
+          and, as needed, contain the impact, preserve records and assist recovery.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="9. Handover and termination" data-zh="9. 交接及終止">9. Handover and termination</h2>
+      <ul>
+        <li class="i18n"
+          data-en="Aurora shall keep complete technical documentation and change records. On handover or termination, source code, documentation and access rights shall be transferred, the relevant credentials rotated, and confirmation given that the School can continue to control the Website."
+          data-zh="Aurora 須保存完整技術文件及變更紀錄。於交接或終止時，須移交源代碼、文件及存取權限，更換相關憑證，並確認學校能繼續掌控本網站。">Aurora shall keep complete
+          technical documentation and change records. On handover or termination, source code, documentation and access
+          rights shall be transferred, the relevant credentials rotated, and confirmation given that the School can
+          continue to control the Website.</li>
+        <li class="i18n"
+          data-en="Where a member responsible for the Website leaves their role, graduates or otherwise ceases to be responsible for it, that member shall cooperate with the School on handover and shall have their administrative and access rights removed."
+          data-zh="如負責本網站的成員離任、畢業或不再負責本網站，該成員須配合學校交接，其管理及存取權限亦會被移除。">Where a member responsible for the Website leaves
+          their role, graduates or otherwise ceases to be responsible for it, that member shall cooperate with the
+          School on handover and shall have their administrative and access rights removed.</li>
+      </ul>
+    </div>
+    <div class="disclaimer-card fade-in">
+      <h2 class="i18n" data-en="10. General" data-zh="10. 一般條款">10. General</h2>
+      <ul>
+        <li class="i18n"
+          data-en="This disclaimer and the “Website Security, Photo Traceability &amp; Operations Plan” (the “Plan”) are based on the code and configuration of the Website. The Plan is not a penetration-test or compliance certificate, and its approval is subject to School IT verifying the live deployment."
+          data-zh="本免責聲明及《網站安全、相片可追溯性及營運計劃》（下稱「該計劃」）乃根據本網站的代碼及配置而撰寫。該計劃並非滲透測試或合規證書，其批准須待學校資訊科技人員驗證正式部署後方可作實。">This
+          disclaimer and the “Website Security, Photo Traceability &amp; Operations Plan” (the “Plan”) are based on the
+          code and configuration of the Website. The Plan is not a penetration-test or compliance certificate, and its
+          approval is subject to School IT verifying the live deployment.</li>
+        <li class="i18n"
+          data-en="Aurora operates the Website honestly, transparently and responsibly, and accepts the School&#x27;s supervision, review and instructions."
+          data-zh="Aurora 以誠實、透明及負責任的態度營運本網站，並接受學校的監督、審閱及指示。">Aurora operates the Website honestly, transparently and
+          responsibly, and accepts the School&#x27;s supervision, review and instructions.</li>
+        <li class="i18n"
+          data-en="To the extent permitted by law, neither Aurora nor its members accept liability for any loss or damage arising from the use of, or reliance on, the Website. Aurora may update this disclaimer from time to time, and the latest version published on the Website prevails."
+          data-zh="在法律允許的範圍內，Aurora 及其成員對因使用或依賴本網站而引致的任何損失或損害概不負責。Aurora 可不時更新本免責聲明，並以本網站最新發布的版本為準。">To the extent
+          permitted by law, neither Aurora nor its members accept liability for any loss or damage arising from the use
+          of, or reliance on, the Website. Aurora may update this disclaimer from time to time, and the latest version
+          published on the Website prevails.</li>
+      </ul>
+    </div>
   </main>
 
-  <footer class="i18n" data-en="G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora" data-zh="優才（楊殷有娣）書院  -  2026–27 學生會 Aurora">
+  <footer class="i18n" data-en="G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora"
+    data-zh="優才（楊殷有娣）書院  -  2026–27 學生會 Aurora">
     G.T. (Ellen Yeung) College - 2026–27 Student Union Aurora
   </footer>
 
@@ -324,7 +778,7 @@
       function revealPage() {
         if (pageRevealed) return;
         pageRevealed = true;
-        if (video) video.play().catch(() => {});
+        if (video) video.play().catch(() => { });
         document.body.classList.add('is-loaded');
         document.querySelectorAll('.fade-in').forEach(el => fadeObserver.observe(el));
       }
@@ -333,4 +787,5 @@
     });
   </script>
 </body>
+
 </html>
