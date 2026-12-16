@@ -135,8 +135,24 @@ function imagesHtml(ids, embedded, text) {
   }).join('');
 }
 
+const groupEntries = (field, value) => (Array.isArray(value) ? value : [])
+  .filter((entry) => entry && typeof entry === 'object')
+  .map((entry) => (Array.isArray(field.parts) ? field.parts : []).map((part) => `${part.label}: ${entry[part.id] ?? ''}`));
+
+const fileLines = (value) => (Array.isArray(value) ? value : []).filter((file) => file?.name)
+  .map((file) => `${file.name} (${(Number(file.size) / 1024 / 1024).toFixed(1)} MB)`);
+
+function listHtml(items, text) {
+  if (!items.length) return `<div style="${BOX};color:${COLORS.muted}">${escapeHtml(text.noAnswer)}</div>`;
+  return items.map((item) => `<div style="${BOX};margin:0 0 8px">${item}</div>`).join('');
+}
+
 function answerHtml(field, value, embedded, text, attempted) {
   switch (field.type) {
+    case 'group':
+      return listHtml(groupEntries(field, value).map((cells, index) => `<b>${index + 1}.</b><br>${cells.map(escapeHtml).join('<br>')}`), text);
+    case 'file':
+      return listHtml(fileLines(value).map(escapeHtml), text);
     case 'radio':
     case 'checkbox':
       return choicesHtml(field, value);
@@ -157,6 +173,12 @@ function answerHtml(field, value, embedded, text, attempted) {
 
 function answerPlain(field, value, text) {
   switch (field.type) {
+    case 'group': {
+      const entries = groupEntries(field, value);
+      return entries.length ? entries.map((cells, index) => `${index + 1}. ${cells.join(', ')}`).join('\n') : text.noAnswer;
+    }
+    case 'file':
+      return fileLines(value).join('\n') || text.noAnswer;
     case 'checkbox':
       return Array.isArray(value) && value.length ? value.join(', ') : text.noAnswer;
     case 'image': {
