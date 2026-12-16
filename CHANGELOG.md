@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.3.0] - 2026-12-16
+
+### Added
+- Forms have a "Group entries" question: admins choose the boxes to fill in (for example name, class and class number) and the minimum and maximum number of people or items.
+- Forms have a "File upload" question that accepts any file type. Administrators can download each file, or all of them at once, from Responses. Audio and video are limited to 100 MB and other files to 10 MB.
+
+### Changed
+- The form builder has a clearer question picker with icons and descriptions, and colour-coded question cards.
+
 ## [5.2.0] - 2026-12-16
 
 ### Added
