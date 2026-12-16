@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.2.0] - 2026-12-16
+
+### Added
+- Administrators can add an admin by email before that person has ever signed in. They get access the first time they sign in with Google.
+- Several admins can be added at once, up to 20. Each email becomes a removable chip, and pasting a list adds them all.
+
 ## [5.1.2] - 2026-12-15
 
 ### Fixed
