@@ -543,6 +543,26 @@ async function actorDetails() {
   return { actorName: user?.displayName || user?.email || 'Admin', actorEmail: user?.email || '' };
 }
 
+const CARRY_LOGS_IN_BATCH = 150;
+const LOG_BATCH_SIZE = 200;
+
+async function finishCarryingLogs(articleRef, oldLogDocs, carriedOver) {
+  try {
+    for (let start = carriedOver; start < oldLogDocs.length; start += LOG_BATCH_SIZE) {
+      const batch = writeBatch(services.db);
+      oldLogDocs.slice(start, start + LOG_BATCH_SIZE).forEach(item => batch.set(doc(collection(articleRef, 'logs')), item.data()));
+      await batch.commit();
+    }
+    for (let start = 0; start < oldLogDocs.length; start += LOG_BATCH_SIZE) {
+      const batch = writeBatch(services.db);
+      oldLogDocs.slice(start, start + LOG_BATCH_SIZE).forEach(item => batch.delete(item.ref));
+      await batch.commit();
+    }
+  } catch (error) {
+    console.error('Could not finish moving the news activity log:', error);
+  }
+}
+
 async function publishDraft() {
   if (!editor) return;
   const values = editorValues();
@@ -584,15 +604,20 @@ async function publishDraft() {
       actorEmail,
       timestamp: serverTimestamp()
     });
+    let oldLogDocs = [];
+    let carriedOver = 0;
     if (oldId) {
       const oldRef = doc(services.db, 'news', oldId);
       const oldLogs = await getDocs(collection(oldRef, 'logs'));
-      oldLogs.docs.forEach(item => batch.delete(item.ref));
+      oldLogDocs = oldLogs.docs;
+      carriedOver = Math.min(oldLogDocs.length, CARRY_LOGS_IN_BATCH);
+      oldLogDocs.slice(0, carriedOver).forEach(item => batch.set(doc(collection(articleRef, 'logs')), item.data()));
       batch.delete(oldRef);
       drafts.filter(item => item.newsId === oldId).forEach(item => batch.delete(doc(services.db, 'newsDrafts', item.id)));
     }
     if (editor.draftId) batch.delete(doc(services.db, 'newsDrafts', editor.draftId));
     await batch.commit();
+    if (oldLogDocs.length) await finishCarryingLogs(articleRef, oldLogDocs, carriedOver);
     await closeEditor();
     await loadNewsData();
   } catch (error) {
