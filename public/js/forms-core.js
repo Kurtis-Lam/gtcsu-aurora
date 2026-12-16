@@ -41,6 +41,60 @@ export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
 
+// Discord-style text formatting for form descriptions, help text and section text.
+//   - item        bullet list        > text       quote bar
+//   **bold**  *italic*  ***bold italic***  __underline__  --strike--  ||spoiler||
+// Everything is HTML-escaped first, so only the tags produced here can appear.
+const WRAP = '(\\S(?:.*?\\S)?)';
+const INLINE_RULES = [
+  [/\|\|(.+?)\|\|/g, '<span class="rt-spoiler" role="button" tabindex="0" aria-label="Spoiler, press to reveal">$1</span>'],
+  [new RegExp(`\\*\\*\\*${WRAP}\\*\\*\\*`, 'g'), '<strong><em>$1</em></strong>'],
+  [new RegExp(`\\*\\*${WRAP}\\*\\*`, 'g'), '<strong>$1</strong>'],
+  [new RegExp(`__${WRAP}__`, 'g'), '<u>$1</u>'],
+  [new RegExp(`--${WRAP}--`, 'g'), '<s>$1</s>'],
+  [new RegExp(`\\*${WRAP}\\*`, 'g'), '<em>$1</em>']
+];
+const inlineHtml = (text) => INLINE_RULES.reduce((out, [re, to]) => out.replace(re, to), escapeHtml(text));
+
+export function richText(value) {
+  const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
+  let html = '';
+  let kind = '';
+  let buffer = [];
+  const flush = () => {
+    if (!buffer.length) return;
+    if (kind === 'list') html += `<ul class="rt-list">${buffer.map((item) => `<li>${inlineHtml(item)}</li>`).join('')}</ul>`;
+    else if (kind === 'quote') html += `<blockquote class="rt-quote">${buffer.map(inlineHtml).join('<br>')}</blockquote>`;
+    else html += buffer.map(inlineHtml).join('<br>');
+    buffer = [];
+  };
+  for (const line of lines) {
+    const bullet = /^[ \t]*-[ \t]+(.*\S.*)$/.exec(line);
+    const quote = /^[ \t]*>[ \t]+(.*\S.*)$/.exec(line);
+    const next = bullet ? 'list' : quote ? 'quote' : 'plain';
+    if (next !== kind) flush();
+    kind = next;
+    buffer.push(bullet ? bullet[1].trim() : quote ? quote[1].trim() : line);
+  }
+  flush();
+  return html;
+}
+
+if (typeof document !== 'undefined' && !window.__rtSpoilerBound) {
+  window.__rtSpoilerBound = true;
+  const toggle = (event) => {
+    const spoiler = event.target.closest?.('.rt-spoiler');
+    if (!spoiler) return;
+    if (event.type === 'keydown') {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+    }
+    spoiler.classList.toggle('rt-revealed');
+  };
+  document.addEventListener('click', toggle);
+  document.addEventListener('keydown', toggle);
+}
+
 function randomString(length, alphabet) {
   // 252 is a multiple of 36, so rejecting bytes >= 252 keeps every character equally likely.
   const out = [];
@@ -247,12 +301,12 @@ export function renderQuestions(fields, { values = {}, disabled = false, lang = 
   return (fields || []).map((field) => {
     const id = escapeHtml(field.id);
     if (field.type === 'section') {
-      return `<section class="q q-section" data-qid="${id}"><h2>${escapeHtml(field.label)}</h2>${field.help ? `<p>${escapeHtml(field.help)}</p>` : ''}</section>`;
+      return `<section class="q q-section" data-qid="${id}"><h2>${escapeHtml(field.label)}</h2>${field.help ? `<div class="q-text">${richText(field.help)}</div>` : ''}</section>`;
     }
     number += 1;
     return `<fieldset class="q" data-qid="${id}" data-type="${escapeHtml(field.type)}">
       <legend><span class="q-num">${number}</span><span class="q-label">${escapeHtml(field.label)}${field.required ? `<b class="req" title="${escapeHtml(text.required)}">*</b>` : ''}</span></legend>
-      ${field.help ? `<p class="q-help">${escapeHtml(field.help)}</p>` : ''}
+      ${field.help ? `<div class="q-help">${richText(field.help)}</div>` : ''}
       ${renderControl(field, values[field.id], disabled, lang)}
       <p class="q-err" role="alert" hidden></p>
     </fieldset>`;
