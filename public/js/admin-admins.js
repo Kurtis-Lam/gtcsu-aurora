@@ -11,11 +11,14 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
 const fmt = (v) => (v ? new Date(v).toLocaleString('en-HK', { timeZone: 'Asia/Hong_Kong', hour12: false }) : '—');
 const panelLabel = (key) => PANELS.find((panel) => panel.key === key)?.label || key;
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onChanged }) {
     let admins = [];
     let editing = null; // null | 'new' | uid
     let busy = false;
     let wired = false;
+    let emails = [];
 
     async function request(method, payload) {
         const token = await auth.currentUser.getIdToken();
@@ -43,7 +46,7 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         const me = auth.currentUser?.uid;
         $('admins-status').textContent = `${admins.length} admin account${admins.length === 1 ? '' : 's'}`;
         $('admins-list').innerHTML = admins.length ? admins.map((a) => {
-            const state = a.disabled ? 'Disabled' : (a.emailVerified ? 'Active' : 'Email not verified');
+            const state = a.disabled ? 'Disabled' : !a.emailVerified ? 'Email not verified' : a.lastSignInAt ? 'Active' : 'Invited';
             const name = a.displayName || a.email || '(no email)';
             let actions = '<span class="adm-sub">Offline script only</span>';
             if (a.uid === me) actions = '<span class="adm-sub">You</span>';
@@ -117,12 +120,32 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         updateSummary();
     }
 
+    function renderChips() {
+        $('adm-chips').innerHTML = emails.map((email, i) => `<span class="adm-chip${EMAIL.test(email) ? '' : ' bad'}">${esc(email)}<button type="button" data-chip="${i}" aria-label="Remove ${esc(email)}">&times;</button></span>`).join('');
+        if (editing === 'new') $('adm-save').textContent = emails.length > 1 ? `Add ${emails.length} admins` : 'Add admin';
+    }
+
+    function addChips(text) {
+        const found = String(text).split(/[\s,;<>]+/).map((part) => part.toLowerCase()).filter((part) => part.includes('@'));
+        if (!found.length) return false;
+        emails = [...new Set([...emails, ...found])];
+        renderChips();
+        return true;
+    }
+
+    function commitInput() {
+        const input = $('adm-email');
+        if (addChips(input.value)) input.value = '';
+    }
+
     function openForm(mode, admin) {
         editing = mode === 'new' ? 'new' : admin.uid;
         $('adm-form-title').textContent = mode === 'new' ? 'Add an admin' : `Edit access for ${admin.displayName || admin.email}`;
-        $('adm-email').value = mode === 'new' ? '' : admin.email;
-        $('adm-email').disabled = mode !== 'new';
+        emails = [];
+        $('adm-email').value = '';
+        $('adm-emails').hidden = mode !== 'new';
         $('adm-save').textContent = mode === 'new' ? 'Add admin' : 'Save changes';
+        renderChips();
         renderPanelPicker(mode === 'new' ? undefined : admin);
         updateSummary();
         if (!$('adm-dialog').open) $('adm-dialog').showModal();
@@ -146,17 +169,27 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         const { panels, perms } = selection();
         if (!panels.length) { setStatus('Select at least one panel.', true); return; }
         const isNew = editing === 'new';
-        const email = $('adm-email').value.trim();
-        if (isNew && !email) { setStatus('Enter the Google account email.', true); return; }
+        if (isNew) {
+            commitInput();
+            if ($('adm-email').value.trim() || emails.some((email) => !EMAIL.test(email))) { setStatus('Fix or remove the invalid email.', true); return; }
+            if (!emails.length) { setStatus('Add at least one email.', true); return; }
+        }
         busy = true;
         $('adm-save').disabled = true;
         setStatus('Saving…');
         try {
-            await request('POST', isNew ? { action: 'add', email, panels, perms } : { action: 'update', uid: editing, panels, perms });
-            toast(isNew ? `${email} was added as an admin.` : 'Access updated. The admin must sign in again.');
-            closeForm();
+            const result = await request('POST', isNew ? { action: 'add', emails, panels, perms } : { action: 'update', uid: editing, panels, perms });
+            const failed = result.failed || [];
+            const added = result.added || [];
+            if (!isNew) toast('Access updated. The admin must sign in again.');
+            else if (added.length) toast(added.length === 1 ? `${added[0]} was added as an admin.` : `${added.length} admins were added.`);
+            if (failed.length) {
+                emails = failed.map((item) => item.email);
+                renderChips();
+                setStatus(failed.map((item) => `${item.email}: ${item.error}`).join(' '), true);
+            } else closeForm();
             await load();
-            if (onChanged) onChanged();
+            if (onChanged && (!isNew || added.length)) onChanged();
         } catch (err) {
             setStatus(err.message, true);
         } finally {
@@ -197,6 +230,28 @@ export function initAdminAdmins({ auth, apiBase, apiFetch, toast, confirm, onCha
         $('adm-dialog').addEventListener('close', () => { editing = null; });
         $('adm-dialog').addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
         $('adm-save').addEventListener('click', save);
+        $('adm-email').addEventListener('keydown', (event) => {
+            if (event.isComposing) return;
+            if (['Enter', ',', ';', ' '].includes(event.key)) {
+                event.preventDefault();
+                commitInput();
+            } else if (event.key === 'Backspace' && !event.target.value && emails.length) {
+                emails.pop();
+                renderChips();
+            }
+        });
+        $('adm-email').addEventListener('paste', (event) => {
+            if (addChips(event.clipboardData.getData('text'))) event.preventDefault();
+        });
+        $('adm-email').addEventListener('blur', commitInput);
+        $('adm-emails').addEventListener('click', (event) => {
+            const button = event.target.closest('[data-chip]');
+            if (button) {
+                emails.splice(Number(button.dataset.chip), 1);
+                renderChips();
+            }
+            $('adm-email').focus();
+        });
         $('adm-select-all').addEventListener('click', () => setEverything(true));
         $('adm-select-none').addEventListener('click', () => setEverything(false));
         $('adm-panels').addEventListener('change', (event) => {
