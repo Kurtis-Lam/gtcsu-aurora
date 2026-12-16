@@ -6,6 +6,7 @@ import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-image-uploads.js';
+import { FILE_NAME_MAX, FILE_TYPES, MAX_FILES_PER_FIELD, fileExtension, parseFormFileId, verifyFormFiles } from './_lib/form-file-uploads.js';
 import { sendFormConfirmation } from './_lib/form-confirmation-email.js';
 
 export const config = { maxDuration: 60 };
@@ -16,6 +17,9 @@ const FORM_ID = /^[a-z0-9]{12}$/;
 const FIELD_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const MAX_SHORT = 500;
 const MAX_PARAGRAPH = 3000;
+const MAX_ENTRIES = 30;
+const MAX_PARTS = 10;
+const MAX_PART_VALUE = 200;
 
 class FormError extends Error {
   constructor(status, code, message, extra = {}) {
@@ -49,6 +53,70 @@ function ownedImageIds(submitted, formId, uid) {
   return [...ids];
 }
 
+function ownedFileIds(submitted, formId, uid) {
+  const ids = new Set();
+  if (!isPlainObject(submitted)) return [];
+  for (const value of Object.values(submitted)) {
+    if (!Array.isArray(value)) continue;
+    for (const item of value.slice(0, MAX_FILES_PER_FIELD)) {
+      const parsed = parseFormFileId(item?.id);
+      if (parsed && parsed.formId === formId && parsed.uid === uid) ids.add(item.id);
+    }
+  }
+  return [...ids];
+}
+
+function groupAnswer(field, raw) {
+  const clamp = (value, low, fallback) => (Number.isInteger(value) ? Math.min(MAX_ENTRIES, Math.max(low, value)) : fallback);
+  const min = clamp(field.minEntries, 1, 1);
+  const max = clamp(field.maxEntries, min, Math.max(min, 4));
+  const parts = (Array.isArray(field.parts) ? field.parts : [])
+    .filter((part) => isPlainObject(part) && typeof part.id === 'string' && FIELD_ID.test(part.id))
+    .slice(0, MAX_PARTS)
+    .map((part) => ({ id: part.id, label: String(part.label || '').slice(0, 80) }));
+  if (typeof raw !== 'undefined' && !Array.isArray(raw)) return { value: [], parts, error: 'invalid' };
+  if (Array.isArray(raw) && raw.length > MAX_ENTRIES) return { value: [], parts, error: 'group_count' };
+  let error = null;
+  const value = [];
+  for (const entry of raw || []) {
+    if (!isPlainObject(entry)) return { value: [], parts, error: 'invalid' };
+    const clean = Object.fromEntries(parts.map((part) => [part.id, typeof entry[part.id] === 'string' ? entry[part.id].trim() : '']));
+    const cells = Object.values(clean);
+    if (!cells.some(Boolean)) continue;
+    if (cells.some((cell) => cell.length > MAX_PART_VALUE)) error = 'too_long';
+    else if (cells.some((cell) => !cell)) error = 'group_incomplete';
+    value.push(clean);
+  }
+  if (!error && value.length && (value.length < min || value.length > max)) error = 'group_count';
+  if (!error && !value.length && field.required === true) error = 'required';
+  return { value, parts, error };
+}
+
+function fileAnswer(field, raw, uploads) {
+  const max = Number.isInteger(field.maxFiles) ? Math.min(MAX_FILES_PER_FIELD, Math.max(1, field.maxFiles)) : 1;
+  if (typeof raw !== 'undefined' && !Array.isArray(raw)) return { value: [], error: 'invalid' };
+  const items = raw || [];
+  const owned = (item) => {
+    const parsed = parseFormFileId(item?.id);
+    return Boolean(parsed) && parsed.formId === uploads.formId && parsed.uid === uploads.uid;
+  };
+  if (items.length > max || !items.every(owned) || new Set(items.map((item) => item.id)).size !== items.length) return { value: [], error: 'invalid' };
+  if (uploads.files.checked && items.some((item) => !uploads.files.found.has(item.id))) return { value: [], error: 'upload_missing' };
+  const value = items.map((item) => {
+    const name = String(item.name || item.id.split('/').pop()).slice(0, FILE_NAME_MAX);
+    const stored = uploads.files.found.get(item.id);
+    const rt = stored?.rt || (FILE_TYPES.includes(item.rt) ? item.rt : 'raw');
+    return {
+      id: item.id,
+      name,
+      rt,
+      format: stored?.format || (rt === 'video' ? fileExtension(name) : ''),
+      size: stored?.size || Math.max(0, Number(item.size) || 0)
+    };
+  });
+  return { value, error: field.required === true && !value.length ? 'required' : null };
+}
+
 // Checks the submitted answers against the form as it is stored right now.
 // Returns the normalised answers to store, or a map of fieldId -> problem.
 // `uploads` says which images belong to this student and which were confirmed.
@@ -65,6 +133,7 @@ function checkAnswers(fields, submitted, uploads) {
     const options = Array.isArray(field.options) ? field.options.map(String) : [];
     const raw = source[field.id];
     let value;
+    let parts;
 
     switch (field.type) {
       case 'short':
@@ -126,6 +195,18 @@ function checkAnswers(fields, submitted, uploads) {
         else if (required && !value) errors[field.id] = 'required';
         break;
       }
+      case 'group': {
+        const result = groupAnswer(field, raw);
+        ({ value, parts } = result);
+        if (result.error) errors[field.id] = result.error;
+        break;
+      }
+      case 'file': {
+        const result = fileAnswer(field, raw, uploads);
+        value = result.value;
+        if (result.error) errors[field.id] = result.error;
+        break;
+      }
       default:
         continue;
     }
@@ -134,7 +215,8 @@ function checkAnswers(fields, submitted, uploads) {
       id: field.id,
       type: field.type,
       label: String(field.label || '').slice(0, 300),
-      value: Array.isArray(value) ? value : (value ?? '')
+      value: Array.isArray(value) ? value : (value ?? ''),
+      ...(parts ? { parts } : {})
     });
   }
 
@@ -175,6 +257,7 @@ export default async function handler(req, res) {
     const uploads = { formId, uid: user.uid, verification: { checked: true, ok: new Set() } };
     const candidates = ownedImageIds(submitted, formId, user.uid);
     if (candidates.length) uploads.verification = await verifyFormUploads(candidates);
+    uploads.files = await verifyFormFiles(ownedFileIds(submitted, formId, user.uid));
 
     const formRef = db.collection('forms').doc(formId);
     const responseRef = formRef.collection('responses').doc(user.uid);
