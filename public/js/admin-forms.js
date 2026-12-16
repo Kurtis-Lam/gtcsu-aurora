@@ -27,8 +27,16 @@ import {
   hktInputToDate,
   newFormId,
   renderQuestions,
-  richText
+  richText,
+  bindGroups,
+  defaultGroup,
+  fileLimit,
+  formatBytes,
+  groupRange,
+  isFormFile,
+  newPartId
 } from './forms-core.js';
+import { bindFileDownloads, downloadFormFile } from './form-files-client.js';
 import { hydrateImages } from './form-images-client.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
 import { imageGridHtml, isFormImageId } from './forms-core.js';
@@ -68,6 +76,31 @@ const SUBMIT_ACTION = 'form.response.submit';
 const CARD_LOG_ROWS = 100;
 const ACTIVITY_ROWS = 300;
 
+const svg = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+
+const TYPE_ICONS = {
+  short: svg('<path d="M4 12h16"/>'),
+  paragraph: svg('<path d="M4 7h16M4 12h16M4 17h10"/>'),
+  radio: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
+  checkbox: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>'),
+  dropdown: svg('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M9 11l3 3 3-3"/>'),
+  scale: svg('<path d="M4 17V13M9 17V10M15 17V8M20 17V5"/>'),
+  date: svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'),
+  image: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 18l5-5 4 4 2-2 3 3"/>'),
+  file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9.5 14.5L12 12l2.5 2.5"/>'),
+  group: svg('<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-3-5"/>'),
+  section: svg('<path d="M5 6h14M12 6v12"/>')
+};
+
+const TYPE_GROUPS = [
+  ['Text', ['short', 'paragraph', 'date']],
+  ['Choices', ['radio', 'checkbox', 'dropdown', 'scale']],
+  ['People and files', ['group', 'file', 'image']],
+  ['Layout', ['section']]
+];
+
+const PART_SUGGESTIONS = ['Name', 'Class', 'Class number', 'Student ID'];
+
 const ico = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -85,6 +118,7 @@ const canPublish = () => ctx.can('forms.publish');
 const canRespond = () => ctx.can('forms.responses');
 const canOpenEditor = () => canWrite() || canPublish();
 const ACTION_GUARDS = {
+  'part-add': canWrite, 'part-del': canWrite, 'part-suggest': canWrite, 'resp-files': canRespond,
   new: canWrite, save: canWrite, delete: canWrite, 'add-q': canWrite, 'q-up': canWrite, 'q-down': canWrite,
   'q-dup': canWrite, 'q-del': canWrite, 'opt-add': canWrite, 'opt-del': canWrite, 'clear-deadline': canWrite,
   publish: canPublish, 'close-form': canPublish, reopen: canPublish, unpublish: canPublish,
@@ -450,6 +484,17 @@ function cleanField(field) {
   if (field.type === 'image') {
     out.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
   }
+  if (field.type === 'file') out.maxFiles = fileLimit(field);
+  if (field.type === 'group') {
+    const { min, max } = groupRange(field);
+    out.entryName = String(field.entryName || '').trim().slice(0, LIMITS.entryName);
+    out.minEntries = min;
+    out.maxEntries = max;
+    out.parts = (field.parts || [])
+      .map((part) => ({ id: part.id, label: String(part.label || '').trim().slice(0, LIMITS.partLabel) }))
+      .filter((part) => part.label)
+      .slice(0, LIMITS.parts);
+  }
   if (field.type === 'scale') {
     out.min = field.min === 0 ? 0 : 1;
     out.max = Math.min(10, Math.max(out.min + 1, Number(field.max) || 5));
@@ -716,9 +761,11 @@ function renderMain() {
     </section>
     <div id="fm-qlist" class="fm-qlist"></div>
     <section class="fm-add" aria-label="Add a question">
-      <div class="fm-add-title">Add <span id="fm-add-count"></span></div>
-      <div class="fm-add-grid" id="fm-add-grid">
-        ${Object.entries(FIELD_TYPES).map(([type, meta]) => `<button class="fm-add-btn" type="button" data-act="add-q" data-type="${type}" title="${esc(meta.hint)}">${ico.plus}<span>${esc(meta.name)}</span></button>`).join('')}
+      <div class="fm-add-title">Add a question <span id="fm-add-count"></span></div>
+      <div id="fm-add-grid">
+        ${TYPE_GROUPS.map(([heading, types]) => `<div class="fm-add-group"><h4>${heading}</h4><div class="fm-add-grid">
+          ${types.map((type) => `<button class="fm-add-btn" type="button" data-act="add-q" data-type="${type}"><span class="fm-add-ico">${TYPE_ICONS[type]}</span><span><b>${esc(FIELD_TYPES[type].name)}</b><small>${esc(FIELD_TYPES[type].hint)}</small></span></button>`).join('')}
+        </div></div>`).join('')}
       </div>
     </section>`;
   renderQuestionList();
@@ -777,13 +824,22 @@ function questionCard(field, index, total, badge) {
       <select class="select-input" data-f="maxImages" aria-label="Maximum images">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <span>image${max === 1 ? '' : 's'} (JPG, PNG or WebP, 10 MB each)</span>
     </div>`;
+  } else if (field.type === 'file') {
+    const max = fileLimit(field);
+    body = `<div class="fm-config">
+      <label>Files per student <select class="select-input" data-f="maxFiles">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <p>Any file type. Audio and video up to ${formatBytes(LIMITS.mediaBytes)} each, everything else up to ${formatBytes(LIMITS.rawBytes)}. You download them from Responses.</p>
+    </div>`;
+  } else if (field.type === 'group') {
+    body = groupEditorHtml(field);
   } else if (!display) {
     const faux = { short: 'Short answer text', paragraph: 'Long answer text', date: 'Day / Month / Year' }[field.type];
     body = `<div class="fm-faux">${esc(faux)}</div>`;
   }
-  return `<article class="fm-q" data-qid="${esc(field.id)}">
+  return `<article class="fm-q" data-type="${esc(field.type)}" data-qid="${esc(field.id)}">
     <div class="fm-q-head">
       <span class="fm-q-num${display ? ' sec' : ''}">${badge}</span>
+      <span class="fm-q-icon">${TYPE_ICONS[field.type] || ''}</span>
       <select class="select-input fm-q-type" data-f="type" aria-label="Question type">${Object.entries(FIELD_TYPES).map(([type, info]) => `<option value="${type}"${field.type === type ? ' selected' : ''}>${esc(info.name)}</option>`).join('')}</select>
       ${display ? '' : `<label class="fm-switch"><input type="checkbox" data-f="required"${field.required ? ' checked' : ''}><span class="fm-switch-ui"></span><span>Required</span></label>`}
     </div>
@@ -797,6 +853,39 @@ function questionCard(field, index, total, badge) {
       <button class="fm-icon-btn danger" type="button" data-act="q-del" title="Delete">${ico.trash}</button>
     </div>
   </article>`;
+}
+
+function groupSummary(field) {
+  const { min, max } = groupRange(field);
+  const boxes = (field.parts || []).filter((part) => String(part.label || '').trim()).length;
+  const name = String(field.entryName || '').trim().toLowerCase() || 'entry';
+  return `Each response lists ${min === max ? min : `${min} to ${max}`} entries, with ${boxes} box${boxes === 1 ? '' : 'es'} per ${name}.`;
+}
+
+function groupEditorHtml(field) {
+  const { min, max } = groupRange(field);
+  const parts = field.parts || [];
+  const full = parts.length >= LIMITS.parts;
+  const used = new Set(parts.map((part) => String(part.label || '').trim().toLowerCase()));
+  const numbers = (from, selected) => Array.from({ length: LIMITS.entries - from + 1 }, (_, i) => from + i)
+    .map((n) => `<option value="${n}"${selected === n ? ' selected' : ''}>${n}</option>`).join('');
+  return `<div class="fm-group">
+    <div class="fm-group-range">
+      <label>Each one is called <input class="input-text" data-f="entryName" value="${esc(field.entryName || '')}" maxlength="${LIMITS.entryName}" placeholder="Member"></label>
+      <label>At least <select class="select-input" data-f="minEntries">${numbers(1, min)}</select></label>
+      <label>At most <select class="select-input" data-f="maxEntries">${numbers(min, max)}</select></label>
+    </div>
+    <h4>Boxes to fill in for each one</h4>
+    <ol class="fm-parts">${parts.map((part, i) => `
+      <li><span>${i + 1}</span><input class="input-text" data-part="${i}" value="${esc(part.label)}" maxlength="${LIMITS.partLabel}" placeholder="Box name" aria-label="Box ${i + 1}">
+      <button class="fm-x" type="button" data-act="part-del" data-i="${i}" aria-label="Remove box"${parts.length <= 1 ? ' disabled' : ''}>×</button></li>`).join('')}
+    </ol>
+    <div class="fm-chips">
+      <button class="nav-btn sm" type="button" data-act="part-add"${full ? ' disabled' : ''}>${ico.plus}<span>Add box</span></button>
+      ${full ? '' : PART_SUGGESTIONS.filter((label) => !used.has(label.toLowerCase())).map((label) => `<button class="fm-chip-add" type="button" data-act="part-suggest" data-label="${esc(label)}">+ ${esc(label)}</button>`).join('')}
+    </div>
+    <p class="fm-group-sum">${esc(groupSummary(field))}</p>
+  </div>`;
 }
 
 function renderSide() {
@@ -1075,6 +1164,7 @@ function renderResponsesShell() {
       <div class="fm-bar-actions">
         ${canOpenEditor() ? `<button class="nav-btn" type="button" data-act="edit" data-id="${esc(form.id)}">${canWrite() ? 'Edit form' : 'Manage form'}</button>` : ''}
         <button class="nav-btn" type="button" data-act="resp-refresh">Refresh</button>
+        ${(form.fields || []).some((field) => field.type === 'file') ? '<button class="nav-btn" type="button" data-act="resp-files">Download files</button>' : ''}
         <button class="btn btn-publish" type="button" data-act="resp-export">Export CSV</button>
       </div>
     </div>
@@ -1134,7 +1224,7 @@ function renderResponsesBody() {
 
   const matchesQuery = studentSearch(resp.search || '');
   const visible = rows.map((row, index) => ({ row, index }))
-    .filter(({ row }) => matchesQuery([row.email], [row.name, ...(row.answers || []).map((answer) => formatAnswer(answer.value))]));
+    .filter(({ row }) => matchesQuery([row.email], [row.name, ...(row.answers || []).map((answer) => formatAnswer(answer.value, answer.parts))]));
 
   $('fm-resp-count-text').textContent = rows.length >= 2000
     ? `Showing the first 2000 responses`
@@ -1176,6 +1266,7 @@ const hasValue = (value) => (Array.isArray(value) ? value.length > 0 : String(va
 
 function questionChoices(item, answered) {
   const field = item.field;
+  if (answered.some(({ value }) => Array.isArray(value) && value.some((entry) => typeof entry === 'object'))) return null;
   let labels = [];
   if (field && FIELD_TYPES[field.type]?.choices) labels = (field.options || []).map(String);
   else if (field?.type === 'scale') {
@@ -1233,7 +1324,7 @@ function renderQuestionView() {
         <span class="fm-qans-who"><b>${esc(row.name || '—')}</b><span>${esc(row.email || '')}</span></span>
         <span class="fm-qans-text">${Array.isArray(value) && value.length && value.every(isFormImageId)
         ? `<span class="img-grid mini">${imageGridHtml(value)}</span>`
-        : esc(formatAnswer(value))}</span>
+        : esc(formatAnswer(value, item.field?.parts || row.answers.find((entry) => entry.id === item.id)?.parts))}</span>
         <span class="fm-qans-num">#${index + 1}</span>
       </button>`).join('')
     : '<div class="fm-empty">Nobody answered this question.</div>';
@@ -1252,6 +1343,7 @@ function renderQuestionView() {
       ${item.field?.help ? `<div class="fm-qhelp">${richText(item.field.help)}</div>` : ''}
       <div class="fm-pills"><span class="fm-pill">${esc(type)}</span><span class="fm-pill">${answered.length} response${answered.length === 1 ? '' : 's'}</span>${skipped ? `<span class="fm-pill warn">${skipped} skipped</span>` : ''}</div>
       ${chart}
+      ${item.field?.type === 'file' && answered.length ? `<button class="btn btn-publish fm-files-all" type="button" data-act="resp-files" data-field="${esc(item.id)}">Download all files</button>` : ''}
       <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
       <div class="fm-qlist">${list}</div>
     </section>`;
@@ -1307,7 +1399,7 @@ function openResponseModal(rowId) {
   }
 
   const removedHtml = removedAnswers.map((answer) => {
-    const text = formatAnswer(answer.value);
+    const text = formatAnswer(answer.value, answer.parts);
     return `<fieldset class="q is-answered fm-resp-removed">
       <legend><span class="q-num">×</span><span class="q-label">${esc(answer.label || 'Removed question')}<span class="fm-resp-removed-tag">Removed from form</span></span></legend>
       ${text ? `<p class="fm-resp-recorded"><strong>${esc(text)}</strong></p>` : '<p class="fm-resp-empty-note">No answer</p>'}
@@ -1342,6 +1434,8 @@ function openResponseModal(rowId) {
 
     if (!hasAnswer) {
       box.querySelector('.img-faux')?.remove();
+      box.querySelector('.file-faux')?.remove();
+      box.querySelector('.grp')?.remove();
       if (field.type === 'short' || field.type === 'paragraph') {
         const control = box.querySelector('input, textarea');
         if (control) control.placeholder = 'No answer';
@@ -1354,7 +1448,11 @@ function openResponseModal(rowId) {
       continue;
     }
 
-    if (field.type === 'radio') {
+    if (field.type === 'group') {
+      const stored = answerMap.get(field.id)?.parts || [];
+      const current = new Set((field.parts || []).map((part) => part.id));
+      if (stored.some((part) => !current.has(part.id))) appendRecordedNote(box, 'Recorded answer (boxes changed since)', formatAnswer(raw, stored));
+    } else if (field.type === 'radio') {
       if (!box.querySelector('input:checked')) appendRecordedNote(box, 'Recorded answer (option no longer in form)', String(raw));
     } else if (field.type === 'dropdown') {
       const select = box.querySelector('select');
@@ -1384,6 +1482,33 @@ function closeResponseModal() {
   document.body.classList.remove('fm-modal-open');
 }
 
+let downloading = false;
+async function downloadAllFiles(fieldId) {
+  if (downloading || !resp?.rows) return;
+  const files = resp.rows.flatMap((row) => (row.answers || [])
+    .filter((answer) => !fieldId || answer.id === fieldId)
+    .flatMap((answer) => (Array.isArray(answer.value) ? answer.value.filter(isFormFile) : [])));
+  if (!files.length) { toast('No files have been uploaded yet.', true); return; }
+  if (!(await askConfirm({
+    title: `Download ${files.length} file${files.length === 1 ? '' : 's'}?`,
+    message: 'They download one by one. If your browser asks, allow this site to download multiple files, and keep this tab open.',
+    confirmText: 'Download'
+  }))) return;
+  downloading = true;
+  let failed = 0;
+  for (const file of files) {
+    try {
+      await downloadFormFile(file, imageToken);
+    } catch (error) {
+      console.error('File download failed:', error);
+      failed += 1;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+  downloading = false;
+  toast(failed ? `${failed} file${failed === 1 ? '' : 's'} could not be downloaded.` : 'Downloads started.', failed > 0);
+}
+
 const csvCell = (value) => {
   let text = String(value ?? '');
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
@@ -1398,7 +1523,7 @@ async function exportResponses() {
   const lines = [['Name', 'Email', 'Submitted (HKT)', ...columns.map((column) => column.label)].map(csvCell).join(',')];
   for (const row of resp.rows) {
     const answers = new Map((row.answers || []).map((answer) => [answer.id, answer]));
-    lines.push([row.name, row.email, formatHkt(row.submittedAt), ...columns.map((column) => formatAnswer(answers.get(column.id)?.value))].map(csvCell).join(','));
+    lines.push([row.name, row.email, formatHkt(row.submittedAt), ...columns.map((column) => formatAnswer(answers.get(column.id)?.value, answers.get(column.id)?.parts))].map(csvCell).join(','));
   }
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -1680,6 +1805,25 @@ async function onClick(event) {
     }
     case 'resp-refresh': loadResponses(); break;
     case 'resp-export': exportResponses(); break;
+    case 'resp-files': downloadAllFiles(target.dataset.field); break;
+    case 'part-add':
+    case 'part-suggest':
+    case 'part-del': {
+      const field = fieldOf(questionId);
+      if (!field) break;
+      field.parts = field.parts || [];
+      if (act === 'part-del') {
+        if (field.parts.length <= 1) break;
+        field.parts.splice(Number(target.dataset.i), 1);
+      } else {
+        if (field.parts.length >= LIMITS.parts) break;
+        field.parts.push({ id: newPartId(), label: target.dataset.label || '' });
+      }
+      markDirty();
+      renderQuestionList();
+      if (act === 'part-add') document.querySelector(`.fm-q[data-qid="${CSS.escape(questionId)}"] [data-part="${field.parts.length - 1}"]`)?.focus();
+      break;
+    }
     case 'resp-view': openResponseModal(target.dataset.rid); break;
     case 'resp-mode':
       if (!resp) break;
@@ -1740,6 +1884,14 @@ function onInput(event) {
     editor.data[target.dataset.s] = target.value;
     if (target.dataset.s === 'deadline') updateDeadlineHint();
     markDirty();
+  } else if (target.dataset.part !== undefined) {
+    const card = target.closest('.fm-q');
+    const field = fieldOf(card?.dataset.qid);
+    if (field) {
+      field.parts[Number(target.dataset.part)].label = target.value;
+      card.querySelector('.fm-group-sum').textContent = groupSummary(field);
+      markDirty();
+    }
   } else if (target.dataset.opt !== undefined) {
     const field = fieldOf(target.closest('.fm-q')?.dataset.qid);
     if (field) { field.options[Number(target.dataset.opt)] = target.value; markDirty(); }
@@ -1782,6 +1934,8 @@ function onChange(event) {
       if (FIELD_TYPES[next].choices && !wasChoice) field.options = field.options?.length ? field.options : ['Option 1'];
       if (next === 'image') field.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
       if (next === 'scale') Object.assign(field, { min: field.min ?? 1, max: field.max ?? 5, minLabel: field.minLabel || '', maxLabel: field.maxLabel || '' });
+      if (next === 'file') field.maxFiles = fileLimit(field);
+      if (next === 'group' && !field.parts?.length) Object.assign(field, defaultGroup());
       if (FIELD_TYPES[next].display) field.required = false;
       renderQuestionList();
       break;
@@ -1790,6 +1944,18 @@ function onChange(event) {
       field.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(target.value) || 1));
       renderQuestionList();
       break;
+    case 'maxFiles':
+      field.maxFiles = Number(target.value);
+      break;
+    case 'entryName':
+      return;
+    case 'minEntries':
+    case 'maxEntries': {
+      field[target.dataset.f] = Number(target.value);
+      field.maxEntries = groupRange(field).max;
+      renderQuestionList();
+      break;
+    }
     case 'min':
       field.min = Number(target.value);
       if (field.max <= field.min) { field.max = field.min + 1; renderQuestionList(); }
@@ -1807,6 +1973,11 @@ function onChange(event) {
 
 function onKeydown(event) {
   const target = event.target;
+  if (target.dataset?.part !== undefined && editor && event.key === 'Enter') {
+    event.preventDefault();
+    target.closest('.fm-q').querySelector('[data-act="part-add"]').click();
+    return;
+  }
   if (target.dataset?.opt !== undefined && editor) {
     const field = fieldOf(target.closest('.fm-q')?.dataset.qid);
     const index = Number(target.dataset.opt);
@@ -1874,8 +2045,10 @@ export function initAdminForms(options) {
     window.addEventListener('beforeunload', (event) => {
       if (editor?.dirty) { event.preventDefault(); event.returnValue = ''; }
     });
+    bindGroups(container);
     const modal = $('forms-response-modal');
     if (modal) {
+      bindFileDownloads(modal, imageToken, (message) => toast(message, true));
       $('fm-resp-back-top')?.addEventListener('click', closeResponseModal);
       $('fm-resp-close-x')?.addEventListener('click', closeResponseModal);
       $('fm-resp-prev')?.addEventListener('click', (event) => { if (event.currentTarget.dataset.rid) openResponseModal(event.currentTarget.dataset.rid); });
