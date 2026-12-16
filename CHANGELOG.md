@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.3.4] - 2026-12-16
+
+### Fixed
+- Editing and publishing an announcement no longer wipes its activity log; earlier entries are kept and the new "edited" entry is added after them.
+- The "New announcement" button on the News page is back to normal size instead of stretching to the height of the stat cards.
+
 ## [5.3.3] - 2026-12-16
 
 ### Fixed
