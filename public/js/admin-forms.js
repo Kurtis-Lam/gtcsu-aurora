@@ -119,7 +119,7 @@ const canRespond = () => ctx.can('forms.responses');
 const canOpenEditor = () => canWrite() || canPublish();
 const ACTION_GUARDS = {
   'part-add': canWrite, 'part-del': canWrite, 'part-suggest': canWrite, 'resp-files': canRespond,
-  new: canWrite, save: canWrite, delete: canWrite, 'add-q': canWrite, 'q-up': canWrite, 'q-down': canWrite,
+  new: canWrite, save: canWrite, delete: canWrite, 'add-q': canWrite, 'q-up': canWrite, 'add-toggle': canWrite, 'q-down': canWrite,
   'q-dup': canWrite, 'q-del': canWrite, 'opt-add': canWrite, 'opt-del': canWrite, 'clear-deadline': canWrite,
   publish: canPublish, 'close-form': canPublish, reopen: canPublish, unpublish: canPublish,
   edit: canOpenEditor, 'load-latest': canOpenEditor,
@@ -756,13 +756,18 @@ function renderMain() {
   const data = editor.data;
   main.innerHTML = `
     <section class="fm-head-card">
-      <input id="fm-title" class="input-text fm-title-input" data-h="title" value="${esc(data.title)}" maxlength="${LIMITS.title}" placeholder="Form title" aria-label="Form title">
-      <textarea class="input-text fm-desc-input" data-h="description" rows="2" maxlength="${LIMITS.description}" placeholder="Form description (optional)" aria-label="Form description">${esc(data.description)}</textarea>
+      <label class="fm-field"><span>Title</span>
+        <input id="fm-title" class="input-text fm-title-input" data-h="title" value="${esc(data.title)}" maxlength="${LIMITS.title}" placeholder="Form title">
+      </label>
+      <label class="fm-field"><span>Description <small>optional</small></span>
+        <textarea class="input-text fm-desc-input" data-h="description" rows="9" maxlength="${LIMITS.description}" placeholder="What is this form for? Who should fill it in?">${esc(data.description)}</textarea>
+      </label>
+      <p class="fm-hint">Start a line with "- " for a bullet point or "&gt; " for a quote.</p>
     </section>
     <div id="fm-qlist" class="fm-qlist"></div>
     <section class="fm-add" aria-label="Add a question">
-      <div class="fm-add-title">Add a question <span id="fm-add-count"></span></div>
-      <div id="fm-add-grid">
+      <button class="fm-add-toggle" type="button" data-act="add-toggle" aria-expanded="false" aria-controls="fm-add-menu">${ico.plus}<span>Add question</span><small id="fm-add-count"></small></button>
+      <div id="fm-add-menu" class="fm-add-menu" hidden>
         ${TYPE_GROUPS.map(([heading, types]) => `<div class="fm-add-group"><h4>${heading}</h4><div class="fm-add-grid">
           ${types.map((type) => `<button class="fm-add-btn" type="button" data-act="add-q" data-type="${type}"><span class="fm-add-ico">${TYPE_ICONS[type]}</span><span><b>${esc(FIELD_TYPES[type].name)}</b><small>${esc(FIELD_TYPES[type].hint)}</small></span></button>`).join('')}
         </div></div>`).join('')}
@@ -786,16 +791,25 @@ function renderQuestionList() {
     ? fields.map((field, index) => {
       const meta = FIELD_TYPES[field.type];
       if (!meta.display) number += 1;
-      return questionCard(field, index, fields.length, meta.display ? '¶' : number);
+      return questionCard(field, index, fields.length, meta.display ? 'Section heading' : `Question ${number}`);
     }).join('')
-    : '<div class="fm-empty">No questions yet. Add one below.</div>';
+    : '<div class="fm-empty">No questions yet. Press Add question to start.</div>';
   const counter = $('fm-add-count');
-  if (counter) counter.textContent = `(${fields.length}/${LIMITS.fields})`;
-  document.querySelectorAll('#fm-add-grid .fm-add-btn').forEach((button) => { button.disabled = fields.length >= LIMITS.fields; });
+  if (counter) counter.textContent = `${fields.length} of ${LIMITS.fields}`;
+  const toggle = document.querySelector('.fm-add-toggle');
+  if (toggle) toggle.disabled = fields.length >= LIMITS.fields;
   lockEditor();
 }
 
-function questionCard(field, index, total, badge) {
+function setAddMenu(open) {
+  const menu = $('fm-add-menu');
+  if (!menu) return;
+  menu.hidden = !open;
+  document.querySelector('.fm-add-toggle')?.setAttribute('aria-expanded', String(open));
+  if (open) menu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function questionCard(field, index, total, heading) {
   const meta = FIELD_TYPES[field.type];
   const display = Boolean(meta.display);
   let body = '';
@@ -837,21 +851,26 @@ function questionCard(field, index, total, badge) {
     body = `<div class="fm-faux">${esc(faux)}</div>`;
   }
   return `<article class="fm-q" data-type="${esc(field.type)}" data-qid="${esc(field.id)}">
-    <div class="fm-q-head">
-      <span class="fm-q-num${display ? ' sec' : ''}">${badge}</span>
-      <span class="fm-q-icon">${TYPE_ICONS[field.type] || ''}</span>
+    <header class="fm-q-head">
+      <h4 class="fm-q-title">${heading}</h4>
       <select class="select-input fm-q-type" data-f="type" aria-label="Question type">${Object.entries(FIELD_TYPES).map(([type, info]) => `<option value="${type}"${field.type === type ? ' selected' : ''}>${esc(info.name)}</option>`).join('')}</select>
+    </header>
+    <label class="fm-field"><span>${display ? 'Heading' : 'Question'}</span>
+      <input class="input-text fm-q-label" data-f="label" value="${esc(field.label)}" maxlength="${LIMITS.label}" placeholder="${display ? 'Section title' : 'Type your question'}">
+    </label>
+    <label class="fm-field"><span>Description <small>optional</small></span>
+      <textarea class="input-text fm-q-help" data-f="help" rows="4" maxlength="${LIMITS.help}" placeholder="${display ? 'Text shown under the heading' : 'Extra details or instructions for students'}">${esc(field.help || '')}</textarea>
+    </label>
+    ${body ? `<div class="fm-q-body">${display ? '' : '<span class="fm-q-sub">Answer</span>'}${body}</div>` : ''}
+    <footer class="fm-q-foot">
+      <div class="fm-q-tools">
+        <button class="fm-icon-btn" type="button" data-act="q-up" title="Move up" aria-label="Move up"${index === 0 ? ' disabled' : ''}>${ico.up}</button>
+        <button class="fm-icon-btn" type="button" data-act="q-down" title="Move down" aria-label="Move down"${index === total - 1 ? ' disabled' : ''}>${ico.down}</button>
+        <button class="fm-icon-btn" type="button" data-act="q-dup" title="Duplicate" aria-label="Duplicate"${total >= LIMITS.fields ? ' disabled' : ''}>${ico.copy}</button>
+        <button class="fm-icon-btn danger" type="button" data-act="q-del" title="Delete" aria-label="Delete">${ico.trash}</button>
+      </div>
       ${display ? '' : `<label class="fm-switch"><input type="checkbox" data-f="required"${field.required ? ' checked' : ''}><span class="fm-switch-ui"></span><span>Required</span></label>`}
-    </div>
-    <input class="input-text fm-q-label" data-f="label" value="${esc(field.label)}" maxlength="${LIMITS.label}" placeholder="${display ? 'Heading' : 'Question'}" aria-label="${display ? 'Heading' : 'Question'}">
-    <input class="input-text" data-f="help" value="${esc(field.help || '')}" maxlength="${LIMITS.help}" placeholder="${display ? 'Text under the heading (optional)' : 'Help text (optional)'}" aria-label="Help text">
-    ${body}
-    <div class="fm-q-foot">
-      <button class="fm-icon-btn" type="button" data-act="q-up" title="Move up"${index === 0 ? ' disabled' : ''}>${ico.up}</button>
-      <button class="fm-icon-btn" type="button" data-act="q-down" title="Move down"${index === total - 1 ? ' disabled' : ''}>${ico.down}</button>
-      <button class="fm-icon-btn" type="button" data-act="q-dup" title="Duplicate"${total >= LIMITS.fields ? ' disabled' : ''}>${ico.copy}</button>
-      <button class="fm-icon-btn danger" type="button" data-act="q-del" title="Delete">${ico.trash}</button>
-    </div>
+    </footer>
   </article>`;
 }
 
@@ -1345,7 +1364,7 @@ function renderQuestionView() {
       ${chart}
       ${item.field?.type === 'file' && answered.length ? `<button class="btn btn-publish fm-files-all" type="button" data-act="resp-files" data-field="${esc(item.id)}">Download all files</button>` : ''}
       <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
-      <div class="fm-qlist">${list}</div>
+      <div class="fm-qans-list">${list}</div>
     </section>`;
   hydrateImages(box, imageToken);
 }
@@ -1738,10 +1757,12 @@ async function onClick(event) {
       if (latest) openEditor(editorFromDoc(latest));
       break;
     }
+    case 'add-toggle': setAddMenu($('fm-add-menu')?.hidden === true); break;
     case 'add-q': {
       if (editor.data.fields.length >= LIMITS.fields) break;
       const field = defaultField(target.dataset.type);
       editor.data.fields.push(field);
+      setAddMenu(false);
       markDirty();
       renderQuestionList();
       focusQuestion(field.id);
@@ -1973,6 +1994,11 @@ function onChange(event) {
 
 function onKeydown(event) {
   const target = event.target;
+  if (event.key === 'Escape' && target.closest?.('.fm-add') && $('fm-add-menu')?.hidden === false) {
+    setAddMenu(false);
+    document.querySelector('.fm-add-toggle')?.focus();
+    return;
+  }
   if (target.dataset?.part !== undefined && editor && event.key === 'Enter') {
     event.preventDefault();
     target.closest('.fm-q').querySelector('[data-act="part-add"]').click();
