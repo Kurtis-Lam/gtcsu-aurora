@@ -26,7 +26,8 @@ import {
   formatHkt,
   hktInputToDate,
   newFormId,
-  renderQuestions
+  renderQuestions,
+  richText
 } from './forms-core.js';
 import { hydrateImages } from './form-images-client.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
@@ -701,7 +702,7 @@ function renderMain() {
   if (editor.mode === 'preview') {
     const { content } = buildContent();
     main.innerHTML = `<div class="fm-preview form-fields">
-      <div class="fm-prev-head"><h2>${esc(content.title || 'Untitled form')}</h2>${content.description ? `<p>${esc(content.description)}</p>` : ''}</div>
+      <div class="fm-prev-head"><h2>${esc(content.title || 'Untitled form')}</h2>${content.description ? `<div class="fm-prev-desc">${richText(content.description)}</div>` : ''}</div>
       ${renderQuestions(content.fields, { disabled: true })}
       <div class="fm-prev-submit"><button class="btn btn-publish" type="button" disabled>Submit</button><span>Preview only. Nothing can be filled in or sent from here.</span></div>
     </div>`;
@@ -1248,7 +1249,7 @@ function renderQuestionView() {
     </div>
     <section class="fm-qcard">
       <h3 class="fm-qtitle">${esc(item.label)}${item.field?.required ? ' <span class="fm-req">*</span>' : ''}</h3>
-      ${item.field?.help ? `<p class="fm-qhelp">${esc(item.field.help)}</p>` : ''}
+      ${item.field?.help ? `<div class="fm-qhelp">${richText(item.field.help)}</div>` : ''}
       <div class="fm-pills"><span class="fm-pill">${esc(type)}</span><span class="fm-pill">${answered.length} response${answered.length === 1 ? '' : 's'}</span>${skipped ? `<span class="fm-pill warn">${skipped} skipped</span>` : ''}</div>
       ${chart}
       <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
@@ -1316,7 +1317,7 @@ function openResponseModal(rowId) {
   body.innerHTML = `<div class="fm-resp-wrap">
     <section class="fm-form-head">
       <h1>${esc(form.title || 'Untitled form')}</h1>
-      ${form.description ? `<p class="fm-form-desc">${esc(form.description)}</p>` : ''}
+      ${form.description ? `<div class="fm-form-desc">${richText(form.description)}</div>` : ''}
       <div class="fm-pills">${pills.join('')}</div>
       <p class="fm-who">Submitted by <b>${esc(row.name || '—')}</b>${row.email ? ` (${esc(row.email)})` : ''}</p>
     </section>
