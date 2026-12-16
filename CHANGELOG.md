@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.3.3] - 2026-12-16
+
+### Fixed
+- The admin Forms list loads again instead of staying on "Loading forms".
+- Activity logs in Forms no longer fail to display.
+
 ## [5.3.2] - 2026-12-16
 
 ### Changed
