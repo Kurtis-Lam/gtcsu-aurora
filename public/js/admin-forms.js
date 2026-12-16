@@ -34,6 +34,7 @@ import {
   formatBytes,
   groupRange,
   isFormFile,
+  fileRowHtml,
   newPartId
 } from './forms-core.js';
 import { bindFileDownloads, downloadFormFile } from './form-files-client.js';
@@ -732,9 +733,30 @@ function renderBar() {
       <button class="subtab${editor.mode === 'preview' ? ' active' : ''}" type="button" data-act="mode" data-mode="preview" role="tab" aria-selected="${editor.mode === 'preview'}">Preview</button>
     </div>
     <div class="fm-bar-actions">
+      ${statusActions(busy)}
       ${canWrite() ? `<button class="nav-btn" type="button" data-act="save"${busy ? ' disabled' : ''}>${busy ? 'Saving…' : (editor.status === 'draft' ? 'Save draft' : 'Save changes')}</button>` : '<span class="fm-hint">Read only</span>'}
       ${editor.status === 'draft' && canPublish() ? `<button class="btn btn-publish" type="button" data-act="publish"${busy ? ' disabled' : ''}>Publish</button>` : ''}
     </div>`;
+}
+
+function statusActions(busy) {
+  if (editor.isNew) return '';
+  const count = editor.responseCount;
+  const off = busy ? ' disabled' : '';
+  const button = (act, label, extra = '') => `<button class="nav-btn${extra}" type="button" data-act="${act}" data-id="${esc(editor.id)}"${off}>${label}</button>`;
+  const list = [];
+  if (canRespond()) list.push(button('responses', `Responses <span class="fm-badge">${count}</span>`));
+  if (editor.status === 'draft') {
+    if (count === 0 && canWrite()) list.push(button('delete', 'Delete draft', ' nav-btn-danger'));
+  } else if (canPublish()) {
+    if (editor.status === 'published') {
+      list.push(button('close-form', 'Close form'));
+      if (count === 0) list.push(button('unpublish', 'Revert to draft'));
+    } else {
+      list.push(button('reopen', 'Reopen form'));
+    }
+  }
+  return list.join('');
 }
 
 function currentDoc() {
@@ -912,21 +934,6 @@ function renderSide() {
   if (!side || !editor) return;
   const data = editor.data;
   const saved = !editor.isNew;
-  const count = editor.responseCount;
-  let actions = '';
-  if (saved) {
-    if (editor.status === 'draft') {
-      actions = `${canPublish() ? '<button class="btn btn-publish" type="button" data-act="publish">Publish form</button>' : ''}
-        ${count === 0 && canWrite() ? '<button class="nav-btn nav-btn-danger" type="button" data-act="delete">Delete draft</button>' : ''}`;
-    } else if (!canPublish()) {
-      actions = '';
-    } else if (editor.status === 'published') {
-      actions = `<button class="nav-btn" type="button" data-act="close-form">Close form</button>
-        ${count === 0 ? '<button class="nav-btn" type="button" data-act="unpublish">Revert to draft</button>' : ''}`;
-    } else {
-      actions = '<button class="btn btn-publish" type="button" data-act="reopen">Reopen form</button>';
-    }
-  }
   side.innerHTML = `
     <section class="fm-panel">
       <h3>Settings</h3>
@@ -943,37 +950,13 @@ function renderSide() {
       <textarea id="fm-confirmation" class="input-text" rows="3" maxlength="${LIMITS.confirmation}" data-s="confirmation" placeholder="Shown after a student submits (optional)">${esc(data.confirmation)}</textarea>
     </section>
 
-    <section class="fm-panel">
-      <h3>How it works for students</h3>
-      <ul class="fm-rules">
-        <li>They must sign in with a school email (@gtcollege.edu.hk).</li>
-        <li>One response per student. Submitted answers cannot be edited.</li>
-        <li>Submitting also subscribes them to Aurora news emails.</li>
-        <li>It stops accepting responses at the deadline or when the limit is reached.</li>
-      </ul>
-    </section>
-
     ${saved ? `<section class="fm-panel">
       <h3>Student link</h3>
       <div class="fm-row"><input class="input-text fm-link" id="fm-link" readonly value="${esc(formUrl(editor.id))}" aria-label="Student link"><button class="nav-btn sm" type="button" data-act="copy-editor-link">${ico.copy}<span>Copy</span></button></div>
       <p class="fm-hint">${editor.status === 'published' ? 'Share this link with students. It is not listed anywhere on the website.' : 'Students can only open it once the form is published.'}</p>
     </section>
 
-    <section class="fm-panel">
-      <h3>Status</h3>
-      <div class="fm-status-line">${chip({ ...currentDoc(), status: editor.status })}<span id="fm-resp-count"><b>${count}</b> response${count === 1 ? '' : 's'}</span></div>
-      <div class="fm-panel-actions">
-        ${canRespond() ? `<button class="nav-btn" type="button" data-act="responses" data-id="${esc(editor.id)}">View responses</button>` : ''}
-        ${actions}
-      </div>
-    </section>
-
-    <section class="fm-panel">
-      <h3>History</h3>
-      <p class="fm-hint" style="margin-top:0">Revision ${editor.revision}${editor.updatedByName ? ` · last edited by ${esc(editor.updatedByName)}` : ''}${editor.updatedAt ? ` · ${esc(formatHkt(editor.updatedAt))}` : ''}</p>
-      <button class="nav-btn sm" type="button" data-act="form-log">Show activity for this form</button>
-      <div id="fm-form-log" class="fm-form-log"></div>
-    </section>` : ''}`;
+` : ''}`;
   updateDeadlineHint();
   lockEditor();
 }
@@ -1078,57 +1061,6 @@ async function deleteDraft() {
   }
 }
 
-async function loadFormLog() {
-  const box = $('fm-form-log');
-  if (!box || !editor) return;
-  box.textContent = 'Loading…';
-  try {
-    box.innerHTML = formLogListHtml(await loadFormActivity(editor.id));
-  } catch (error) {
-    console.error('Could not load the form log:', error);
-    box.textContent = `Could not load activity. ${error.message}`;
-  }
-}
-
-function detailText(row) {
-  const details = row.details || {};
-  const parts = [];
-  if (Array.isArray(details.changes) && details.changes.length) parts.push(details.changes.join(' · '));
-  if (Number.isFinite(details.rows)) parts.push(`${details.rows} rows`);
-  if (!parts.length && details.title) parts.push(details.title);
-  return parts.join(' · ');
-}
-
-// -------------------------------------------------------- remote updates ----
-function onFormsChanged() {
-  if (ui.view === 'list') {
-    renderListBody();
-  } else if (ui.view === 'editor' && editor && !editor.isNew) {
-    const latest = forms.find((form) => form.id === editor.id);
-    const banner = $('fm-remote');
-    if (!latest) {
-      editor.remote = null;
-      if (banner) { banner.innerHTML = 'This form was deleted by another admin.'; banner.classList.remove('hidden'); }
-      return;
-    }
-    editor.responseCount = Number(latest.responseCount) || 0;
-    const count = $('fm-resp-count');
-    if (count) count.innerHTML = `<b>${editor.responseCount}</b> response${editor.responseCount === 1 ? '' : 's'}`;
-    if (latest.revision !== editor.revision && !editor.saving) {
-      editor.remote = latest;
-      if (banner) {
-        banner.innerHTML = `<span>${esc(latest.updatedByName || 'Another admin')} saved a newer version of this form.</span><button class="nav-btn sm" type="button" data-act="load-latest">Load latest</button>`;
-        banner.classList.remove('hidden');
-      }
-    }
-  } else if (ui.view === 'responses' && resp) {
-    resp.form = forms.find((form) => form.id === resp.formId) || resp.form;
-  } else if (ui.view === 'activity') {
-    addNewSubmissions();
-  }
-}
-
-// ---------------------------------------------------------- responses ----
 async function openResponses(id) {
   const form = forms.find((item) => item.id === id);
   if (!form || !canRespond()) return;
@@ -1239,7 +1171,7 @@ function renderResponsesBody() {
     return;
   }
 
-  head.innerHTML = '<tr><th>#</th><th>Name</th><th>Email</th><th>Submitted (HKT)</th><th></th></tr>';
+  head.innerHTML = '<tr><th>#</th><th>Student</th><th>Submitted (HKT)</th><th></th></tr>';
 
   const matchesQuery = studentSearch(resp.search || '');
   const visible = rows.map((row, index) => ({ row, index }))
@@ -1250,13 +1182,12 @@ function renderResponsesBody() {
     : `${visible.length} of ${rows.length} shown`;
 
   if (!visible.length) {
-    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="5">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
+    body.innerHTML = `<tr><td class="fm-empty-cell" colspan="4">${rows.length ? 'No responses match.' : 'No responses yet.'}</td></tr>`;
     return;
   }
   body.innerHTML = visible.map(({ row, index }) => `<tr class="fm-trow" data-rid="${esc(row.id)}">
     <td>${index + 1}</td>
-    <td><div class="fm-resp-user">${esc(row.name || '—')}</div></td>
-    <td><div class="fm-resp-email">${esc(row.email || '—')}</div></td>
+    <td><div class="fm-resp-user">${esc(row.name || '—')}</div><div class="fm-resp-email">${esc(row.email || '—')}</div></td>
     <td class="fm-resp-time">${esc(formatHkt(row.submittedAt))}</td>
     <td class="fm-resp-act"><button class="nav-btn sm" type="button" data-act="resp-view" data-rid="${esc(row.id)}">View</button></td>
   </tr>`).join('');
@@ -1369,20 +1300,43 @@ function renderQuestionView() {
   hydrateImages(box, imageToken);
 }
 
-function appendRecordedNote(box, label, valueText) {
-  const note = document.createElement('p');
-  note.className = 'fm-resp-recorded';
-  const strong = document.createElement('strong');
-  strong.textContent = valueText;
-  note.append(document.createTextNode(`${label}: `), strong);
-  box.appendChild(note);
+function answerHtml(field, answer) {
+  const value = answer?.value;
+  if (!hasValue(value)) return '<p class="fm-ans-none">No answer</p>';
+  if (Array.isArray(value)) {
+    if (value.every(isFormImageId)) return `<div class="img-grid">${imageGridHtml(value)}</div>`;
+    if (value.every(isFormFile)) return `<ul class="file-list">${value.map((file) => fileRowHtml(file, { disabled: true })).join('')}</ul>`;
+    if (value.every((entry) => entry && typeof entry === 'object')) {
+      const parts = answer.parts?.length ? answer.parts : (field?.parts || []);
+      const columns = parts.length ? parts : Object.keys(value[0]).map((id) => ({ id, label: id }));
+      return `<div class="fm-ans-scroll"><table class="fm-ans-table">
+        <thead><tr><th>#</th>${columns.map((part) => `<th>${esc(part.label)}</th>`).join('')}</tr></thead>
+        <tbody>${value.map((entry, i) => `<tr><td>${i + 1}</td>${columns.map((part) => `<td>${esc(entry[part.id] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+    return `<ul class="fm-ans-chips">${value.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`;
+  }
+  const scale = field?.type === 'scale';
+  const ends = scale ? [field.minLabel && `${field.min} = ${field.minLabel}`, field.maxLabel && `${field.max} = ${field.maxLabel}`].filter(Boolean).join(', ') : '';
+  return `<p class="fm-ans-text">${esc(value)}${scale ? ` <small>out of ${esc(field.max)}</small>` : ''}</p>${ends ? `<p class="fm-ans-note">${esc(ends)}</p>` : ''}`;
 }
 
-function appendEmptyNote(box) {
-  const note = document.createElement('p');
-  note.className = 'fm-resp-empty-note';
-  note.textContent = 'No answer';
-  box.appendChild(note);
+function answerSheet(form, row) {
+  const answers = new Map((row.answers || []).map((answer) => [answer.id, answer]));
+  const known = new Set((form.fields || []).map((field) => field.id));
+  let number = 0;
+  const item = (label, body, mark, tag = '') => `<li class="fm-ans">
+    <span class="fm-ans-num">${mark}</span>
+    <div class="fm-ans-main"><h3>${esc(label)}${tag}</h3>${body}</div>
+  </li>`;
+  const current = (form.fields || []).map((field) => {
+    if (field.type === 'section') return `<li class="fm-ans-section">${esc(field.label)}</li>`;
+    number += 1;
+    return item(field.label || 'Untitled question', answerHtml(field, answers.get(field.id)), number);
+  });
+  const removed = (row.answers || []).filter((answer) => !known.has(answer.id))
+    .map((answer) => item(answer.label || 'Removed question', answerHtml(null, answer), '×', '<span class="fm-resp-removed-tag">Removed from form</span>'));
+  return `<ol class="fm-ans-list form-fields">${current.join('')}${removed.join('')}</ol>`;
 }
 
 function openResponseModal(rowId) {
@@ -1404,93 +1358,20 @@ function openResponseModal(rowId) {
   if (nextBtn) { nextBtn.disabled = index === resp.rows.length - 1; nextBtn.dataset.rid = resp.rows[index + 1]?.id || ''; }
   $('fm-resp-dlg-sub').textContent = [row.email, formatHkt(row.submittedAt)].filter(Boolean).join(' · ');
 
-  const answerMap = new Map((row.answers || []).map((answer) => [answer.id, answer]));
-  const values = Object.fromEntries((row.answers || []).map((answer) => [answer.id, answer.value]));
-  const fieldIds = new Set((form.fields || []).map((field) => field.id));
-  const removedAnswers = (row.answers || []).filter((answer) => !fieldIds.has(answer.id));
-
-  const pills = [
-    `<span class="fm-pill">Response #${index + 1}</span>`,
-    `<span class="fm-pill">Submitted ${esc(formatHkt(row.submittedAt))}</span>`
-  ];
-  if (Number.isInteger(row.formRevision) && Number.isInteger(form.revision) && row.formRevision !== form.revision) {
-    pills.push(`<span class="fm-pill warn">Submitted on revision ${row.formRevision} (current: ${form.revision})</span>`);
-  }
-
-  const removedHtml = removedAnswers.map((answer) => {
-    const text = formatAnswer(answer.value, answer.parts);
-    return `<fieldset class="q is-answered fm-resp-removed">
-      <legend><span class="q-num">×</span><span class="q-label">${esc(answer.label || 'Removed question')}<span class="fm-resp-removed-tag">Removed from form</span></span></legend>
-      ${text ? `<p class="fm-resp-recorded"><strong>${esc(text)}</strong></p>` : '<p class="fm-resp-empty-note">No answer</p>'}
-    </fieldset>`;
-  }).join('');
+  const changed = Number.isInteger(row.formRevision) && Number.isInteger(form.revision) && row.formRevision !== form.revision;
 
   body.innerHTML = `<div class="fm-resp-wrap">
-    <section class="fm-form-head">
-      <h1>${esc(form.title || 'Untitled form')}</h1>
-      ${form.description ? `<div class="fm-form-desc">${richText(form.description)}</div>` : ''}
-      <div class="fm-pills">${pills.join('')}</div>
-      <p class="fm-who">Submitted by <b>${esc(row.name || '—')}</b>${row.email ? ` (${esc(row.email)})` : ''}</p>
-    </section>
-    <form class="fm-resp-form" novalidate>
-      <div class="form-fields fm-resp-view">${renderQuestions(form.fields, { values, disabled: true })}${removedHtml}</div>
-      <div class="fm-resp-actions">
-        <button class="fm-resp-return-btn" type="button" data-act="resp-close">${ico.back}<span>Return to responses</span></button>
-      </div>
-    </form>
+    <p class="fm-ans-form">${esc(form.title || 'Untitled form')}</p>
+    ${changed ? `<p class="fm-ans-warn">Submitted on revision ${row.formRevision}. The form is now on revision ${form.revision}.</p>` : ''}
+    ${answerSheet(form, row)}
+    <div class="fm-resp-actions">
+      <button class="fm-resp-return-btn" type="button" data-act="resp-close">${ico.back}<span>Return to responses</span></button>
+    </div>
   </div>`;
-
-  body.querySelector('.fm-resp-form')?.addEventListener('submit', (event) => event.preventDefault());
-
-  for (const field of form.fields || []) {
-    if (field.type === 'section') continue;
-    const box = body.querySelector(`.q[data-qid="${CSS.escape(field.id)}"]`);
-    if (!box) continue;
-    const raw = answerMap.get(field.id)?.value;
-    const hasAnswer = Array.isArray(raw) ? raw.length > 0 : String(raw ?? '').trim() !== '';
-    box.classList.toggle('is-answered', hasAnswer);
-    box.classList.toggle('is-empty', !hasAnswer);
-
-    if (!hasAnswer) {
-      box.querySelector('.img-faux')?.remove();
-      box.querySelector('.file-faux')?.remove();
-      box.querySelector('.grp')?.remove();
-      if (field.type === 'short' || field.type === 'paragraph') {
-        const control = box.querySelector('input, textarea');
-        if (control) control.placeholder = 'No answer';
-      } else if (field.type === 'dropdown') {
-        const blank = box.querySelector('select option[value=""]');
-        if (blank) blank.textContent = 'No answer';
-      } else {
-        appendEmptyNote(box);
-      }
-      continue;
-    }
-
-    if (field.type === 'group') {
-      const stored = answerMap.get(field.id)?.parts || [];
-      const current = new Set((field.parts || []).map((part) => part.id));
-      if (stored.some((part) => !current.has(part.id))) appendRecordedNote(box, 'Recorded answer (boxes changed since)', formatAnswer(raw, stored));
-    } else if (field.type === 'radio') {
-      if (!box.querySelector('input:checked')) appendRecordedNote(box, 'Recorded answer (option no longer in form)', String(raw));
-    } else if (field.type === 'dropdown') {
-      const select = box.querySelector('select');
-      if (select && select.value !== String(raw)) appendRecordedNote(box, 'Recorded answer (option no longer in form)', String(raw));
-    } else if (field.type === 'checkbox') {
-      const matched = new Set([...box.querySelectorAll('input:checked')].map((input) => input.value));
-      const missing = (Array.isArray(raw) ? raw : []).filter((item) => !matched.has(item));
-      if (missing.length) appendRecordedNote(box, `Recorded option${missing.length === 1 ? '' : 's'} no longer in form`, missing.join(', '));
-    } else if (field.type === 'scale') {
-      if (!box.querySelector('input:checked')) appendRecordedNote(box, 'Recorded rating', String(raw));
-    }
-  }
 
   hydrateImages(body, imageToken);
   document.body.classList.add('fm-modal-open');
   if (!dialog.open) dialog.showModal();
-  body.querySelectorAll('textarea.in').forEach((area) => {
-    if (area.scrollHeight > area.clientHeight) area.style.height = `${area.scrollHeight + 4}px`;
-  });
   body.scrollTop = 0;
   $('fm-resp-back-top')?.focus();
 }
@@ -1751,7 +1632,6 @@ async function onClick(event) {
       updateDeadlineHint();
       markDirty();
       break;
-    case 'form-log': loadFormLog(); break;
     case 'load-latest': {
       const latest = forms.find((form) => form.id === editor.id);
       if (latest) openEditor(editorFromDoc(latest));
