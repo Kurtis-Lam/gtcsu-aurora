@@ -3,7 +3,7 @@ import { API_BASE, apiFetch } from '/js/api-config.js';
 import { doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {
-  FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers,
+  FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers, richText,
   validateAnswers, showErrors
 } from '/js/forms-core.js';
 import { bindImageUploads, pendingImageFields } from '/js/form-images-client.js';
@@ -246,7 +246,7 @@ function renderForm(values) {
     <div id="banner-slot"></div>
     <section class="card form-head">
       <h1>${escapeHtml(form.title)}</h1>
-      ${form.description ? `<p class="form-desc">${escapeHtml(form.description)}</p>` : ''}
+      ${form.description ? `<div class="form-desc">${richText(form.description)}</div>` : ''}
       ${pillsHtml(form, status)}
       <p class="who">${escapeHtml(t('signedInAs'))} <b>${escapeHtml(state.user.email || '')}</b></p>
     </section>
