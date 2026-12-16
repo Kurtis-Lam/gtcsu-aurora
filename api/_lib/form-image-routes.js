@@ -7,12 +7,15 @@ import { cloudinaryClient } from './cloudinary-gallery.js';
 import {
   ALLOWED_FORMATS, UID_PATTERN, uploadFolder, fetchCloudinaryImage, parseFormImageId, signedFormImageUrl
 } from './form-image-uploads.js';
+import {
+  FILE_TYPES, MAX_FILE_BYTES, fileKind, parseFormFileId, signedFileDownloadUrl, storedFileName
+} from './form-file-uploads.js';
 
 const FORM_ID = /^[a-z0-9]{12}$/;
 const FIELD_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 // Called by api/sign-upload.js when the request carries a formId.
-// Returns a signed Cloudinary upload payload for one student image.
+// Returns a signed Cloudinary upload payload for one student image or file.
 export async function signFormUpload(req, res, payload) {
   try {
     const user = await verifySchoolUser(bearerToken(req));
@@ -50,9 +53,10 @@ export async function signFormUpload(req, res, payload) {
       return res.status(409).json({ error: 'You have already submitted this form.', code: 'ALREADY_SUBMITTED' });
     }
     const field = (Array.isArray(form.fields) ? form.fields : []).find((item) => item?.id === fieldId);
-    if (!field || field.type !== 'image') {
-      return res.status(400).json({ error: 'This question does not accept images.', code: 'INVALID_INPUT' });
+    if (!field || (field.type !== 'image' && field.type !== 'file')) {
+      return res.status(400).json({ error: 'This question does not accept uploads.', code: 'INVALID_INPUT' });
     }
+    if (field.type === 'file') return signFileField(res, payload, user);
 
     const folder = uploadFolder(formId, user.uid);
     const params = {
@@ -82,7 +86,35 @@ export async function signFormUpload(req, res, payload) {
   }
 }
 
-// Called by api/photo-image.js when the request carries a publicId.
+function signFileField(res, payload, user) {
+  const { formId, fileName, fileSize, asRaw } = payload;
+  if (typeof fileName !== 'string' || !fileName.trim() || fileName.length > 1000) {
+    return res.status(400).json({ error: 'Invalid file name.', code: 'INVALID_INPUT' });
+  }
+  const resourceType = asRaw === true ? 'raw' : fileKind(fileName);
+  if (!Number.isInteger(fileSize) || fileSize < 1 || fileSize > MAX_FILE_BYTES[resourceType]) {
+    return res.status(400).json({ error: 'This file is too large.', code: 'INVALID_INPUT' });
+  }
+  const folder = uploadFolder(formId, user.uid);
+  const params = {
+    timestamp: Math.round(Date.now() / 1000),
+    folder,
+    public_id: `file_${randomUUID().replace(/-/g, '')}/${storedFileName(fileName, resourceType, user.email)}`,
+    overwrite: false,
+    type: 'authenticated'
+  };
+  const signature = cloudinaryClient.utils.api_sign_request(params, process.env.CLOUDINARY_API_SECRET);
+  return res.status(200).json({
+    ...params,
+    signature,
+    resourceType,
+    publicId: `${folder}/${params.public_id}`,
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+    apiKey: process.env.CLOUDINARY_API_KEY
+  });
+}
+
+// Called by api/photo-image.js when the request carries a publicId or fileId.
 // Admins who may view responses can open any form image; students only their own.
 export async function serveFormImage(req, res) {
   try {
@@ -100,6 +132,15 @@ export async function serveFormImage(req, res) {
     }
 
     const url = new URL(req.url, 'https://aurora.invalid');
+    const fileId = url.searchParams.get('fileId');
+    if (fileId !== null) {
+      const file = parseFormFileId(fileId);
+      const kind = url.searchParams.get('rt');
+      const format = url.searchParams.get('format') || '';
+      if (!file || !FILE_TYPES.includes(kind) || !/^[A-Za-z0-9]{0,10}$/.test(format)) return res.status(400).json({ error: 'Invalid file.' });
+      if (!reviewer && file.uid !== viewer.uid) return res.status(403).json({ error: 'You can only download your own files.' });
+      return res.status(200).json({ url: signedFileDownloadUrl(fileId, kind, format) });
+    }
     const publicId = url.searchParams.get('publicId');
     const variant = url.searchParams.get('variant') || 'thumb';
     if (!['thumb', 'view'].includes(variant)) return res.status(400).json({ error: 'Invalid image variant.' });
