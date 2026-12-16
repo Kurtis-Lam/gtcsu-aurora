@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.3.2] - 2026-12-16
+
+### Changed
+- Each response now opens as a clear list of questions and answers instead of a greyed-out copy of the form.
+- The response list is easier to read, with each student's name and email together.
+- Edit, Responses, Copy link and Activity log sit on one line on every form card.
+- Responses, Close form, Reopen form, Revert to draft and Delete draft are now in the top bar of the form editor.
+
+### Removed
+- The "How it works for students", "Status" and "History" panels in the form editor.
+
 ## [5.3.1] - 2026-12-16
 
 ### Changed
