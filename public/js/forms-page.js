@@ -4,9 +4,10 @@ import { doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.2
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {
   FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers, richText,
-  validateAnswers, showErrors
+  validateAnswers, showErrors, bindGroups
 } from '/js/forms-core.js';
 import { bindImageUploads, pendingImageFields } from '/js/form-images-client.js';
+import { bindFileUploads, pendingFileFields } from '/js/form-files-client.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -267,6 +268,8 @@ function renderForm(values) {
   });
   formEl.addEventListener('submit', handleSubmit);
   bindImageUploads(formEl, { formId: state.formId, getToken, getLang: () => state.lang });
+  bindFileUploads(formEl, { formId: state.formId, getToken, getLang: () => state.lang });
+  bindGroups(formEl);
   scheduleCloseCheck(status.deadlineMs);
 }
 
@@ -280,7 +283,7 @@ function showBanner(message, { error = false, reload = false } = {}) {
 
 function lockForm() {
   $('submit-btn')?.setAttribute('disabled', '');
-  $('the-form')?.querySelectorAll('input, textarea, select, .img-remove').forEach((control) => { control.disabled = true; });
+  $('the-form')?.querySelectorAll('input, textarea, select, .img-remove, .file-remove, .grp-add, .grp-del').forEach((control) => { control.disabled = true; });
 }
 
 function scheduleCloseCheck(deadlineMs) {
@@ -365,7 +368,7 @@ async function handleSubmit(event) {
   const form = state.form;
   const answers = collectAnswers(formEl, form.fields);
   const errors = validateAnswers(form.fields, answers);
-  for (const id of pendingImageFields(formEl)) errors[id] = 'uploading';
+  for (const id of [...pendingImageFields(formEl), ...pendingFileFields(formEl)]) errors[id] = 'uploading';
   const first = showErrors(formEl, errors, state.lang);
   if (first) {
     showBanner(t('fixErrors'), { error: true });
