@@ -9,7 +9,8 @@ import { serveFormImage } from './_lib/form-image-routes.js';
 export default async function handler(req, res) {
   if (!guard(req, res, 'GET')) return;
   if (!(await verifyRequestAppCheck(req, res))) return;
-  if (new URL(req.url, 'https://aurora.invalid').searchParams.has('publicId')) return serveFormImage(req, res);
+  const params = new URL(req.url, 'https://aurora.invalid').searchParams;
+  if (params.has('publicId') || params.has('fileId')) return serveFormImage(req, res);
 
   try {
     const session = await authenticateGalleryUser(bearerToken(req));
