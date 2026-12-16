@@ -34,4 +34,4 @@ Describe only changes actually made. Do not include secrets or personal data.
 
 - Output only the modified files, keeping their repository paths, and a comment-free `git_commands.txt`. Include `VERSION.txt` and `CHANGELOG.md` when the version was bumped.
 - In `git_commands.txt`, for each file put `git add <file>` then `git commit` with a detailed message for that file. No co-author or session tags.
-- End with a single `git push`, so the release is built from the complete change.
+- End with `git pull --rebase` and then a single `git push`, so the release is built from the complete change. The release workflow pushes a version-sync commit to `main` after every push, so the remote is always ahead of the local copy and a plain `git push` is rejected.
