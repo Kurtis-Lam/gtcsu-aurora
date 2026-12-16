@@ -758,8 +758,12 @@
                 <button class="adm-close" id="adm-close" type="button" aria-label="Close">&times;</button>
               </div>
               <div class="adm-dialog-body">
-                <input id="adm-email" class="input-text" type="email" autocomplete="off"
-                  placeholder="Google account email" aria-label="Google account email">
+                <div id="adm-emails" class="adm-emails">
+                  <span id="adm-chips" class="adm-chips"></span>
+                  <input id="adm-email" type="text" inputmode="email" autocomplete="off" autocapitalize="off"
+                    spellcheck="false" enterkeyhint="enter" placeholder="Add emails, press Enter"
+                    aria-label="Google account emails">
+                </div>
                 <div class="adm-pick-head">
                   <p class="chart-sub">Turn on a panel to let them view it, then pick what they can do.</p>
                   <div class="adm-pick-actions">
