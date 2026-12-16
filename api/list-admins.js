@@ -76,26 +76,47 @@ async function backfillDownloadActions(db, apply) {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const MAX_ADD = 20;
+
+// An email with no account yet gets one created for it. Signing in with Google
+// later links to that account, so the access is already in place.
+async function addAdmin({ auth, db }, actor, email, access) {
+  if (!EMAIL_PATTERN.test(email) || email.length > 254) throw new AccessError('Not a valid email address.');
+  let user;
+  try {
+    user = await auth.getUserByEmail(email);
+  } catch (err) {
+    if (err?.code !== 'auth/user-not-found') throw err;
+    user = await auth.createUser({ email, emailVerified: true });
+  }
+  if (user.customClaims?.admin === true) throw new AccessError('Already an admin. Use Edit to change access.', 409);
+  const neverSignedIn = !user.providerData?.length && user.emailVerified === true && user.disabled !== true;
+  if (!neverSignedIn) assertCanBeAdmin(user);
+  await changeAccess({ auth, db, actor, action: 'admin.add', user, access, revokeSessions: false });
+}
+
 async function manageAdmin(res, { auth, db }, caller, payload) {
   const action = payload.action;
   const actor = { uid: caller.uid, email: caller.email, name: caller.name, source: 'website' };
 
   if (action === 'add') {
-    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
-    if (!EMAIL_PATTERN.test(email) || email.length > 254) throw new AccessError('Enter a valid email address.');
+    const list = Array.isArray(payload.emails) ? payload.emails : [];
+    const emails = [...new Set(list.map((e) => (typeof e === 'string' ? e.trim().toLowerCase() : '')).filter(Boolean))];
+    if (!emails.length) throw new AccessError('Add at least one email address.');
+    if (emails.length > MAX_ADD) throw new AccessError(`Add up to ${MAX_ADD} emails at a time.`);
     const access = normaliseAccess(payload);
-    let user;
-    try {
-      user = await auth.getUserByEmail(email);
-    } catch (err) {
-      if (err?.code === 'auth/user-not-found') throw new AccessError('No account with that email yet. Ask them to sign in once with Google on the admin page, then add them.', 404);
-      throw err;
+    const added = [];
+    const failed = [];
+    for (const email of emails) {
+      try {
+        await addAdmin({ auth, db }, actor, email, access);
+        added.push(email);
+      } catch (err) {
+        console.error('admin add error:', err?.code || '', err.message);
+        failed.push({ email, error: err instanceof AccessError ? err.message : 'Could not add this email.' });
+      }
     }
-    assertCanBeAdmin(user);
-    if (user.customClaims?.admin === true) throw new AccessError('This account is already an admin. Use Edit to change its access.', 409);
-    // The person is not an admin yet, so there is no session to revoke.
-    const result = await changeAccess({ auth, db, actor, action: 'admin.add', user, access, revokeSessions: false });
-    return res.status(200).json({ ok: true, access: result.after });
+    return res.status(200).json({ ok: true, added, failed });
   }
 
   if (action !== 'update' && action !== 'remove') throw new AccessError('Unknown action.');
