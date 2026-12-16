@@ -6775,3 +6775,62 @@ body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"
     opacity: 1;
   }
 }
+
+.adm-emails {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 10px;
+  cursor: text;
+}
+
+.adm-emails[hidden] {
+  display: none;
+}
+
+.adm-emails:focus-within {
+  border-color: currentColor;
+}
+
+.adm-chips {
+  display: contents;
+}
+
+.adm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 6px 3px 12px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 999px;
+  overflow-wrap: anywhere;
+}
+
+.adm-chip.bad {
+  border-color: #e5484d;
+  color: #e5484d;
+}
+
+.adm-chip button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.adm-emails input {
+  flex: 1 1 180px;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 0;
+}
