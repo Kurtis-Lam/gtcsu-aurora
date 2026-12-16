@@ -4758,7 +4758,7 @@ body.fm-modal-open * {
   overflow-wrap: anywhere;
 }
 
-.fm-prev-head p {
+.fm-prev-head .fm-prev-desc {
   margin-top: 8px;
   color: rgba(223, 246, 242, 0.68);
   white-space: pre-wrap;
@@ -6833,4 +6833,12 @@ body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"
   color: inherit;
   font: inherit;
   padding: 4px 0;
+}
+
+.fm-prev-desc .rt-list,
+.fm-qhelp .rt-list,
+.fm-form-desc .rt-list {
+  margin: 4px 0;
+  padding-left: 1.3em;
+  list-style: disc;
 }
