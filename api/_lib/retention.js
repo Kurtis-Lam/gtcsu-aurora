@@ -73,15 +73,18 @@ function formClosedAt(form, now) {
 
 async function deleteFormImages(formId) {
     const prefix = `aurora/forms/${formId}/`;
-    for (let page = 0; page < 20; page += 1) {
-        const result = await withTimeout(
-            cloudinaryClient.api.delete_resources_by_prefix(prefix, { type: 'authenticated', resource_type: 'image' }),
-            STEP_TIMEOUT_MS,
-            'form image delete'
-        );
-        if (!result?.partial) return;
+    for (const resourceType of ['image', 'video', 'raw']) {
+        let done = false;
+        for (let page = 0; page < 20 && !done; page += 1) {
+            const result = await withTimeout(
+                cloudinaryClient.api.delete_resources_by_prefix(prefix, { type: 'authenticated', resource_type: resourceType }),
+                STEP_TIMEOUT_MS,
+                'form upload delete'
+            );
+            done = !result?.partial;
+        }
+        if (!done) throw new Error(`Form uploads under ${prefix} are not fully deleted yet`);
     }
-    throw new Error(`Form images under ${prefix} are not fully deleted yet`);
 }
 
 async function purgeForms(db, cutoff, outOfTime, report) {
