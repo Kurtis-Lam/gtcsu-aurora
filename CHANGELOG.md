@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.3.1] - 2026-12-16
+
+### Changed
+- The form builder has cleaner question cards with labelled boxes and no coloured side border.
+- The form description and each question's description now have much larger text boxes.
+- Question types are now hidden until you press "Add question".
+
+### Fixed
+- The question list in the form builder no longer scrolls inside its own small box.
+
 ## [5.3.0] - 2026-12-16
 
 ### Added
