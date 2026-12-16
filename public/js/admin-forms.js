@@ -379,6 +379,13 @@ function cardLogHtml(id) {
   return formLogListHtml(entry.rows);
 }
 
+function detailText(row) {
+  const details = row.details || {};
+  const parts = Array.isArray(details.changes) ? [...details.changes] : [];
+  if (Number.isInteger(details.rows)) parts.push(`${details.rows} response${details.rows === 1 ? '' : 's'}`);
+  return parts.join('; ');
+}
+
 function formLogListHtml(rows) {
   return rows.length
     ? `<ol class="fm-log-list">${rows.map((row) => `<li><b>${esc(ACTION_LABELS[row.action] || row.action)}</b><span>${esc(row.actorName || row.actorEmail)} · ${esc(formatHkt(row.createdAt))}</span>${detailText(row) ? `<em>${esc(detailText(row))}</em>` : ''}</li>`).join('')}</ol>`
@@ -1074,19 +1081,22 @@ async function openResponses(id) {
   await loadResponses();
 }
 
-async function loadResponses() {
+async function loadResponses({ quiet = false } = {}) {
   if (!resp) return;
   const target = resp;
-  target.rows = null;
-  target.error = '';
-  renderResponsesBody();
+  if (!quiet) {
+    target.rows = null;
+    target.error = '';
+    renderResponsesBody();
+  }
   try {
     const snapshot = await getDocs(query(collection(ctx.db, 'forms', target.formId, 'responses'), orderBy('submittedAt', 'asc'), limit(2000)));
     if (resp !== target) return;
     target.rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    target.error = '';
   } catch (error) {
     console.error('Could not load responses:', error);
-    if (resp !== target) return;
+    if (resp !== target || (quiet && target.rows)) return;
     target.error = error.message || 'Unknown error';
   }
   renderResponsesBody();
@@ -1916,6 +1926,44 @@ function refreshStatusColours() {
   else if (ui.view === 'responses' && resp) {
     const holder = document.querySelector('.fm-bar-title .fm-chip');
     if (holder) holder.outerHTML = chip(resp.form);
+  }
+}
+
+function showRemoteNotice(message, canLoad) {
+  const notice = $('fm-remote');
+  if (!notice) return;
+  notice.classList.toggle('hidden', !message);
+  notice.innerHTML = message
+    ? `<span>${esc(message)}</span>${canLoad ? '<button class="nav-btn sm" type="button" data-act="load-latest">Discard my edits and load latest</button>' : ''}`
+    : '';
+}
+
+function onFormsChanged() {
+  if (ui.view === 'list') {
+    renderListBody();
+  } else if (ui.view === 'editor' && editor && !editor.isNew && !editor.saving) {
+    const latest = forms.find((form) => form.id === editor.id);
+    if (!latest) {
+      showRemoteNotice('This form was deleted by another admin.', false);
+      return;
+    }
+    editor.responseCount = countOf(latest);
+    renderBar();
+    if (latest.revision > editor.revision) {
+      showRemoteNotice(`This form was saved${latest.updatedByName ? ` by ${latest.updatedByName}` : ''} after you opened it.`, true);
+    }
+  } else if (ui.view === 'responses' && resp) {
+    const latest = forms.find((form) => form.id === resp.formId);
+    if (!latest) return;
+    const countChanged = countOf(latest) !== countOf(resp.form);
+    resp.form = latest;
+    const holder = document.querySelector('.fm-bar-title .fm-chip');
+    if (holder) holder.outerHTML = chip(latest);
+    if (countChanged) loadResponses({ quiet: true });
+    else renderResponsesBody();
+  } else if (ui.view === 'activity') {
+    renderLogs();
+    addNewSubmissions();
   }
 }
 
