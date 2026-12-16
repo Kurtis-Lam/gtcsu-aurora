@@ -17,7 +17,15 @@ export const LIMITS = {
   short: 500,
   paragraph: 3000,
   maxResponses: 100000,
-  maxImages: 5
+  maxImages: 5,
+  maxFiles: 5,
+  parts: 10,
+  partLabel: 80,
+  partValue: 200,
+  entries: 30,
+  entryName: 40,
+  mediaBytes: 100 * 1024 * 1024,
+  rawBytes: 10 * 1024 * 1024
 };
 
 export const FIELD_TYPES = {
@@ -29,6 +37,8 @@ export const FIELD_TYPES = {
   scale: { name: 'Linear scale', hint: 'Rate on a number scale' },
   date: { name: 'Date', hint: 'Pick a calendar date' },
   image: { name: 'Image upload', hint: 'Students upload photos or screenshots' },
+  file: { name: 'File upload', hint: 'Any file: MP3, MP4, PDF and more' },
+  group: { name: 'Group entries', hint: 'Several people or items, each with its own boxes' },
   section: { name: 'Title & text', hint: 'A heading with no answer', display: true }
 };
 
@@ -36,6 +46,26 @@ export const FIELD_TYPES = {
 export const IMAGE_ID_RE = /^aurora\/forms\/[a-z0-9]{12}\/[A-Za-z0-9_-]{1,128}\/img_[a-f0-9]{32}$/;
 export const isFormImageId = (value) => typeof value === 'string' && IMAGE_ID_RE.test(value);
 export const imageLimit = (field) => (Number.isInteger(field?.maxImages) ? Math.min(LIMITS.maxImages, Math.max(1, field.maxImages)) : 1);
+
+export const FILE_ID_RE = /^aurora\/forms\/[a-z0-9]{12}\/[A-Za-z0-9_-]{1,128}\/file_[a-f0-9]{32}\/[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N}._-]{0,159}$/u;
+export const isFormFile = (value) => Boolean(value) && typeof value === 'object' && typeof value.id === 'string' && FILE_ID_RE.test(value.id);
+export const fileLimit = (field) => (Number.isInteger(field?.maxFiles) ? Math.min(LIMITS.maxFiles, Math.max(1, field.maxFiles)) : 1);
+const MEDIA_EXT = new Set(['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'aif', 'aiff', 'wma', 'mp4', 'm4v', 'mov', 'webm', 'avi', 'mkv', '3gp', 'wmv', 'flv', 'mpeg', 'mpg']);
+export const fileExtension = (name) => (/\.([A-Za-z0-9]{1,10})$/.exec(String(name || ''))?.[1] || '').toLowerCase();
+export const fileKind = (name) => (MEDIA_EXT.has(fileExtension(name)) ? 'video' : 'raw');
+export const fileByteLimit = (kind) => (kind === 'video' ? LIMITS.mediaBytes : LIMITS.rawBytes);
+export function formatBytes(bytes) {
+  const size = Number(bytes) || 0;
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+  return `${Number((size / 1024 / 1024).toFixed(1))} MB`;
+}
+
+export function groupRange(field) {
+  const clamp = (value, low, fallback) => (Number.isInteger(value) ? Math.min(LIMITS.entries, Math.max(low, value)) : fallback);
+  const min = clamp(field?.minEntries, 1, 1);
+  return { min, max: clamp(field?.maxEntries, min, Math.max(min, 4)) };
+}
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -113,11 +143,21 @@ export const newFormId = () => randomString(12, ALPHABET);
 export const newFieldId = () => 'q' + randomString(9, ALPHABET);
 export const formUrl = (id) => `${SITE_ORIGIN}/forms/${id}`;
 
+export const newPartId = () => 'p' + randomString(6, ALPHABET);
+export const defaultGroup = () => ({
+  entryName: 'Member',
+  minEntries: 1,
+  maxEntries: 4,
+  parts: ['Name', 'Class', 'Class number'].map((label) => ({ id: newPartId(), label }))
+});
+
 export function defaultField(type) {
   const field = { id: newFieldId(), type, label: '', help: '', required: false };
   if (FIELD_TYPES[type]?.choices) field.options = ['Option 1'];
   if (type === 'scale') Object.assign(field, { min: 1, max: 5, minLabel: '', maxLabel: '' });
   if (type === 'image') field.maxImages = 1;
+  if (type === 'file') field.maxFiles = 1;
+  if (type === 'group') Object.assign(field, defaultGroup());
   return field;
 }
 
@@ -186,6 +226,17 @@ export function checkDefinition(form) {
     if (field.type === 'image' && !(Number.isInteger(field.maxImages) && field.maxImages >= 1 && field.maxImages <= LIMITS.maxImages)) {
       problems.push({ fieldId: field.id, message: `Question ${n} has an invalid image limit.` });
     }
+    if (field.type === 'file' && !(Number.isInteger(field.maxFiles) && field.maxFiles >= 1 && field.maxFiles <= LIMITS.maxFiles)) {
+      problems.push({ fieldId: field.id, message: `Question ${n} has an invalid file limit.` });
+    }
+    if (field.type === 'group') {
+      const labels = (field.parts || []).map((part) => String(part.label || '').trim()).filter(Boolean);
+      if (!labels.length) problems.push({ fieldId: field.id, message: `Question ${n} needs at least one box to fill in.` });
+      else if (new Set(labels).size !== labels.length) problems.push({ fieldId: field.id, message: `Question ${n} has two boxes with the same name.` });
+      if (!(field.minEntries >= 1 && field.maxEntries >= field.minEntries && field.maxEntries <= LIMITS.entries)) {
+        problems.push({ fieldId: field.id, message: `Question ${n} has an invalid number of entries.` });
+      }
+    }
     if (field.type === 'scale' && !(Number.isInteger(field.min) && Number.isInteger(field.max) && field.max > field.min)) {
       problems.push({ fieldId: field.id, message: `Question ${n} has an invalid scale.` });
     }
@@ -197,6 +248,10 @@ export function checkDefinition(form) {
 const UI = {
   en: {
     required: 'Required', choose: 'Choose…', optional: 'Optional',
+    grpEntry: 'Entry', grpAdd: 'Add {name}', grpRemove: 'Remove', grpRange: '{min} to {max} allowed', grpExact: '{min} needed',
+    fileAdd: 'Add file', fileAddMore: 'Add another file', fileHint: 'Any file type · up to {n} · audio and video {media}, other files {raw}',
+    fileRemove: 'Remove file', fileDownload: 'Download', filePreview: 'Students will upload files here (up to {n}).',
+    fileErrSize: 'This file is too large ({max} maximum).', fileErrEmpty: 'This file is empty.',
     imgAdd: 'Add image', imgAddMore: 'Add another image', imgHint: 'JPG, PNG or WebP · up to {n}',
     imgRemove: 'Remove image', imgOpen: 'Open image', imgUploading: 'Uploading…', imgPreview: 'Students will upload images here (up to {n}).',
     imgErrType: 'Only JPG, PNG or WebP images are allowed.', imgErrSize: 'This image is too large (10 MB maximum).',
@@ -208,12 +263,18 @@ const UI = {
       required: 'This question is required.',
       too_long: 'This answer is too long.',
       invalid: 'Please choose a valid answer.',
-      uploading: 'Please wait for the image to finish uploading.',
-      upload_missing: 'An image did not upload properly. Remove it and add it again.'
+      uploading: 'Please wait for the upload to finish.',
+      upload_missing: 'A file did not upload properly. Remove it and add it again.',
+      group_incomplete: 'Fill in every box for each entry, or remove the entry.',
+      group_count: 'The number of entries is outside the allowed range.'
     }
   },
   zh: {
     required: '必填', choose: '請選擇…', optional: '選填',
+    grpEntry: '項目', grpAdd: '新增{name}', grpRemove: '移除', grpRange: '請填寫 {min} 至 {max} 項', grpExact: '請填寫 {min} 項',
+    fileAdd: '新增檔案', fileAddMore: '再新增一個檔案', fileHint: '任何檔案類型 · 最多 {n} 個 · 音訊及影片上限 {media}，其他檔案 {raw}',
+    fileRemove: '移除檔案', fileDownload: '下載', filePreview: '學生會在此上載檔案（最多 {n} 個）。',
+    fileErrSize: '檔案太大（上限 {max}）。', fileErrEmpty: '檔案是空白的。',
     imgAdd: '新增圖片', imgAddMore: '再新增一張圖片', imgHint: 'JPG、PNG 或 WebP · 最多 {n} 張',
     imgRemove: '移除圖片', imgOpen: '開啟圖片', imgUploading: '上載中……', imgPreview: '學生會在此上載圖片（最多 {n} 張）。',
     imgErrType: '只接受 JPG、PNG 或 WebP 圖片。', imgErrSize: '圖片太大（上限 10 MB）。',
@@ -225,8 +286,10 @@ const UI = {
       required: '此題必須回答。',
       too_long: '答案太長。',
       invalid: '請選擇有效的答案。',
-      uploading: '請等待圖片上載完成。',
-      upload_missing: '有圖片未能正確上載。請移除後重新新增。'
+      uploading: '請等待上載完成。',
+      upload_missing: '有檔案未能正確上載。請移除後重新新增。',
+      group_incomplete: '請填妥每一項的所有欄位，或移除該項。',
+      group_count: '項目數量不在允許範圍內。'
     }
   }
 };
@@ -256,6 +319,85 @@ function renderImageControl(field, value, disabled, lang) {
       <span class="img-hint">${escapeHtml(text.imgHint.replace('{n}', max))}</span>
     </div>
     <p class="img-note" role="status" hidden></p>
+  </div>`;
+}
+
+function renderGroupControl(field, value, disabled, lang) {
+  const text = uiText(lang);
+  const { min, max } = groupRange(field);
+  const parts = Array.isArray(field.parts) ? field.parts : [];
+  const given = Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : [];
+  const count = disabled && given.length ? given.length : Math.min(max, Math.max(min, given.length));
+  const name = String(field.entryName || '').trim() || text.grpEntry;
+  const entries = Array.from({ length: count }, (_, index) => `<div class="grp-entry" role="group">
+      <div class="grp-head"><span class="grp-title">${escapeHtml(name)} <b>${index + 1}</b></span>${disabled ? '' : `<button type="button" class="grp-del">${escapeHtml(text.grpRemove)}</button>`}</div>
+      <div class="grp-parts">${parts.map((part) => `<label class="grp-part"><span>${escapeHtml(part.label)}</span><input class="in" type="text" data-part="${escapeHtml(part.id)}" maxlength="${LIMITS.partValue}" autocomplete="off" value="${escapeHtml(given[index]?.[part.id] ?? '')}"${disabled ? ' disabled' : ''}></label>`).join('')}</div>
+    </div>`).join('');
+  const range = (min === max ? text.grpExact : text.grpRange).replace('{min}', min).replace('{max}', max);
+  return `<div class="grp" data-min="${min}" data-max="${max}">
+    <div class="grp-list">${entries}</div>
+    <div class="grp-actions">${disabled ? '' : `<button type="button" class="grp-add">+ ${escapeHtml(text.grpAdd.replace('{name}', name))}</button>`}<span class="grp-hint">${escapeHtml(range)}</span></div>
+  </div>`;
+}
+
+export function bindGroups(root) {
+  const refresh = (group) => {
+    const min = Number(group.dataset.min) || 1;
+    const max = Number(group.dataset.max) || min;
+    const entries = group.querySelectorAll('.grp-entry');
+    entries.forEach((entry, index) => {
+      entry.querySelector('.grp-title b').textContent = index + 1;
+      entry.querySelector('.grp-del').hidden = entries.length <= min;
+    });
+    group.querySelector('.grp-add').hidden = entries.length >= max;
+  };
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest?.('.grp-add, .grp-del');
+    if (!button) return;
+    const group = button.closest('.grp');
+    const list = group.querySelector('.grp-list');
+    if (button.classList.contains('grp-add')) {
+      if (list.children.length >= Number(group.dataset.max)) return;
+      const copy = list.lastElementChild.cloneNode(true);
+      copy.querySelectorAll('input').forEach((input) => { input.value = ''; });
+      list.appendChild(copy);
+      copy.querySelector('input')?.focus();
+    } else {
+      button.closest('.grp-entry').remove();
+    }
+    refresh(group);
+    group.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  root.querySelectorAll('.grp').forEach((group) => { if (group.querySelector('.grp-add')) refresh(group); });
+}
+
+export function fileRowHtml(file, { disabled = false, lang = 'en' } = {}) {
+  const text = uiText(lang);
+  const extension = fileExtension(file.name) || 'file';
+  return `<li class="file-item" data-state="done" data-fid="${escapeHtml(file.id || '')}" data-name="${escapeHtml(file.name)}" data-size="${Number(file.size) || 0}" data-rt="${escapeHtml(file.rt || '')}" data-format="${escapeHtml(file.format || '')}">
+    <span class="file-ext">${escapeHtml(extension.slice(0, 4))}</span>
+    <span class="file-info"><b>${escapeHtml(file.name)}</b><span class="file-size">${escapeHtml(formatBytes(file.size))}</span></span>
+    ${disabled
+      ? `<button type="button" class="file-download">${escapeHtml(text.fileDownload)}</button>`
+      : `<button type="button" class="file-remove" aria-label="${escapeHtml(text.fileRemove)}">×</button>`}
+  </li>`;
+}
+
+function renderFileControl(field, value, disabled, lang) {
+  const text = uiText(lang);
+  const max = fileLimit(field);
+  const files = (Array.isArray(value) ? value : []).filter(isFormFile);
+  const rows = files.map((file) => fileRowHtml(file, { disabled, lang })).join('');
+  if (disabled) {
+    return files.length
+      ? `<div class="file-up"><ul class="file-list">${rows}</ul></div>`
+      : `<div class="file-up file-faux">${escapeHtml(text.filePreview.replace('{n}', max))}</div>`;
+  }
+  const hint = text.fileHint.replace('{n}', max).replace('{media}', formatBytes(LIMITS.mediaBytes)).replace('{raw}', formatBytes(LIMITS.rawBytes));
+  return `<div class="file-up" data-max="${max}">
+    <ul class="file-list">${rows}</ul>
+    <label class="file-pick"><input class="file-input" type="file"${max > 1 ? ' multiple' : ''}><span class="file-pick-text">${escapeHtml(text.fileAdd)}</span><span class="file-pick-hint">${escapeHtml(hint)}</span></label>
+    <p class="img-note file-note" role="status" hidden></p>
   </div>`;
 }
 
@@ -290,6 +432,10 @@ function renderControl(field, value, disabled, lang = 'en') {
     }
     case 'image':
       return renderImageControl(field, value, disabled, lang);
+    case 'file':
+      return renderFileControl(field, value, disabled, lang);
+    case 'group':
+      return renderGroupControl(field, value, disabled, lang);
     default:
       return '';
   }
@@ -323,6 +469,14 @@ export function collectAnswers(root, fields) {
       answers[field.id] = [...box.querySelectorAll('input:checked')].map((input) => input.value);
     } else if (field.type === 'image') {
       answers[field.id] = [...box.querySelectorAll('.img-item[data-pid]')].map((item) => item.dataset.pid);
+    } else if (field.type === 'file') {
+      answers[field.id] = [...box.querySelectorAll('.file-item[data-state="done"]')].map(({ dataset }) => ({
+        id: dataset.fid, name: dataset.name, size: Number(dataset.size) || 0, rt: dataset.rt, format: dataset.format
+      }));
+    } else if (field.type === 'group') {
+      answers[field.id] = [...box.querySelectorAll('.grp-entry')]
+        .map((entry) => Object.fromEntries([...entry.querySelectorAll('[data-part]')].map((input) => [input.dataset.part, input.value.trim()])))
+        .filter((entry) => Object.values(entry).some(Boolean));
     } else if (field.type === 'radio' || field.type === 'scale') {
       answers[field.id] = box.querySelector('input:checked')?.value ?? '';
     } else {
@@ -341,6 +495,11 @@ export function validateAnswers(fields, answers) {
     const value = answers[field.id];
     const empty = Array.isArray(value) ? value.length === 0 : !String(value ?? '').trim();
     if (field.required && empty) errors[field.id] = 'required';
+    else if (field.type === 'group' && !empty) {
+      const { min, max } = groupRange(field);
+      if (value.some((entry) => (field.parts || []).some((part) => !String(entry[part.id] || '').trim()))) errors[field.id] = 'group_incomplete';
+      else if (value.length < min || value.length > max) errors[field.id] = 'group_count';
+    }
   }
   return errors;
 }
@@ -367,9 +526,19 @@ export function showErrors(root, errors, lang = 'en') {
   return first;
 }
 
-export function formatAnswer(value) {
+export function formatAnswer(value, parts) {
   if (Array.isArray(value)) {
     if (value.length && value.every(isFormImageId)) return `${value.length} image${value.length === 1 ? '' : 's'}`;
+    if (value.length && value.every(isFormFile)) return value.map((file) => file.name).join(', ');
+    if (value.length && value.every((entry) => entry && typeof entry === 'object')) {
+      const known = Array.isArray(parts) ? parts : [];
+      return value.map((entry, index) => {
+        const cells = known.length
+          ? known.map((part) => `${part.label}: ${entry[part.id] ?? ''}`)
+          : Object.values(entry);
+        return `${index + 1}. ${cells.join(', ')}`;
+      }).join('\n');
+    }
     return value.join(', ');
   }
   return String(value ?? '');
