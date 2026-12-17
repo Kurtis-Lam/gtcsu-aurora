@@ -1,5 +1,5 @@
 import { API_BASE, apiFetch } from './api-config.js';
-import { escapeHtml, fileByteLimit, fileKind, fileRowHtml, formatBytes, uiText } from './forms-core.js';
+import { escapeHtml, fileByteLimit, fileKind, fileRowHtml, formatBytes, parseTypes, typeAllowed, typeList, uiText } from './forms-core.js';
 
 const fail = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
 const ERROR_KEYS = { network: 'imgErrNet', rate: 'imgErrRate', server: 'imgErrServer', closed: 'imgErrClosed', empty: 'fileErrEmpty' };
@@ -19,6 +19,7 @@ async function signFile(body, getToken) {
     const data = await response.json().catch(() => ({}));
     if (response.ok) return data;
     if (response.status === 429) throw fail('rate');
+    if (data.code === 'FILE_TYPE') throw fail('type');
     if (['FORM_CLOSED', 'FORM_NOT_FOUND', 'ALREADY_SUBMITTED'].includes(data.code)) throw fail('closed');
     throw fail('server');
 }
@@ -97,7 +98,9 @@ export function bindFileUploads(root, { formId, getToken, getLang = () => 'en' }
         let abort = () => { };
         item._abort = () => abort();
         refresh(box);
+        const types = parseTypes(box.querySelector('.file-up').dataset.types);
         try {
+            if (!typeAllowed(types, file.name)) throw fail('type');
             const done = await upload(file, {
                 formId, fieldId: box.dataset.qid, getToken,
                 onProgress: (percent) => { const bar = item.querySelector('.img-bar i'); if (bar) bar.style.width = `${percent}%`; },
@@ -111,9 +114,9 @@ export function bindFileUploads(root, { formId, getToken, getLang = () => 'en' }
             if (!item.isConnected || error.code === 'aborted') return;
             item.dataset.state = 'error';
             item.querySelector('.img-bar')?.remove();
-            const message = error.code === 'size'
-                ? text().fileErrSize.replace('{max}', formatBytes(error.max))
-                : text()[ERROR_KEYS[error.code] || 'imgErrServer'];
+            let message = text()[ERROR_KEYS[error.code] || 'imgErrServer'];
+            if (error.code === 'size') message = text().fileErrSize.replace('{max}', formatBytes(error.max));
+            if (error.code === 'type') message = text().fileErrType.replace('{types}', typeList(types));
             item.querySelector('.file-info').insertAdjacentHTML('beforeend', `<span class="img-error">${escapeHtml(message)}</span>`);
             refresh(box);
         }
