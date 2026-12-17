@@ -14,6 +14,9 @@ export const IMAGE_DOC_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 export const cloudinaryClient = cloudinary;
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_ORIGINAL_BYTES = 60 * 1024 * 1024;
+const JPEG_TYPES = ['image/jpeg', 'image/jpg'];
+const ORIGINAL_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 const IMAGE_DOC_CACHE_MS = 15 * 60 * 1000;
 const VARIANT_CACHE_MS = 10 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 2000;
@@ -290,22 +293,19 @@ function isCloudinaryUrl(value) {
   }
 }
 
-export async function fetchCloudinaryImage(url, maxBytes = MAX_IMAGE_BYTES) {
+async function fetchFromCloudinary(url, { maxBytes, accept, allowedTypes, timeoutMs }) {
   if (!isCloudinaryUrl(url)) throw new Error('Image provider URL is not trusted');
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_IMAGE_BYTES) {
-    throw new Error('Invalid image size limit');
-  }
 
   const upstream = await fetch(url, {
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(timeoutMs),
     redirect: 'error',
-    headers: { Accept: 'image/jpeg' }
+    headers: { Accept: accept }
   });
   if (!upstream.ok) throw new Error(`Image provider returned ${upstream.status}`);
   if (!isCloudinaryUrl(upstream.url || url)) throw new Error('Image provider returned an untrusted URL');
 
   const upstreamType = (upstream.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
-  if (upstreamType !== 'image/jpeg' && upstreamType !== 'image/jpg') {
+  if (!allowedTypes.includes(upstreamType)) {
     throw new Error('Image provider returned an unexpected image format');
   }
 
@@ -336,7 +336,20 @@ export async function fetchCloudinaryImage(url, maxBytes = MAX_IMAGE_BYTES) {
   }
 
   if (totalBytes === 0) throw new Error('Image provider returned an empty response');
-  return { buffer: Buffer.concat(chunks, totalBytes), contentType: 'image/jpeg' };
+  return { buffer: Buffer.concat(chunks, totalBytes), contentType: upstreamType };
+}
+
+export async function fetchCloudinaryImage(url, maxBytes = MAX_IMAGE_BYTES) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_IMAGE_BYTES) {
+    throw new Error('Invalid image size limit');
+  }
+  const delivered = await fetchFromCloudinary(url, {
+    maxBytes,
+    accept: 'image/jpeg',
+    allowedTypes: JPEG_TYPES,
+    timeoutMs: 20000
+  });
+  return { buffer: delivered.buffer, contentType: 'image/jpeg' };
 }
 
 export async function fetchDownloadSource(image) {
@@ -344,11 +357,12 @@ export async function fetchDownloadSource(image) {
     type: 'authenticated',
     sign_url: true,
     secure: true,
-    resource_type: 'image',
-    transformation: [
-      { width: 3000, crop: 'limit' },
-      { quality: 95, format: 'jpg' }
-    ]
+    resource_type: 'image'
   });
-  return fetchCloudinaryImage(sourceUrl);
+  return fetchFromCloudinary(sourceUrl, {
+    maxBytes: MAX_ORIGINAL_BYTES,
+    accept: 'image/jpeg,image/png,image/webp',
+    allowedTypes: ORIGINAL_TYPES,
+    timeoutMs: 40000
+  });
 }
