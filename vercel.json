@@ -77,7 +77,7 @@
       "maxDuration": 30
     },
     "api/photo-download.js": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/photo-image.js": {
       "maxDuration": 30
