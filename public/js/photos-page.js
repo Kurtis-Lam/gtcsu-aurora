@@ -56,7 +56,7 @@ let lightboxImage = null;
 let lightboxList = [];
 const viewCache = new Map();
 const VIEW_CACHE_MAX = 8;
-const DOWNLOAD_CONCURRENCY = 4;
+const DOWNLOAD_CONCURRENCY = 2;
 
 const T = {
   en: {
