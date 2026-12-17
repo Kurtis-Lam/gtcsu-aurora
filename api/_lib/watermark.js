@@ -13,12 +13,12 @@ const TILE_SLOTS = TILE * TILE * SLOTS_PER_BLOCK;
 const ID_BYTES = 8;
 const PAYLOAD_BITS = (ID_BYTES + 2) * 8;
 const MIN_DIMENSION = 128;
-const OUTPUT_QUALITY = 92;
+const OUTPUT_QUALITY = 95;
 const ELIGIBLE_LOW = 4;
 const ELIGIBLE_HIGH = 251;
 const MIN_VOTES = PAYLOAD_BITS * 3;
 const MIN_CONFIDENCE = 0.2;
-const MAX_PIXELS = 20_000_000;
+const MAX_PIXELS = 50_000_000;
 
 const BASIS = COEFFICIENTS.map(([u, v]) => {
   const table = new Float64Array(BLOCK * BLOCK);
@@ -155,16 +155,24 @@ function blockCoefficient(plane, width, originX, originY, slot) {
   return sum;
 }
 
+function isSupportedImage(input) {
+  if (!Buffer.isBuffer(input) || input.length < 12) return false;
+  const jpeg = input[0] === 0xff && input[1] === 0xd8 && input[2] === 0xff;
+  const png = input[0] === 0x89 && input[1] === 0x50 && input[2] === 0x4e && input[3] === 0x47;
+  const webp = input.toString('latin1', 0, 4) === 'RIFF' && input.toString('latin1', 8, 12) === 'WEBP';
+  return jpeg || png || webp;
+}
+
 async function decodeRaw(input) {
-  if (!Buffer.isBuffer(input) || input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8 || input[2] !== 0xff) {
-    throw new Error('Only JPEG image data can be watermarked');
+  if (!isSupportedImage(input)) {
+    throw new Error('Only JPEG, PNG or WebP image data can be watermarked');
   }
   const pipeline = sharp(input, {
     limitInputPixels: MAX_PIXELS,
     failOn: 'error',
     animated: false,
     pages: 1
-  }).rotate().removeAlpha().toColourspace('srgb');
+  }).rotate().flatten({ background: '#ffffff' }).removeAlpha().toColourspace('srgb');
   const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
   if (info.format !== 'raw' || info.channels < 3 || info.channels > 4) {
     throw new Error('Unsupported image data');
