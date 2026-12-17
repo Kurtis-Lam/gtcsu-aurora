@@ -8,6 +8,7 @@ import { getGalleryImage, fetchDownloadSource } from './_lib/cloudinary-gallery.
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from './_lib/watermark.js';
 
 const CONSENT_VERSION = '2026-12-v1';
+const STREAM_CHUNK_BYTES = 512 * 1024;
 
 function getClientDetails(userAgent = '') {
   const value = String(userAgent).slice(0, 1000);
@@ -25,6 +26,19 @@ function getClientDetails(userAgent = '') {
 function escapeFilename(value) {
   const safe = String(value || 'aurora-photo').normalize('NFKC').replace(/[^A-Za-z0-9._ -]/g, '_').replace(/[. ]+$/g, '').slice(0, 100);
   return safe || 'aurora-photo';
+}
+
+function writeChunk(res, chunk) {
+  if (res.write(chunk)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      res.off('drain', done);
+      res.off('close', done);
+      resolve();
+    };
+    res.on('drain', done);
+    res.on('close', done);
+  });
 }
 
 function hongKongTime(date) {
@@ -111,7 +125,7 @@ export default async function handler(req, res) {
       watermarkId,
       outputFormat: 'jpg',
       outputBytes: delivered.buffer.length,
-      maxWidth: 3000,
+      maxWidth: delivered.width,
       browser,
       device,
       watermarkRef,
@@ -144,16 +158,25 @@ export default async function handler(req, res) {
     });
 
     const filename = `${escapeFilename(image.name || image.title || 'aurora-photo').replace(/\.[^.]+$/, '')}-aurora.jpg`;
+    res.statusCode = 200;
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Content-Length', String(delivered.buffer.length));
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    return res.status(200).send(delivered.buffer);
+    for (let offset = 0; offset < delivered.buffer.length; offset += STREAM_CHUNK_BYTES) {
+      if (res.destroyed) return undefined;
+      const chunk = delivered.buffer.subarray(offset, offset + STREAM_CHUNK_BYTES);
+      await writeChunk(res, chunk);
+    }
+    return res.end();
   } catch (err) {
     console.error('photo-download error:', err.message);
+    if (res.headersSent) {
+      res.destroy();
+      return undefined;
+    }
     return res.status(502).json({ error: 'Could not prepare the protected download.' });
   }
 }
