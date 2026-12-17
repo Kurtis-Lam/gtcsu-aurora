@@ -5,6 +5,7 @@
 ### Fixed
 - The About Us page script (language switch, promo video and avatar preloading) is no longer blocked by the Content Security Policy.
 - The Unsubscribe button in news emails no longer fails with "Forbidden origin" when it is pressed.
+- News emails that fail because of a temporary problem are now retried automatically up to three times, and any that still fail leave the send open to resume instead of marking it as sent.
 
 ## [5.8.0] - 2026-12-17
 
