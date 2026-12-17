@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.8.1] - 2026-12-18
+
+### Fixed
+- The About Us page script (language switch, promo video and avatar preloading) is no longer blocked by the Content Security Policy.
+- The Unsubscribe button in news emails no longer fails with "Forbidden origin" when it is pressed.
+
 ## [5.8.0] - 2026-12-17
 
 ### Added
