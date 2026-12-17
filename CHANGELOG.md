@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.8.0] - 2026-12-17
+
+### Added
+- Every new form response has a unique response ID, shown on the thank-you screen, in the confirmation email, in the response view and in the CSV export.
+- `scripts/delete-response.mjs` deletes responses and their uploaded files by response ID, and can give older responses an ID.
+
+### Changed
+- "Download files" now saves a ZIP with one folder per submitter, including uploaded images.
+
+### Fixed
+- The confirmation email now shows text formatting instead of raw symbols such as `**`.
+
+### Removed
+- The "Download all files" button in the by-question view.
+- The newsletter subscription message on the thank-you screen.
+
 ## [5.7.1] - 2026-12-17
 
 ### Added
