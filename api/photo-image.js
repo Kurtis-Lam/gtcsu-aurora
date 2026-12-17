@@ -4,7 +4,7 @@ import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { getGalleryImageForDelivery, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from './_lib/cloudinary-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
-import { serveFormImage } from './_lib/form-image-routes.js';
+import { serveFormImage } from './_lib/form-uploads.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'GET')) return;
