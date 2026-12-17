@@ -8,7 +8,7 @@ import {
   ALLOWED_FORMATS, UID_PATTERN, uploadFolder, fetchCloudinaryImage, parseFormImageId, signedFormImageUrl
 } from './form-image-uploads.js';
 import {
-  FILE_TYPES, MAX_FILE_BYTES, fileKind, parseFormFileId, signedFileDownloadUrl, storedFileName
+  FILE_TYPES, MAX_FILE_BYTES, fileKind, parseFormFileId, signedFileDownloadUrl, storedFileName, typeAllowed
 } from './form-file-uploads.js';
 
 const FORM_ID = /^[a-z0-9]{12}$/;
@@ -56,7 +56,7 @@ export async function signFormUpload(req, res, payload) {
     if (!field || (field.type !== 'image' && field.type !== 'file')) {
       return res.status(400).json({ error: 'This question does not accept uploads.', code: 'INVALID_INPUT' });
     }
-    if (field.type === 'file') return signFileField(res, payload, user);
+    if (field.type === 'file') return signFileField(res, field, payload, user);
 
     const folder = uploadFolder(formId, user.uid);
     const params = {
@@ -86,10 +86,13 @@ export async function signFormUpload(req, res, payload) {
   }
 }
 
-function signFileField(res, payload, user) {
+function signFileField(res, field, payload, user) {
   const { formId, fileName, fileSize, asRaw } = payload;
   if (typeof fileName !== 'string' || !fileName.trim() || fileName.length > 1000) {
     return res.status(400).json({ error: 'Invalid file name.', code: 'INVALID_INPUT' });
+  }
+  if (!typeAllowed(field, fileName)) {
+    return res.status(400).json({ error: 'This file type is not allowed.', code: 'FILE_TYPE' });
   }
   const resourceType = asRaw === true ? 'raw' : fileKind(fileName);
   if (!Number.isInteger(fileSize) || fileSize < 1 || fileSize > MAX_FILE_BYTES[resourceType]) {
