@@ -482,6 +482,41 @@ export async function downloadFormFile(file, getToken) {
     link.remove();
 }
 
+async function authorisedGet(query, getToken) {
+    let response;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+        const token = await getToken();
+        response = await apiFetch(`${API_BASE}/api/photo-image?${new URLSearchParams(query)}`, {
+            headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit'
+        });
+        if (!RETRYABLE.includes(response.status)) break;
+        await sleep(2000 * 2 ** attempt);
+    }
+    if (!response.ok) throw new Error(`Download failed (${response.status})`);
+    return response.json();
+}
+
+async function fetchBlob(url) {
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!response.ok) throw new Error(`Download failed (${response.status})`);
+    return response.blob();
+}
+
+// The uploaded bytes themselves, for packing into a ZIP. `upload` is either a
+// file answer object or an image public id.
+export async function fetchUploadBlob(upload, getToken) {
+    const query = typeof upload === 'string'
+        ? { publicId: upload, original: '1' }
+        : { fileId: upload.id, rt: upload.rt || 'raw', format: upload.format || '' };
+    const data = await authorisedGet(query, getToken);
+    try {
+        return await fetchBlob(data.source);
+    } catch (error) {
+        if (!data.url) throw error;
+        return fetchBlob(data.url);
+    }
+}
+
 export function bindFileDownloads(root, getToken, onError) {
     root.addEventListener('click', async (event) => {
         const button = event.target.closest?.('.file-download');
