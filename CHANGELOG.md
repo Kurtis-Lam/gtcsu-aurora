@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.3.5] - 2026-12-17
+
+### Changed
+- Downloaded photos are now the full-resolution original instead of being reduced to 3000 pixels wide. Gallery previews and thumbnails stay lightweight.
+- Downloads are saved as high-quality JPEG (quality 95), and photos uploaded as PNG or WebP are downloaded at their original size too.
+- Full-size downloads are streamed to the browser so large files are not blocked by the hosting response-size limit.
+- Photos are downloaded two at a time instead of four, so large originals do not overload the server.
+- The download log now records the real pixel width of each downloaded photo.
+- The watermark extraction script tries wider default sizes to match full-resolution downloads.
+
+### Fixed
+- Photos larger than 20 megapixels can now be downloaded.
+
 ## [5.3.4] - 2026-12-16
 
 ### Fixed
