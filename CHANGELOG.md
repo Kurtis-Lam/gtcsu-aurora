@@ -7,6 +7,7 @@
 
 ### Changed
 - "Image upload" and "File upload" are now one "File upload" question. Choosing only JPG, PNG or WebP keeps image previews, and existing image questions keep working.
+- The separate image and file upload code is combined into one server module and one browser module.
 
 ### Fixed
 - The "New announcement" button on the News page is no longer stretched to the height of the summary cards.
