@@ -18,6 +18,7 @@ const TEXT = {
     intro: 'Hi {name}, we received your response to “{title}” on {date}. Below is a copy of the form with your answers.',
     copy: 'Your answers',
     noAnswer: 'No answer',
+    responseId: 'Response ID: {id}',
     required: 'Required',
     imageMissing: 'Image could not be shown in this email',
     imagesSkipped: '{n} more image(s) are not shown in this email',
@@ -32,6 +33,7 @@ const TEXT = {
     intro: '{name}，你好！我們已於 {date} 收到你對「{title}」的回覆。以下是附有你答案的表格副本。',
     copy: '你的答案',
     noAnswer: '沒有回答',
+    responseId: '回覆編號：{id}',
     required: '必填',
     imageMissing: '此電郵無法顯示這張圖片',
     imagesSkipped: '另有 {n} 張圖片未能在此電郵顯示',
@@ -98,6 +100,41 @@ const COLORS = {
   text: '#dff6f2', muted: '#91aaa8', line: '#28505a', panel: '#0d242b', accent: '#2fe6b8', cyan: '#7fe9f0', white: '#ffffff'
 };
 const BOX = `padding:10px 14px;border:1px solid ${COLORS.line};border-radius:10px;background:${COLORS.panel};color:${COLORS.white};font-size:14px;line-height:1.6`;
+
+const WRAP = '(\\S(?:.*?\\S)?)';
+const marker = (mark) => new RegExp(`${mark}${WRAP}${mark}`, 'g');
+const INLINE_RULES = [
+  [/\|\|(.+?)\|\|/g, `<span style="background:${COLORS.muted};color:${COLORS.muted};border-radius:4px;padding:0 3px">$1</span>`, '$1'],
+  [marker('\\*\\*\\*'), '<strong><em>$1</em></strong>', '$1'],
+  [marker('\\*\\*'), `<strong style="color:${COLORS.white}">$1</strong>`, '$1'],
+  [marker('__'), '<u>$1</u>', '$1'],
+  [marker('--'), '<s>$1</s>', '$1'],
+  [marker('\\*'), '<em>$1</em>', '$1']
+];
+const inlineHtml = (line) => INLINE_RULES.reduce((out, [rule, html]) => out.replace(rule, html), escapeHtml(line));
+const inlinePlain = (line) => INLINE_RULES.reduce((out, [rule, , plain]) => out.replace(rule, plain), line);
+
+const BULLET = /^[ \t]*-[ \t]+(.*\S.*)$/;
+const QUOTE = /^[ \t]*>[ \t]+(.*\S.*)$/;
+const textLines = (value) => String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
+
+function richHtml(value) {
+  const blocks = [];
+  for (const line of textLines(value)) {
+    const bullet = BULLET.exec(line);
+    const quote = QUOTE.exec(line);
+    const kind = bullet ? 'list' : quote ? 'quote' : 'plain';
+    if (blocks.at(-1)?.kind !== kind) blocks.push({ kind, lines: [] });
+    blocks.at(-1).lines.push(inlineHtml(bullet ? bullet[1].trim() : quote ? quote[1].trim() : line));
+  }
+  return blocks.map(({ kind, lines }) => {
+    if (kind === 'list') return `<ul style="margin:6px 0;padding-left:22px">${lines.map((line) => `<li style="margin:2px 0">${line}</li>`).join('')}</ul>`;
+    if (kind === 'quote') return `<blockquote style="margin:6px 0;padding:2px 0 2px 12px;border-left:3px solid ${COLORS.accent}">${lines.join('<br>')}</blockquote>`;
+    return lines.join('<br>');
+  }).join('');
+}
+
+const richPlain = (value) => textLines(value).map((line) => inlinePlain(line.replace(QUOTE, '$1'))).join('\n');
 
 function scaleHtml(field, value) {
   const min = Number.isInteger(field.min) ? field.min : 1;
@@ -190,7 +227,7 @@ function answerPlain(field, value, text) {
   }
 }
 
-export function buildConfirmationEmail({ form, answers, language, name, submittedAtMs, embedded = new Map(), skippedImages = 0 }) {
+export function buildConfirmationEmail({ form, answers, language, name, submittedAtMs, responseId = '', embedded = new Map(), skippedImages = 0 }) {
   const lang = language === 'zh' ? 'zh' : 'en';
   const text = TEXT[lang];
   const values = answerMap(answers);
@@ -198,6 +235,7 @@ export function buildConfirmationEmail({ form, answers, language, name, submitte
   const when = formatHkt(submittedAtMs, lang);
   const displayName = oneLine(name, 100);
   const intro = fill(text.intro, { name: displayName, title, date: when });
+  const idLine = responseId ? fill(text.responseId, { id: responseId }) : '';
   const attempted = new Set();
   for (const field of Array.isArray(form.fields) ? form.fields : []) {
     if (field?.type === 'image') imageIdsOf(values.get(field.id)).forEach((id) => attempted.add(id));
@@ -210,7 +248,7 @@ export function buildConfirmationEmail({ form, answers, language, name, submitte
   for (const field of Array.isArray(form.fields) ? form.fields : []) {
     if (!field || typeof field !== 'object') continue;
     if (field.type === 'section') {
-      questionsHtml.push(`<div style="margin:28px 0 12px"><h3 style="margin:0;color:${COLORS.cyan};font-size:18px">${escapeHtml(field.label)}</h3>${field.help ? `<p style="margin:6px 0 0;color:${COLORS.muted};font-size:13px;line-height:1.6">${nl2br(field.help)}</p>` : ''}</div>`);
+      questionsHtml.push(`<div style="margin:28px 0 12px"><h3 style="margin:0;color:${COLORS.cyan};font-size:18px">${escapeHtml(field.label)}</h3>${field.help ? `<div style="margin:6px 0 0;color:${COLORS.muted};font-size:13px;line-height:1.6">${richHtml(field.help)}</div>` : ''}</div>`);
       questionsText.push('', String(field.label || ''), '');
       continue;
     }
@@ -218,7 +256,7 @@ export function buildConfirmationEmail({ form, answers, language, name, submitte
     const value = values.get(field.id);
     questionsHtml.push(`<div style="margin:0 0 22px;padding:16px 18px;border:1px solid ${COLORS.line};border-radius:14px">
       <p style="margin:0 0 ${field.help ? '4' : '12'}px;color:${COLORS.white};font-size:15px;font-weight:bold;line-height:1.5"><span style="color:${COLORS.accent}">${number}.</span> ${escapeHtml(field.label)}${field.required ? ` <span title="${escapeHtml(text.required)}" style="color:#ff8f8f">*</span>` : ''}</p>
-      ${field.help ? `<p style="margin:0 0 12px;color:${COLORS.muted};font-size:12px;line-height:1.5">${nl2br(field.help)}</p>` : ''}
+      ${field.help ? `<div style="margin:0 0 12px;color:${COLORS.muted};font-size:12px;line-height:1.5">${richHtml(field.help)}</div>` : ''}
       ${answerHtml(field, value, embedded, text, attempted)}
     </div>`);
     questionsText.push(`${number}. ${field.label || ''}`, `   ${answerPlain(field, value, text).replace(/\r?\n/g, '\n   ')}`, '');
@@ -237,14 +275,14 @@ export function buildConfirmationEmail({ form, answers, language, name, submitte
         <p style="margin:0 0 24px;line-height:1.75">${escapeHtml(intro)}</p>
         <div style="margin:0 0 22px;padding-bottom:16px;border-bottom:1px solid ${COLORS.line}">
           <h2 style="margin:0;color:${COLORS.accent};font-size:22px">${escapeHtml(title)}</h2>
-          ${form.description ? `<p style="margin:8px 0 0;color:${COLORS.muted};font-size:14px;line-height:1.7">${nl2br(form.description)}</p>` : ''}
+          ${form.description ? `<div style="margin:8px 0 0;color:${COLORS.muted};font-size:14px;line-height:1.7">${richHtml(form.description)}</div>` : ''}
           <p style="margin:12px 0 0;color:${COLORS.cyan};font-size:12px;letter-spacing:2px;text-transform:uppercase">${escapeHtml(text.copy)}</p>
         </div>
         ${questionsHtml.join('\n')}
         ${skippedNote}
         <p style="margin:24px 0 0"><a href="${SITE}" style="display:inline-block;padding:11px 18px;border-radius:999px;background:${COLORS.accent};color:#04121c;text-decoration:none;font-weight:bold">${escapeHtml(text.site)}</a></p>
       </div>
-      <div style="padding:18px 28px;border-top:1px solid ${COLORS.line};color:${COLORS.muted};font-size:12px;line-height:1.6">${escapeHtml(text.footer)}</div>
+      <div style="padding:18px 28px;border-top:1px solid ${COLORS.line};color:${COLORS.muted};font-size:12px;line-height:1.6">${idLine ? `${escapeHtml(idLine)}<br>` : ''}${escapeHtml(text.footer)}</div>
     </div>
   </body></html>`;
 
@@ -254,18 +292,19 @@ export function buildConfirmationEmail({ form, answers, language, name, submitte
     intro,
     '',
     title,
-    ...(form.description ? [String(form.description)] : []),
+    ...(form.description ? [richPlain(form.description)] : []),
     '',
     `${text.copy}:`,
     '',
     ...questionsText,
+    ...(idLine ? [idLine] : []),
     text.footer
   ].join('\n');
 
   return { subject: fill(text.subject, { title }).slice(0, 250), html, text: plain };
 }
 
-export async function sendFormConfirmation({ to, name, form, answers, language, submittedAtMs }) {
+export async function sendFormConfirmation({ to, name, form, answers, language, submittedAtMs, responseId }) {
   try {
     const gmailUser = process.env.GMAIL_USER?.trim();
     const appPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
@@ -286,7 +325,7 @@ export async function sendFormConfirmation({ to, name, form, answers, language, 
     const embedded = await embedImages(wanted.slice(0, MAX_EMBEDDED_IMAGES));
 
     const message = buildConfirmationEmail({
-      form, answers, language, name, submittedAtMs, embedded,
+      form, answers, language, name, submittedAtMs, responseId, embedded,
       skippedImages: Math.max(0, wanted.length - MAX_EMBEDDED_IMAGES)
     });
 
