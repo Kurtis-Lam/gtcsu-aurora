@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.5.0] - 2026-12-17
+
+### Added
+- Downloading photos now opens a progress popup that asks you not to close or refresh the tab, shows a live percentage bar, and says you can switch to other tabs while keeping this one open.
+- The browser tab title shows the download percentage, so progress can be followed from another tab.
+- The browser asks for confirmation if you try to close or reload the page during a download, and the screen is kept awake while it runs where supported.
+
+### Changed
+- The download progress bar now moves smoothly within each photo instead of jumping once per photo.
+- The inline progress bar above the gallery is replaced by the popup.
+
 ## [5.4.0] - 2026-12-17
 
 ### Added
