@@ -7069,9 +7069,6 @@ body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"
   color: var(--aurora-cyan);
 }
 
-.fm-files-all {
-  margin-top: 12px;
-}
 
 .fm-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 390px), 1fr));
