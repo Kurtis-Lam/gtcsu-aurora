@@ -2,7 +2,7 @@
 // Cloudinary (type=authenticated); the browser only ever sees them through
 // /api/photo-image, which checks who is asking.
 import { API_BASE, apiFetch } from './api-config.js';
-import { escapeHtml, imageLimit, isFormImageId, uiText } from './forms-core.js';
+import { escapeHtml, imageLimit, imageMimes, isFormImageId, parseTypes, typeList, uiText } from './forms-core.js';
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
@@ -277,11 +277,14 @@ export function bindImageUploads(root, { formId, getToken, getLang = () => 'en' 
     const localUrl = URL.createObjectURL(file);
     item.innerHTML = `<span class="img-thumb"><img alt="" src="${localUrl}"><span class="img-bar"><i></i></span></span><button type="button" class="img-remove" aria-label="${escapeHtml(text().imgRemove)}">×</button>`;
     list.appendChild(item);
-    let abort = () => {};
+    let abort = () => { };
     item._abort = () => abort();
     refresh(box);
 
+    const types = parseTypes(box.querySelector('.img-up').dataset.types);
+
     try {
+      if (!imageMimes(types).includes(file.type)) throw fail('type');
       const prepared = await prepareImage(file);
       const publicId = await uploadImage(prepared, {
         formId, fieldId, getToken,
@@ -301,7 +304,8 @@ export function bindImageUploads(root, { formId, getToken, getLang = () => 'en' 
       item.querySelector('.img-bar')?.remove();
       const message = document.createElement('span');
       message.className = 'img-error';
-      message.textContent = text()[ERROR_KEYS[error.code] || 'imgErrServer'];
+      message.textContent = text()[ERROR_KEYS[error.code] || 'imgErrServer']
+        .replace('{types}', types.length ? typeList(types) : text().imgAnyType);
       item.appendChild(message);
       refresh(box);
     }
