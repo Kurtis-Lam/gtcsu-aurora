@@ -1,14 +1,31 @@
 import { verifyRequestAppCheck } from './_lib/app-check.js';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { guard, body, bearerToken, clientIp, hashIp } from './_lib/http.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { getGalleryImage, fetchDownloadSource } from './_lib/cloudinary-gallery.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from './_lib/watermark.js';
+import { acquireProcessingSlot, reserveDownload, settleDownload } from './_lib/download-guard.js';
+import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 
 const CONSENT_VERSION = '2026-12-v1';
-const STREAM_CHUNK_BYTES = 512 * 1024;
+const STREAM_CHUNK_BYTES = 64 * 1024;
+
+const LIMIT_MESSAGES = {
+  RATE_LIMITED: 'Too many downloads in a short time. Please try again later.',
+  USER_DAILY_LIMIT: 'You have reached your download limit for today.',
+  SITE_DAILY_LIMIT: 'The gallery has reached its download limit for today.',
+  SITE_MONTHLY_LIMIT: 'The gallery has reached its monthly download limit.'
+};
+
+function* chunksOf(buffer) {
+  for (let offset = 0; offset < buffer.length; offset += STREAM_CHUNK_BYTES) {
+    yield buffer.subarray(offset, offset + STREAM_CHUNK_BYTES);
+  }
+}
 
 function getClientDetails(userAgent = '') {
   const value = String(userAgent).slice(0, 1000);
@@ -28,19 +45,6 @@ function escapeFilename(value) {
   return safe || 'aurora-photo';
 }
 
-function writeChunk(res, chunk) {
-  if (res.write(chunk)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      res.off('drain', done);
-      res.off('close', done);
-      resolve();
-    };
-    res.on('drain', done);
-    res.on('close', done);
-  });
-}
-
 function hongKongTime(date) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -53,6 +57,9 @@ function hongKongTime(date) {
 export default async function handler(req, res) {
   if (!guard(req, res, 'POST')) return;
   if (!(await verifyRequestAppCheck(req, res))) return;
+
+  let release = null;
+  let reservation = null;
 
   try {
     const session = await authenticateGalleryUser(bearerToken(req));
@@ -88,8 +95,24 @@ export default async function handler(req, res) {
     const email = String(decoded.email || 'verified-user').slice(0, 254);
     const watermarkId = downloadId.replace(/-/g, '').slice(0, 16).toLowerCase();
     const watermarkRef = watermarkId.slice(0, 8).toUpperCase();
-    const source = await fetchDownloadSource(image);
+    release = await acquireProcessingSlot();
+    if (!release) {
+      res.setHeader('Retry-After', '10');
+      return res.status(503).json({ error: 'The server is busy preparing other photos.', code: 'BUSY', retryAfterSeconds: 10 });
+    }
+
+    const quota = await reserveDownload(db, { accountHash, admin: session.admin, sourceBytes: image.bytes });
+    if (!quota.allowed) {
+      res.setHeader('Retry-After', String(quota.retryAfterSeconds));
+      return res.status(429).json({ error: LIMIT_MESSAGES[quota.code], code: quota.code, retryAfterSeconds: quota.retryAfterSeconds });
+    }
+    reservation = quota.reservation;
+
+    let source = await fetchDownloadSource(image);
     const delivered = await embedWatermark(source.buffer, watermarkId);
+    source = null;
+    release();
+    release = null;
     const { browser, device } = getClientDetails(req.headers['user-agent']);
     let networkHash;
     if (process.env.IP_HASH_SECRET) {
@@ -158,25 +181,24 @@ export default async function handler(req, res) {
     });
 
     const filename = `${escapeFilename(image.name || image.title || 'aurora-photo').replace(/\.[^.]+$/, '')}-aurora.jpg`;
-    res.statusCode = 200;
+    await settleDownload(db, reservation, delivered.buffer.length);
+    reservation = null;
+
     res.setHeader('Content-Type', 'image/jpeg');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    for (let offset = 0; offset < delivered.buffer.length; offset += STREAM_CHUNK_BYTES) {
-      if (res.destroyed) return undefined;
-      const chunk = delivered.buffer.subarray(offset, offset + STREAM_CHUNK_BYTES);
-      await writeChunk(res, chunk);
-    }
-    return res.end();
+    res.statusCode = 200;
+    await pipeline(Readable.from(chunksOf(delivered.buffer), { objectMode: false }), res);
   } catch (err) {
     console.error('photo-download error:', err.message);
-    if (res.headersSent) {
-      res.destroy();
-      return undefined;
-    }
+    if (res.headersSent) return res.destroy();
+    if (isQuotaError(err)) return sendQuotaUnavailable(res, 'Downloads are unavailable.');
     return res.status(502).json({ error: 'Could not prepare the protected download.' });
+  } finally {
+    release?.();
+    if (reservation) await settleDownload(getServices().db, reservation, 0);
   }
 }
