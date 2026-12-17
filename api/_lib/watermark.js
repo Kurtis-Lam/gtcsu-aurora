@@ -13,12 +13,15 @@ const TILE_SLOTS = TILE * TILE * SLOTS_PER_BLOCK;
 const ID_BYTES = 8;
 const PAYLOAD_BITS = (ID_BYTES + 2) * 8;
 const MIN_DIMENSION = 128;
-const OUTPUT_QUALITY = 95;
+const OUTPUT_QUALITY = 90;
 const ELIGIBLE_LOW = 4;
 const ELIGIBLE_HIGH = 251;
 const MIN_VOTES = PAYLOAD_BITS * 3;
 const MIN_CONFIDENCE = 0.2;
 const MAX_PIXELS = 50_000_000;
+
+sharp.cache(false);
+sharp.concurrency(1);
 
 const BASIS = COEFFICIENTS.map(([u, v]) => {
   const table = new Float64Array(BLOCK * BLOCK);
@@ -155,24 +158,16 @@ function blockCoefficient(plane, width, originX, originY, slot) {
   return sum;
 }
 
-function isSupportedImage(input) {
-  if (!Buffer.isBuffer(input) || input.length < 12) return false;
-  const jpeg = input[0] === 0xff && input[1] === 0xd8 && input[2] === 0xff;
-  const png = input[0] === 0x89 && input[1] === 0x50 && input[2] === 0x4e && input[3] === 0x47;
-  const webp = input.toString('latin1', 0, 4) === 'RIFF' && input.toString('latin1', 8, 12) === 'WEBP';
-  return jpeg || png || webp;
-}
-
 async function decodeRaw(input) {
-  if (!isSupportedImage(input)) {
-    throw new Error('Only JPEG, PNG or WebP image data can be watermarked');
+  if (!Buffer.isBuffer(input) || input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8 || input[2] !== 0xff) {
+    throw new Error('Only JPEG image data can be watermarked');
   }
   const pipeline = sharp(input, {
     limitInputPixels: MAX_PIXELS,
     failOn: 'error',
     animated: false,
     pages: 1
-  }).rotate().flatten({ background: '#ffffff' }).removeAlpha().toColourspace('srgb');
+  }).rotate().removeAlpha().toColourspace('srgb');
   const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
   if (info.format !== 'raw' || info.channels < 3 || info.channels > 4) {
     throw new Error('Unsupported image data');
@@ -194,20 +189,27 @@ export async function embedWatermark(inputBuffer, watermarkId) {
   const { data, width, height, channels } = await decodeRaw(inputBuffer);
   if (width < MIN_DIMENSION || height < MIN_DIMENSION) throw new Error('Image is too small to protect');
 
-  const plane = lumaPlane(data, width, height, channels);
   const blocksX = Math.floor(width / BLOCK);
   const blocksY = Math.floor(height / BLOCK);
   const delta = new Float32Array(BLOCK * BLOCK);
+  const luma = new Float32Array(BLOCK * BLOCK);
 
   for (let by = 0; by < blocksY; by += 1) {
     for (let bx = 0; bx < blocksX; bx += 1) {
       const originX = bx * BLOCK;
       const originY = by * BLOCK;
 
+      for (let y = 0; y < BLOCK; y += 1) {
+        for (let x = 0; x < BLOCK; x += 1) {
+          const p = ((originY + y) * width + originX + x) * channels;
+          luma[y * BLOCK + x] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+        }
+      }
+
       delta.fill(0);
       for (let slot = 0; slot < SLOTS_PER_BLOCK; slot += 1) {
         const index = tileSlot(bx, by, slot);
-        const original = blockCoefficient(plane, width, originX, originY, slot);
+        const original = blockCoefficient(luma, BLOCK, 0, 0, slot);
         const target = quantise(original, bits[bitIndex[index]], dither[index]);
         const change = target - original;
         const basis = BASIS[slot];
@@ -228,7 +230,7 @@ export async function embedWatermark(inputBuffer, watermarkId) {
   }
 
   const buffer = await sharp(data, { raw: { width, height, channels } })
-    .jpeg({ quality: OUTPUT_QUALITY, chromaSubsampling: '4:4:4', mozjpeg: false })
+    .jpeg({ quality: OUTPUT_QUALITY, chromaSubsampling: '4:2:0', mozjpeg: false })
     .withMetadata({ orientation: 1 })
     .toBuffer();
   return { buffer, width, height, method: WATERMARK_METHOD };
