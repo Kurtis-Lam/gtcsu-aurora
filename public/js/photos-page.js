@@ -59,7 +59,8 @@ let lightboxList = [];
 const viewCache = new Map();
 const VIEW_CACHE_MAX = 8;
 const DOWNLOAD_CONCURRENCY = 2;
-const MAX_PHOTOS_PER_DOWNLOAD = 20;
+const PHOTOS_PER_ZIP = 20;
+const RATE_LIMIT_RETRY_LIMIT = 3;
 const BUSY_RETRY_LIMIT = 8;
 
 const T = {
@@ -103,7 +104,8 @@ const T = {
     consentCount: (n) => (n === 1 ? 'You are about to download 1 photo.' : `You are about to download ${n} photos.`),
     done: (n) => (n === 1 ? 'Your photo has been downloaded.' : `${n} photos have been downloaded.`),
     failed: (m) => `Download failed: ${m}`,
-    tooMany: (max) => `You can download up to ${max} photos at a time. Please select fewer.`,
+    rateWait: (s) => `Download limit reached. Resuming automatically in ${formatWait(s)}. Keep this tab open.`,
+    partSaved: (done, total) => `${done} of ${total} photos were saved before it stopped.`,
     waiting: 'The server is busy. Waiting to retry…',
     tabTitle: 'Downloading photos',
     BUSY: 'The server is busy. Please try again in a minute.',
@@ -152,7 +154,8 @@ const T = {
     consentCount: (n) => `你即將下載 ${n} 張相片。`,
     done: (n) => `已下載 ${n} 張相片。`,
     failed: (m) => `下載失敗：${m}`,
-    tooMany: (max) => `每次最多下載 ${max} 張相片，請減少選擇。`,
+    rateWait: (s) => `已達下載次數上限，將於 ${formatWait(s)} 後自動繼續。請保持此分頁開啟。`,
+    partSaved: (done, total) => `中斷前已儲存 ${done} / ${total} 張相片。`,
     waiting: '伺服器繁忙，稍後自動重試…',
     tabTitle: '正在下載相片',
     BUSY: '伺服器繁忙，請一分鐘後再試。',
@@ -950,10 +953,6 @@ function closeConsent() {
 
 function requestDownload(images) {
   if (busy || !Array.isArray(images) || images.length === 0) return;
-  if (images.length > MAX_PHOTOS_PER_DOWNLOAD) {
-    showStatus('error', t().failed(t().tooMany(MAX_PHOTOS_PER_DOWNLOAD)));
-    return;
-  }
   pendingDownload = images.slice();
   openConsent();
 }
@@ -1031,8 +1030,26 @@ async function readBlobWithProgress(response, onProgress) {
   return new Blob(chunks, { type: response.headers.get('Content-Type') || 'image/jpeg' });
 }
 
+function formatWait(seconds) {
+  const total = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+// Counts down on screen while the per-user download window resets, then lets the caller retry.
+async function waitWithCountdown(seconds) {
+  const until = Date.now() + seconds * 1000;
+  for (; ;) {
+    const left = (until - Date.now()) / 1000;
+    if (left <= 0) return;
+    progressLabel.textContent = t().rateWait(left);
+    await new Promise(resolve => setTimeout(resolve, Math.min(1000, left * 1000)));
+  }
+}
+
 async function fetchProtectedDownload(img, batchId, onProgress = () => { }) {
-  for (let attempt = 0; ; attempt += 1) {
+  let busyTries = 0;
+  let rateTries = 0;
+  for (; ;) {
     const token = await AuroraAuth.getIdToken();
     const response = await apiFetch(`${API_BASE}/api/photo-download`, {
       method: 'POST',
@@ -1044,14 +1061,48 @@ async function fetchProtectedDownload(img, batchId, onProgress = () => { }) {
     });
     if (response.ok) return readBlobWithProgress(response, onProgress);
     const data = await response.json().catch(() => ({}));
-    if (data.code === 'BUSY' && attempt < BUSY_RETRY_LIMIT) {
+    if (data.code === 'BUSY' && busyTries < BUSY_RETRY_LIMIT) {
+      busyTries += 1;
       progressLabel.textContent = t().waiting;
       const seconds = Number(data.retryAfterSeconds) || 10;
       await new Promise(resolve => setTimeout(resolve, (seconds + Math.random() * 5) * 1000));
       continue;
     }
+    if (data.code === 'RATE_LIMITED' && rateTries < RATE_LIMIT_RETRY_LIMIT) {
+      rateTries += 1;
+      await waitWithCountdown((Number(data.retryAfterSeconds) || 60) + 2 + Math.random() * 3);
+      continue;
+    }
     throw new Error(t()[data.code] || data.error || `Could not download ${img.name || 'photo'} (${response.status})`);
   }
+}
+
+// Downloads one group of photos (at most PHOTOS_PER_ZIP) and saves it as soon as it is complete.
+async function downloadGroup(group, offset, total, batchId, onRatio) {
+  let completed = 0;
+  let cursor = 0;
+  let failure = null;
+  const fractions = new Array(group.length).fill(0);
+  const results = new Array(group.length);
+  const report = () => onRatio(fractions.reduce((sum, f) => sum + f, 0) / total, offset + completed);
+  const worker = async () => {
+    while (!failure) {
+      const i = cursor++;
+      if (i >= group.length) return;
+      try {
+        results[i] = await fetchProtectedDownload(group[i], batchId, (f) => { fractions[i] = f; report(); });
+      } catch (err) {
+        failure = failure || err;
+        return;
+      }
+      completed += 1;
+      fractions[i] = 1;
+      report();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, group.length) }, worker));
+  if (failure) throw failure;
+  return results;
 }
 
 async function runDownload(images) {
@@ -1064,48 +1115,39 @@ async function runDownload(images) {
   holdScreenAwake();
 
   const batchId = crypto.randomUUID();
+  const groups = [];
+  for (let i = 0; i < images.length; i += PHOTOS_PER_ZIP) groups.push(images.slice(i, i + PHOTOS_PER_ZIP));
+  let saved = 0;
   try {
-    let completed = 0;
-    let cursor = 0;
-    const fractions = new Array(images.length).fill(0);
-    const report = () => {
-      const overall = fractions.reduce((sum, f) => sum + f, 0) / images.length;
-      showProgress(t().progress(completed, images.length), overall * 0.95);
-    };
-    let failure = null;
-    const results = new Array(images.length);
-    const worker = async () => {
-      while (!failure) {
-        const i = cursor++;
-        if (i >= images.length) return;
-        try {
-          results[i] = await fetchProtectedDownload(images[i], batchId, (f) => { fractions[i] = f; report(); });
-        } catch (err) {
-          failure = failure || err;
-          return;
-        }
-        completed += 1;
-        fractions[i] = 1;
-        report();
-      }
-    };
     showProgress(t().progress(0, images.length), 0);
-    await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, images.length) }, worker));
-    if (failure) throw failure;
-    if (images.length > 1) {
-      showProgress(t().packaging, 0.97);
-      const zipBlob = await buildZip(results.map((blob, i) => ({
-        name: `${String(i + 1).padStart(3, '0')}-${safeBaseName(images[i].name)}-aurora.jpg`,
-        blob
-      })));
-      saveBlob(zipBlob, 'aurora-photos.zip');
-    } else {
-      saveBlob(results[0], `${safeBaseName(images[0].name)}-aurora.jpg`);
+    for (let g = 0; g < groups.length; g += 1) {
+      const group = groups[g];
+      const offset = g * PHOTOS_PER_ZIP;
+      const results = await downloadGroup(group, offset, images.length, batchId, (groupRatio, doneCount) => {
+        const overall = (offset / images.length) + groupRatio;
+        showProgress(t().progress(doneCount, images.length), overall * 0.95);
+      });
+      if (images.length > 1) {
+        const packagingRatio = (offset + group.length) / images.length;
+        showProgress(t().packaging, Math.min(0.97, packagingRatio * 0.95));
+        const zipBlob = await buildZip(results.map((blob, i) => ({
+          name: `${String(offset + i + 1).padStart(3, '0')}-${safeBaseName(group[i].name)}-aurora.jpg`,
+          blob
+        })));
+        const suffix = groups.length > 1 ? `-part-${g + 1}-of-${groups.length}` : '';
+        saveBlob(zipBlob, `aurora-photos${suffix}.zip`);
+        // Give the browser a moment between saves so it does not drop back-to-back downloads.
+        if (g < groups.length - 1) await new Promise(resolve => setTimeout(resolve, 800));
+      } else {
+        saveBlob(results[0], `${safeBaseName(group[0].name)}-aurora.jpg`);
+      }
+      saved += group.length;
     }
     showProgress(t().packaging, 1);
     showStatus('success', t().done(images.length));
   } catch (err) {
-    showStatus('error', t().failed(err.message));
+    const note = saved > 0 ? ` ${t().partSaved(saved, images.length)}` : '';
+    showStatus('error', `${t().failed(err.message)}${note}`);
   } finally {
     busy = false;
     window.removeEventListener('beforeunload', warnBeforeUnload);
