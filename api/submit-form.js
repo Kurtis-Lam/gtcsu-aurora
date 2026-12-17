@@ -5,8 +5,10 @@ import { guard, body, bearerToken } from './_lib/http.js';
 import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
-import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-image-uploads.js';
-import { FILE_NAME_MAX, FILE_TYPES, MAX_FILES_PER_FIELD, fileExtension, parseFormFileId, typeAllowed, verifyFormFiles } from './_lib/form-file-uploads.js';
+import {
+  FILE_NAME_MAX, FILE_TYPES, MAX_FILES_PER_FIELD, MAX_IMAGES_PER_FIELD, fileExtension,
+  parseFormFileId, parseFormImageId, typeAllowed, verifyFormFiles, verifyFormUploads
+} from './_lib/form-uploads.js';
 import { sendFormConfirmation } from './_lib/form-confirmation-email.js';
 
 export const config = { maxDuration: 60 };
