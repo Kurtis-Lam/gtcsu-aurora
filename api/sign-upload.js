@@ -6,7 +6,7 @@ import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { guard, body, bearerToken } from './_lib/http.js';
-import { signFormUpload } from './_lib/form-image-routes.js';
+import { signFormUpload } from './_lib/form-uploads.js';
 import { verifiedAdmin, hasPerm } from './_lib/auth.js';
 import { getServices, withTimeout } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
