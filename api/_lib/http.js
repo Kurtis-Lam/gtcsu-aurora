@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 
 const STATIC_ORIGINS = new Set([
   'https://gtcsu-aurora.web.app',
-  'https://gtcsu-aurora.firebaseapp.com'
+  'https://gtcsu-aurora.firebaseapp.com',
+  'https://gtcsu-aurora.vercel.app'
 ]);
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
