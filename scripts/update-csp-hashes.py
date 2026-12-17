@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Recompute CSP sha256 hashes for every inline <script> and inline event
 handler in public/*.html and write them into vercel.json + firebase.json.
-Run after editing any inline script:  python3 scripts/update-csp-hashes.py"""
+The release workflow (.github/workflows/release.yml) runs this after every push
+to main and commits the result, so it normally does not need to be run by hand.
+To run it locally:  python3 scripts/update-csp-hashes.py"""
 import re, hashlib, base64, glob, html, json
 
 def h(s): return "'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'"
