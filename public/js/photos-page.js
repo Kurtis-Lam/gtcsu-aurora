@@ -60,7 +60,6 @@ const viewCache = new Map();
 const VIEW_CACHE_MAX = 8;
 const DOWNLOAD_CONCURRENCY = 2;
 const PHOTOS_PER_ZIP = 20;
-const RATE_LIMIT_RETRY_LIMIT = 3;
 const BUSY_RETRY_LIMIT = 8;
 
 const T = {
@@ -104,15 +103,10 @@ const T = {
     consentCount: (n) => (n === 1 ? 'You are about to download 1 photo.' : `You are about to download ${n} photos.`),
     done: (n) => (n === 1 ? 'Your photo has been downloaded.' : `${n} photos have been downloaded.`),
     failed: (m) => `Download failed: ${m}`,
-    rateWait: (s) => `Download limit reached. Resuming automatically in ${formatWait(s)}. Keep this tab open.`,
     partSaved: (done, total) => `${done} of ${total} photos were saved before it stopped.`,
     waiting: 'The server is busy. Waiting to retry…',
     tabTitle: 'Downloading photos',
-    BUSY: 'The server is busy. Please try again in a minute.',
-    RATE_LIMITED: 'Too many downloads in a short time. Please try again in a few minutes.',
-    USER_DAILY_LIMIT: 'You have reached your download limit for today.',
-    SITE_DAILY_LIMIT: 'The gallery has reached its download limit for today. Please try again tomorrow.',
-    SITE_MONTHLY_LIMIT: 'The gallery has reached its monthly download limit. Please try again later.'
+    BUSY: 'The server is busy. Please try again in a minute.'
   },
   zh: {
     unsorted: '未分類',
@@ -154,15 +148,10 @@ const T = {
     consentCount: (n) => `你即將下載 ${n} 張相片。`,
     done: (n) => `已下載 ${n} 張相片。`,
     failed: (m) => `下載失敗：${m}`,
-    rateWait: (s) => `已達下載次數上限，將於 ${formatWait(s)} 後自動繼續。請保持此分頁開啟。`,
     partSaved: (done, total) => `中斷前已儲存 ${done} / ${total} 張相片。`,
     waiting: '伺服器繁忙，稍後自動重試…',
     tabTitle: '正在下載相片',
-    BUSY: '伺服器繁忙，請一分鐘後再試。',
-    RATE_LIMITED: '短時間內下載次數過多，請數分鐘後再試。',
-    USER_DAILY_LIMIT: '你已達到今天的下載上限。',
-    SITE_DAILY_LIMIT: '相片庫已達到今天的下載上限，請明天再試。',
-    SITE_MONTHLY_LIMIT: '相片庫已達到每月下載上限，請日後再試。'
+    BUSY: '伺服器繁忙，請一分鐘後再試。'
   }
 };
 const t = () => T[currentLang];
@@ -1030,25 +1019,8 @@ async function readBlobWithProgress(response, onProgress) {
   return new Blob(chunks, { type: response.headers.get('Content-Type') || 'image/jpeg' });
 }
 
-function formatWait(seconds) {
-  const total = Math.max(0, Math.ceil(seconds));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-}
-
-// Counts down on screen while the per-user download window resets, then lets the caller retry.
-async function waitWithCountdown(seconds) {
-  const until = Date.now() + seconds * 1000;
-  for (; ;) {
-    const left = (until - Date.now()) / 1000;
-    if (left <= 0) return;
-    progressLabel.textContent = t().rateWait(left);
-    await new Promise(resolve => setTimeout(resolve, Math.min(1000, left * 1000)));
-  }
-}
-
 async function fetchProtectedDownload(img, batchId, onProgress = () => { }) {
   let busyTries = 0;
-  let rateTries = 0;
   for (; ;) {
     const token = await AuroraAuth.getIdToken();
     const response = await apiFetch(`${API_BASE}/api/photo-download`, {
@@ -1066,11 +1038,6 @@ async function fetchProtectedDownload(img, batchId, onProgress = () => { }) {
       progressLabel.textContent = t().waiting;
       const seconds = Number(data.retryAfterSeconds) || 10;
       await new Promise(resolve => setTimeout(resolve, (seconds + Math.random() * 5) * 1000));
-      continue;
-    }
-    if (data.code === 'RATE_LIMITED' && rateTries < RATE_LIMIT_RETRY_LIMIT) {
-      rateTries += 1;
-      await waitWithCountdown((Number(data.retryAfterSeconds) || 60) + 2 + Math.random() * 3);
       continue;
     }
     throw new Error(t()[data.code] || data.error || `Could not download ${img.name || 'photo'} (${response.status})`);
