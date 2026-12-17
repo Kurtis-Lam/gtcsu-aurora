@@ -9,6 +9,7 @@ const widthsArg = args.find((value) => value.startsWith('--widths='));
 
 if (!file) {
   process.stderr.write('Usage: node scripts/extract-watermark.js <image-file> [--widths=3000,2400,2000] [--local-env]\n');
+  process.stderr.write('For a resized copy, pass the original width recorded in the download log (maxWidth) with --widths.\n');
   process.stderr.write('Fetches WATERMARK_SECRET (or ANALYTICS_HMAC_SECRET) from Vercel using VERCEL_TOKEN.\n');
   process.stderr.write('Use --local-env to read it from the local environment instead.\n');
   process.exit(2);
@@ -16,7 +17,7 @@ if (!file) {
 
 const widths = widthsArg
   ? widthsArg.slice('--widths='.length).split(',').map((value) => Number(value.trim())).filter(Number.isInteger)
-  : [3000, 2400, 2048, 1920, 1600];
+  : [6000, 5472, 4608, 4032, 3000, 2400, 2048, 1920, 1600];
 
 function fingerprint(value) {
   return crypto.createHash('sha256').update(value).digest('hex').slice(0, 8);
