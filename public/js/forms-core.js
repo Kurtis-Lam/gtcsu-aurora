@@ -36,8 +36,8 @@ export const FIELD_TYPES = {
   dropdown: { name: 'Dropdown', hint: 'Pick one from a list', choices: true },
   scale: { name: 'Linear scale', hint: 'Rate on a number scale' },
   date: { name: 'Date', hint: 'Pick a calendar date' },
-  image: { name: 'Image upload', hint: 'Students upload photos or screenshots' },
-  file: { name: 'File upload', hint: 'Any file: MP3, MP4, PDF and more' },
+  image: { name: 'File upload', hint: 'Photos only', hidden: true },
+  file: { name: 'File upload', hint: 'Photos, audio, video, documents and more' },
   group: { name: 'Group entries', hint: 'Several people or items, each with its own boxes' },
   section: { name: 'Title & text', hint: 'A heading with no answer', display: true }
 };
@@ -54,6 +54,27 @@ const MEDIA_EXT = new Set(['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'fl
 export const fileExtension = (name) => (/\.([A-Za-z0-9]{1,10})$/.exec(String(name || ''))?.[1] || '').toLowerCase();
 export const fileKind = (name) => (MEDIA_EXT.has(fileExtension(name)) ? 'video' : 'raw');
 export const fileByteLimit = (kind) => (kind === 'video' ? LIMITS.mediaBytes : LIMITS.rawBytes);
+export const IMAGE_TYPES = ['jpg', 'jpeg', 'png', 'webp'];
+const IMAGE_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+export const UPLOAD_TYPE_GROUPS = [
+  ['Images', [['jpg', 'jpeg'], ['png'], ['webp'], ['gif'], ['heic', 'heif']]],
+  ['Audio', [['mp3'], ['wav'], ['m4a'], ['aac'], ['ogg'], ['flac'], ['mid', 'midi'], ['aif', 'aiff']]],
+  ['Video', [['mp4'], ['mov'], ['webm'], ['mkv'], ['avi']]],
+  ['Documents', [['pdf'], ['doc', 'docx'], ['ppt', 'pptx'], ['xls', 'xlsx'], ['txt'], ['csv'], ['zip']]]
+];
+export function parseTypes(value) {
+  const items = Array.isArray(value) ? value : String(value ?? '').split(/[\s,;、，]+/);
+  const clean = items.map((item) => String(item).trim().replace(/^\*?\.+/, '').toLowerCase()).filter((item) => /^[a-z0-9]{1,10}$/.test(item));
+  return [...new Set(clean)].slice(0, 60);
+}
+export const typeList = (types) => types.map((type) => `.${type}`).join(', ');
+export const typeAllowed = (types, name) => !types.length || types.includes(fileExtension(name));
+export const uploadKind = (types) => (types.length && types.every((type) => IMAGE_TYPES.includes(type)) ? 'image' : 'file');
+export const uploadLimit = (field) => (field?.type === 'image' ? imageLimit(field) : fileLimit(field));
+export const imageMimes = (types) => {
+  const chosen = types.filter((type) => IMAGE_MIME[type]);
+  return [...new Set((chosen.length ? chosen : IMAGE_TYPES).map((type) => IMAGE_MIME[type]))];
+};
 export function formatBytes(bytes) {
   const size = Number(bytes) || 0;
   if (size < 1024) return `${size} B`;
@@ -249,12 +270,13 @@ const UI = {
   en: {
     required: 'Required', choose: 'Choose…', optional: 'Optional',
     grpEntry: 'Entry', grpAdd: 'Add {name}', grpRemove: 'Remove', grpRange: '{min} to {max} allowed', grpExact: '{min} needed',
-    fileAdd: 'Add file', fileAddMore: 'Add another file', fileHint: 'Any file type · up to {n} · audio and video {media}, other files {raw}',
+    fileAdd: 'Add file', fileAddMore: 'Add another file', fileHint: '{types} · up to {n} · audio and video {media}, other files {raw}',
+    anyType: 'Any file type', fileErrType: 'Only {types} files are allowed.',
     fileRemove: 'Remove file', fileDownload: 'Download', filePreview: 'Students will upload files here (up to {n}).',
     fileErrSize: 'This file is too large ({max} maximum).', fileErrEmpty: 'This file is empty.',
-    imgAdd: 'Add image', imgAddMore: 'Add another image', imgHint: 'JPG, PNG or WebP · up to {n}',
+    imgAdd: 'Add image', imgAddMore: 'Add another image', imgHint: '{types} · up to {n}', imgAnyType: 'JPG, PNG or WebP',
     imgRemove: 'Remove image', imgOpen: 'Open image', imgUploading: 'Uploading…', imgPreview: 'Students will upload images here (up to {n}).',
-    imgErrType: 'Only JPG, PNG or WebP images are allowed.', imgErrSize: 'This image is too large (10 MB maximum).',
+    imgErrType: 'Only {types} images are allowed.', imgErrSize: 'This image is too large (10 MB maximum).',
     imgErrRead: 'This file could not be read as an image.', imgErrNet: 'Upload failed. Check your connection and remove it to try again.',
     imgErrRate: 'Too many uploads. Wait a moment, then remove it and try again.', imgErrServer: 'Upload failed. Remove it and try again.',
     imgErrClosed: 'This form is no longer accepting uploads.', imgTooMany: 'You can add up to {n} here. Extra images were skipped.',
@@ -265,6 +287,7 @@ const UI = {
       invalid: 'Please choose a valid answer.',
       uploading: 'Please wait for the upload to finish.',
       upload_missing: 'A file did not upload properly. Remove it and add it again.',
+      file_type: 'A file is not an allowed type. Remove it and add another.',
       group_incomplete: 'Fill in every box for each entry, or remove the entry.',
       group_count: 'The number of entries is outside the allowed range.'
     }
@@ -272,12 +295,13 @@ const UI = {
   zh: {
     required: '必填', choose: '請選擇…', optional: '選填',
     grpEntry: '項目', grpAdd: '新增{name}', grpRemove: '移除', grpRange: '請填寫 {min} 至 {max} 項', grpExact: '請填寫 {min} 項',
-    fileAdd: '新增檔案', fileAddMore: '再新增一個檔案', fileHint: '任何檔案類型 · 最多 {n} 個 · 音訊及影片上限 {media}，其他檔案 {raw}',
+    fileAdd: '新增檔案', fileAddMore: '再新增一個檔案', fileHint: '{types} · 最多 {n} 個 · 音訊及影片上限 {media}，其他檔案 {raw}',
+    anyType: '任何檔案類型', fileErrType: '只接受 {types} 檔案。',
     fileRemove: '移除檔案', fileDownload: '下載', filePreview: '學生會在此上載檔案（最多 {n} 個）。',
     fileErrSize: '檔案太大（上限 {max}）。', fileErrEmpty: '檔案是空白的。',
-    imgAdd: '新增圖片', imgAddMore: '再新增一張圖片', imgHint: 'JPG、PNG 或 WebP · 最多 {n} 張',
+    imgAdd: '新增圖片', imgAddMore: '再新增一張圖片', imgHint: '{types} · 最多 {n} 張', imgAnyType: 'JPG、PNG 或 WebP',
     imgRemove: '移除圖片', imgOpen: '開啟圖片', imgUploading: '上載中……', imgPreview: '學生會在此上載圖片（最多 {n} 張）。',
-    imgErrType: '只接受 JPG、PNG 或 WebP 圖片。', imgErrSize: '圖片太大（上限 10 MB）。',
+    imgErrType: '只接受 {types} 圖片。', imgErrSize: '圖片太大（上限 10 MB）。',
     imgErrRead: '無法將此檔案讀取為圖片。', imgErrNet: '上載失敗。請檢查網絡，移除後再試。',
     imgErrRate: '上載次數過多。請稍候，移除後再試。', imgErrServer: '上載失敗。請移除後再試。',
     imgErrClosed: '此表格已不再接受上載。', imgTooMany: '此題最多可新增 {n} 張，多出的圖片已略過。',
@@ -288,6 +312,7 @@ const UI = {
       invalid: '請選擇有效的答案。',
       uploading: '請等待上載完成。',
       upload_missing: '有檔案未能正確上載。請移除後重新新增。',
+      file_type: '有檔案的類型不獲接受。請移除後新增其他檔案。',
       group_incomplete: '請填妥每一項的所有欄位，或移除該項。',
       group_count: '項目數量不在允許範圍內。'
     }
@@ -306,17 +331,18 @@ function renderImageControl(field, value, disabled, lang) {
   const text = uiText(lang);
   const max = imageLimit(field);
   const ids = (Array.isArray(value) ? value : []).filter(isFormImageId);
+  const types = parseTypes(field.allowedTypes);
   if (disabled) {
     return ids.length
       ? `<div class="img-up"><div class="img-grid">${imageGridHtml(ids, { interactive: true, lang })}</div></div>`
       : `<div class="img-up img-faux">${escapeHtml(text.imgPreview.replace('{n}', max))}</div>`;
   }
   const items = ids.map((id) => `<li class="img-item" data-pid="${escapeHtml(id)}" data-state="done">${imageGridHtml([id], { lang })}<button type="button" class="img-remove" aria-label="${escapeHtml(text.imgRemove)}">×</button></li>`).join('');
-  return `<div class="img-up" data-max="${max}">
+  return `<div class="img-up" data-max="${max}" data-types="${escapeHtml(types.join(','))}">
     <ul class="img-grid" role="list">${items}</ul>
     <div class="img-actions">
-      <label class="img-pick"><input class="img-file" type="file" accept="image/jpeg,image/png,image/webp"${max > 1 ? ' multiple' : ''}><span class="img-pick-text">${escapeHtml(text.imgAdd)}</span></label>
-      <span class="img-hint">${escapeHtml(text.imgHint.replace('{n}', max))}</span>
+      <label class="img-pick"><input class="img-file" type="file" accept="${imageMimes(types).join(',')}"${max > 1 ? ' multiple' : ''}><span class="img-pick-text">${escapeHtml(text.imgAdd)}</span></label>
+      <span class="img-hint">${escapeHtml(text.imgHint.replace('{types}', types.length ? typeList(types) : text.imgAnyType).replace('{n}', max))}</span>
     </div>
     <p class="img-note" role="status" hidden></p>
   </div>`;
@@ -393,10 +419,11 @@ function renderFileControl(field, value, disabled, lang) {
       ? `<div class="file-up"><ul class="file-list">${rows}</ul></div>`
       : `<div class="file-up file-faux">${escapeHtml(text.filePreview.replace('{n}', max))}</div>`;
   }
-  const hint = text.fileHint.replace('{n}', max).replace('{media}', formatBytes(LIMITS.mediaBytes)).replace('{raw}', formatBytes(LIMITS.rawBytes));
-  return `<div class="file-up" data-max="${max}">
+  const types = parseTypes(field.allowedTypes);
+  const hint = text.fileHint.replace('{types}', types.length ? typeList(types) : text.anyType).replace('{n}', max).replace('{media}', formatBytes(LIMITS.mediaBytes)).replace('{raw}', formatBytes(LIMITS.rawBytes));
+  return `<div class="file-up" data-max="${max}" data-types="${escapeHtml(types.join(','))}">
     <ul class="file-list">${rows}</ul>
-    <label class="file-pick"><input class="file-input" type="file"${max > 1 ? ' multiple' : ''}><span class="file-pick-text">${escapeHtml(text.fileAdd)}</span><span class="file-pick-hint">${escapeHtml(hint)}</span></label>
+    <label class="file-pick"><input class="file-input" type="file"${types.length ? ` accept="${escapeHtml(typeList(types).replace(/ /g, ''))}"` : ''}${max > 1 ? ' multiple' : ''}><span class="file-pick-text">${escapeHtml(text.fileAdd)}</span><span class="file-pick-hint">${escapeHtml(hint)}</span></label>
     <p class="img-note file-note" role="status" hidden></p>
   </div>`;
 }
