@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.7.0] - 2026-12-17
+
+### Added
+- File upload questions can be restricted to chosen file types, with tick boxes for common image, audio, video and document formats and a box for any other extension.
+
+### Changed
+- "Image upload" and "File upload" are now one "File upload" question. Choosing only JPG, PNG or WebP keeps image previews, and existing image questions keep working.
+
+### Fixed
+- The "New announcement" button on the News page is no longer stretched to the height of the summary cards.
+
 ## [5.6.0] - 2026-12-17
 
 ### Removed
