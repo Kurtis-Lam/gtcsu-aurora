@@ -1,4 +1,4 @@
-import { parseFormImageId, signedFormImageUrl } from './form-image-uploads.js';
+import { parseFormImageId, signedFormImageUrl } from './form-uploads.js';
 import { fetchCloudinaryImage } from './cloudinary-gallery.js';
 
 // Sent from the Aurora Gmail account right after a form response is saved. It
