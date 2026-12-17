@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.6.0] - 2026-12-17
+
+### Removed
+- Photo download limits. There is no longer a cap per user or for the whole gallery, so photos can be downloaded as often and in as large a number as needed.
+
 ## [5.5.1] - 2026-12-17
 
 ### Fixed
