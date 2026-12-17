@@ -33,7 +33,7 @@ const T = {
     onceNote: 'You can only submit once and cannot edit your answers afterwards.',
     confirmTitle: 'Submit your response?', confirmBody: 'You can only submit once and cannot change your answers afterwards.', confirmYes: 'Submit', cancel: 'Cancel',
     thanksTitle: 'Thank you! Response received', thanksBody: 'Your response has been recorded.',
-    thanksSub: 'You are now subscribed to Aurora news emails. Every email has an unsubscribe link.',
+    thanksId: 'Response ID: {id}',
     thanksEmail: 'We emailed a copy of the form with your answers to {email}.',
     thanksNoEmail: 'Your response is saved, but we could not email you a copy right now.',
     justClosed: 'This form has just closed and is no longer accepting responses.',
@@ -65,7 +65,7 @@ const T = {
     onceNote: '每人只可提交一次，提交後無法修改答案。',
     confirmTitle: '確定提交？', confirmBody: '每人只可提交一次，提交後無法更改答案。', confirmYes: '提交', cancel: '取消',
     thanksTitle: '多謝！已收到你的回覆', thanksBody: '你的回覆已成功記錄。',
-    thanksSub: '你已訂閱 Aurora 最新消息電郵，每封電郵都附有取消訂閱連結。',
+    thanksId: '回覆編號：{id}',
     thanksEmail: '我們已將附有你答案的表格副本電郵至 {email}。',
     thanksNoEmail: '你的回覆已儲存，但我們暫時未能將副本電郵給你。',
     justClosed: '此表格剛剛已關閉，不再接受回覆。',
@@ -221,7 +221,7 @@ function renderThanks(data) {
       icon: 'check',
       title: t('thanksTitle'),
       body: escapeHtml(t('thanksBody')),
-      extra: `${confirmation ? `<div class="confirmation">${escapeHtml(confirmation)}</div>` : ''}${emailLine}${data?.subscribed ? `<p class="sub">${escapeHtml(t('thanksSub'))}</p>` : ''}`
+      extra: `${confirmation ? `<div class="confirmation">${escapeHtml(confirmation)}</div>` : ''}${emailLine}${data?.responseId ? `<p class="sub">${escapeHtml(t('thanksId', { id: data.responseId }))}</p>` : ''}`
     }));
   applyChrome();
 }
