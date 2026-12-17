@@ -8,18 +8,11 @@ import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { getGalleryImage, fetchDownloadSource } from './_lib/cloudinary-gallery.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from './_lib/watermark.js';
-import { acquireProcessingSlot, reserveDownload, settleDownload } from './_lib/download-guard.js';
+import { acquireProcessingSlot } from './_lib/download-guard.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 
 const CONSENT_VERSION = '2026-12-v1';
 const STREAM_CHUNK_BYTES = 64 * 1024;
-
-const LIMIT_MESSAGES = {
-  RATE_LIMITED: 'Too many downloads in a short time. Please try again later.',
-  USER_DAILY_LIMIT: 'You have reached your download limit for today.',
-  SITE_DAILY_LIMIT: 'The gallery has reached its download limit for today.',
-  SITE_MONTHLY_LIMIT: 'The gallery has reached its monthly download limit.'
-};
 
 function* chunksOf(buffer) {
   for (let offset = 0; offset < buffer.length; offset += STREAM_CHUNK_BYTES) {
@@ -59,7 +52,6 @@ export default async function handler(req, res) {
   if (!(await verifyRequestAppCheck(req, res))) return;
 
   let release = null;
-  let reservation = null;
 
   try {
     const session = await authenticateGalleryUser(bearerToken(req));
@@ -100,13 +92,6 @@ export default async function handler(req, res) {
       res.setHeader('Retry-After', '10');
       return res.status(503).json({ error: 'The server is busy preparing other photos.', code: 'BUSY', retryAfterSeconds: 10 });
     }
-
-    const quota = await reserveDownload(db, { accountHash, admin: session.admin, sourceBytes: image.bytes });
-    if (!quota.allowed) {
-      res.setHeader('Retry-After', String(quota.retryAfterSeconds));
-      return res.status(429).json({ error: LIMIT_MESSAGES[quota.code], code: quota.code, retryAfterSeconds: quota.retryAfterSeconds });
-    }
-    reservation = quota.reservation;
 
     let source = await fetchDownloadSource(image);
     const delivered = await embedWatermark(source.buffer, watermarkId);
@@ -181,8 +166,6 @@ export default async function handler(req, res) {
     });
 
     const filename = `${escapeFilename(image.name || image.title || 'aurora-photo').replace(/\.[^.]+$/, '')}-aurora.jpg`;
-    await settleDownload(db, reservation, delivered.buffer.length);
-    reservation = null;
 
     res.setHeader('Content-Type', 'image/jpeg');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -199,6 +182,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: 'Could not prepare the protected download.' });
   } finally {
     release?.();
-    if (reservation) await settleDownload(getServices().db, reservation, 0);
   }
 }
