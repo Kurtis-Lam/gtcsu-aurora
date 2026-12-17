@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.5.1] - 2026-12-17
+
+### Fixed
+- Downloading more than 20 photos no longer fails with "Too many downloads in a short time". Large selections are split into ZIP files of up to 20 photos, each saved as soon as it is ready.
+- When the per-user download limit is reached mid-download, the page shows a countdown and resumes automatically instead of failing.
+- If a download stops partway, the message says how many photos were already saved.
+
 ## [5.5.0] - 2026-12-17
 
 ### Added
