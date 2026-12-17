@@ -30,6 +30,10 @@ Add a section at the top of `CHANGELOG.md`, below the title, in this format:
 Use `Added`, `Changed`, `Fixed`, `Removed` or `Security`, and only the headings you need.
 Describe only changes actually made. Do not include secrets or personal data.
 
+## Content Security Policy hashes
+
+Do not regenerate or edit the `sha256-` hashes in `vercel.json` or `firebase.json`, and do not run `scripts/update-csp-hashes.py`. After every push to `main` the release workflow regenerates them from the inline scripts and handlers in `public/*.html`, commits the result and redeploys.
+
 ## 4. Deliver
 
 - Output only the modified files, keeping their repository paths, and a comment-free `git_commands.txt`. Include `VERSION.txt` and `CHANGELOG.md` when the version was bumped.
