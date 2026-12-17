@@ -753,17 +753,64 @@
     }
 
     /* Progress + status */
-    .progress-panel {
-      display: none;
-      background: var(--glass-bg);
-      border: 1px solid var(--glass-border);
-      border-radius: 12px;
-      padding: 12px 18px;
-      margin-bottom: 14px;
+    /* Download progress popup (blocks the page; not dismissible while running) */
+    .progress-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 10200;
+      padding: 20px;
+      background: rgba(5, 11, 18, 0.9);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
     }
 
-    .progress-panel.active {
-      display: block;
+    .progress-modal.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .progress-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--deep);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      padding: 28px 26px 24px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .progress-title {
+      font-family: 'Cinzel', serif;
+      font-size: 1.2rem;
+      color: #ffffff;
+      margin-bottom: 6px;
+    }
+
+    .progress-warn {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #ffd98a;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .progress-card .progress-head {
+      font-size: 0.88rem;
+    }
+
+    .progress-card .progress-track {
+      height: 10px;
+    }
+
+    .progress-note {
+      margin-top: 16px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: rgba(223, 246, 242, 0.75);
     }
 
     .progress-head {
@@ -1642,12 +1689,6 @@
         </div>
       </div>
 
-      <div class="progress-panel" id="progress-panel" role="status" aria-live="polite">
-        <div class="progress-head"><span id="progress-label"></span><span id="progress-percent"></span></div>
-        <div class="progress-track">
-          <div class="progress-fill" id="progress-fill"></div>
-        </div>
-      </div>
       <div class="status-banner" id="status-banner" role="status" aria-live="polite"></div>
 
 
@@ -1747,6 +1788,27 @@
           <span class="i18n" data-en="Agree &amp; Download" data-zh="同意並下載">Agree &amp; Download</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Download progress -->
+  <div class="progress-modal" id="progress-modal" role="alertdialog" aria-modal="true" aria-labelledby="progress-title"
+    aria-describedby="progress-warn">
+    <div class="progress-card">
+      <h2 class="progress-title i18n" id="progress-title" data-en="Downloading your photos" data-zh="正在下載你的相片">
+        Downloading your photos</h2>
+      <p class="progress-warn i18n" id="progress-warn"
+        data-en="Please don't close or refresh this tab until the download finishes." data-zh="下載完成前，請勿關閉或重新整理此分頁。">
+        Please don't close or refresh this tab until the download finishes.</p>
+      <div class="progress-head"><span id="progress-label"></span><span id="progress-percent"></span></div>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+        id="progress-bar">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <p class="progress-note i18n"
+        data-en="You can switch to other tabs while this runs, but keep this tab open. On a phone, stay in your browser and keep the screen on."
+        data-zh="下載期間你可以切換到其他分頁，但請保持此分頁開啟。使用手機時，請留在瀏覽器內並保持螢幕亮起。">You can switch to other tabs while this runs, but keep
+        this tab open. On a phone, stay in your browser and keep the screen on.</p>
     </div>
   </div>
 
