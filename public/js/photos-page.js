@@ -1,4 +1,5 @@
 import { AuroraAuth } from './load-components.js';
+import { buildZip } from './zip-store.js';
 import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob, formatBytes } from './photo-loader.js';
 import { readPhotoCache, readCachedThumb, storeCachedThumb, preloadPhotos, getPhotoBackendNotice, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
@@ -57,6 +58,8 @@ let lightboxList = [];
 const viewCache = new Map();
 const VIEW_CACHE_MAX = 8;
 const DOWNLOAD_CONCURRENCY = 2;
+const MAX_PHOTOS_PER_DOWNLOAD = 20;
+const BUSY_RETRY_LIMIT = 8;
 
 const T = {
   en: {
@@ -99,7 +102,13 @@ const T = {
     consentCount: (n) => (n === 1 ? 'You are about to download 1 photo.' : `You are about to download ${n} photos.`),
     done: (n) => (n === 1 ? 'Your photo has been downloaded.' : `${n} photos have been downloaded.`),
     failed: (m) => `Download failed: ${m}`,
-    zipMissing: 'The ZIP component could not be loaded. Please refresh the page.'
+    tooMany: (max) => `You can download up to ${max} photos at a time. Please select fewer.`,
+    waiting: 'The server is busy. Waiting to retry…',
+    BUSY: 'The server is busy. Please try again in a minute.',
+    RATE_LIMITED: 'Too many downloads in a short time. Please try again in a few minutes.',
+    USER_DAILY_LIMIT: 'You have reached your download limit for today.',
+    SITE_DAILY_LIMIT: 'The gallery has reached its download limit for today. Please try again tomorrow.',
+    SITE_MONTHLY_LIMIT: 'The gallery has reached its monthly download limit. Please try again later.'
   },
   zh: {
     unsorted: '未分類',
@@ -141,7 +150,13 @@ const T = {
     consentCount: (n) => `你即將下載 ${n} 張相片。`,
     done: (n) => `已下載 ${n} 張相片。`,
     failed: (m) => `下載失敗：${m}`,
-    zipMissing: '無法載入壓縮元件，請重新整理頁面。'
+    tooMany: (max) => `每次最多下載 ${max} 張相片，請減少選擇。`,
+    waiting: '伺服器繁忙，稍後自動重試…',
+    BUSY: '伺服器繁忙，請一分鐘後再試。',
+    RATE_LIMITED: '短時間內下載次數過多，請數分鐘後再試。',
+    USER_DAILY_LIMIT: '你已達到今天的下載上限。',
+    SITE_DAILY_LIMIT: '相片庫已達到今天的下載上限，請明天再試。',
+    SITE_MONTHLY_LIMIT: '相片庫已達到每月下載上限，請日後再試。'
   }
 };
 const t = () => T[currentLang];
@@ -899,6 +914,10 @@ function closeConsent() {
 
 function requestDownload(images) {
   if (busy || !Array.isArray(images) || images.length === 0) return;
+  if (images.length > MAX_PHOTOS_PER_DOWNLOAD) {
+    showStatus('error', t().failed(t().tooMany(MAX_PHOTOS_PER_DOWNLOAD)));
+    return;
+  }
   pendingDownload = images.slice();
   openConsent();
 }
@@ -955,20 +974,26 @@ function saveBlob(blob, filename) {
 }
 
 async function fetchProtectedDownload(img, batchId) {
-  const token = await AuroraAuth.getIdToken();
-  const response = await apiFetch(`${API_BASE}/api/photo-download`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ imageId: img.id, batchId, consent: true, consentVersion: CONSENT_VERSION }),
-    cache: 'no-store',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer'
-  });
-  if (!response.ok) {
+  for (let attempt = 0; ; attempt += 1) {
+    const token = await AuroraAuth.getIdToken();
+    const response = await apiFetch(`${API_BASE}/api/photo-download`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ imageId: img.id, batchId, consent: true, consentVersion: CONSENT_VERSION }),
+      cache: 'no-store',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer'
+    });
+    if (response.ok) return response.blob();
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || `Could not download ${img.name || 'photo'} (${response.status})`);
+    if (data.code === 'BUSY' && attempt < BUSY_RETRY_LIMIT) {
+      progressLabel.textContent = t().waiting;
+      const seconds = Number(data.retryAfterSeconds) || 10;
+      await new Promise(resolve => setTimeout(resolve, (seconds + Math.random() * 5) * 1000));
+      continue;
+    }
+    throw new Error(t()[data.code] || data.error || `Could not download ${img.name || 'photo'} (${response.status})`);
   }
-  return response.blob();
 }
 
 async function runDownload(images) {
@@ -980,10 +1005,6 @@ async function runDownload(images) {
 
   const batchId = crypto.randomUUID();
   try {
-    if (images.length > 1 && typeof JSZip === 'undefined') throw new Error(t().zipMissing);
-    const zip = images.length > 1 ? new JSZip() : null;
-    let singleBlob = null;
-
     let completed = 0;
     let cursor = 0;
     let failure = null;
@@ -1005,17 +1026,15 @@ async function runDownload(images) {
     showProgress(t().progress(0, images.length), 0);
     await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, images.length) }, worker));
     if (failure) throw failure;
-    results.forEach((blob, i) => {
-      if (zip) zip.file(`${String(i + 1).padStart(3, '0')}-${safeBaseName(images[i].name)}-aurora.jpg`, blob);
-      else singleBlob = blob;
-    });
-
-    if (zip) {
+    if (images.length > 1) {
       showProgress(t().packaging, 0.97);
-      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true });
+      const zipBlob = await buildZip(results.map((blob, i) => ({
+        name: `${String(i + 1).padStart(3, '0')}-${safeBaseName(images[i].name)}-aurora.jpg`,
+        blob
+      })));
       saveBlob(zipBlob, 'aurora-photos.zip');
     } else {
-      saveBlob(singleBlob, `${safeBaseName(images[0].name)}-aurora.jpg`);
+      saveBlob(results[0], `${safeBaseName(images[0].name)}-aurora.jpg`);
     }
     showProgress(t().packaging, 1);
     showStatus('success', t().done(images.length));
