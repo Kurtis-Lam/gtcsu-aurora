@@ -17,6 +17,12 @@ import {
   FIELD_TYPES,
   LIMITS,
   checkDefinition,
+  IMAGE_TYPES,
+  UPLOAD_TYPE_GROUPS,
+  parseTypes,
+  typeList,
+  uploadKind,
+  uploadLimit,
   dateToHktInput,
   defaultField,
   escapeHtml,
@@ -96,7 +102,7 @@ const TYPE_ICONS = {
 const TYPE_GROUPS = [
   ['Text', ['short', 'paragraph', 'date']],
   ['Choices', ['radio', 'checkbox', 'dropdown', 'scale']],
-  ['People and files', ['group', 'file', 'image']],
+  ['People and files', ['group', 'file']],
   ['Layout', ['section']]
 ];
 
@@ -493,6 +499,10 @@ function cleanField(field) {
     out.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
   }
   if (field.type === 'file') out.maxFiles = fileLimit(field);
+  if (field.type === 'image' || field.type === 'file') {
+    const types = parseTypes(field.allowedTypes);
+    if (types.length) out.allowedTypes = types;
+  }
   if (field.type === 'group') {
     const { min, max } = groupRange(field);
     out.entryName = String(field.entryName || '').trim().slice(0, LIMITS.entryName);
@@ -838,6 +848,64 @@ function setAddMenu(open) {
   if (open) menu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+const GROUPED_TYPES = new Set(UPLOAD_TYPE_GROUPS.flatMap(([, options]) => options.flat()));
+
+function selectedTypes(field) {
+  const types = parseTypes(field.allowedTypes);
+  return !types.length && field.type === 'image' ? IMAGE_TYPES : types;
+}
+
+const otherTypesText = (types) => typeList(types.filter((type) => !GROUPED_TYPES.has(type)));
+
+function uploadSummary(field) {
+  const types = selectedTypes(field);
+  const media = formatBytes(LIMITS.mediaBytes);
+  const raw = formatBytes(LIMITS.rawBytes);
+  if (uploadKind(types) === 'image') {
+    return `Accepts ${typeList(types)}, up to ${raw} each. Students see previews, and photos are saved as JPG with location data removed.`;
+  }
+  const mixed = types.some((type) => IMAGE_TYPES.includes(type))
+    ? ' Images mixed with other types are kept as uploaded, with no previews and no location data removal.'
+    : '';
+  return `Accepts ${types.length ? typeList(types) : 'any file type'}. Audio and video up to ${media} each, everything else up to ${raw}. You download them from Responses.${mixed}`;
+}
+
+function uploadEditorHtml(field) {
+  const types = selectedTypes(field);
+  const max = uploadLimit(field);
+  return `<div class="fm-config fm-upload">
+      <label>Files per student <select class="select-input" data-f="maxUploads">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <p>Restrict to these file types. Leave all unticked to accept any file.</p>
+      ${UPLOAD_TYPE_GROUPS.map(([name, options]) => `<div class="fm-types" role="group" aria-label="${name}">
+        <span class="fm-types-name">${name}</span>
+        ${options.map((extensions) => `<label class="fm-type"><input type="checkbox" data-f="typeToggle" value="${extensions.join(',')}"${extensions.some((type) => types.includes(type)) ? ' checked' : ''}><span>${extensions.map((type) => `.${type}`).join(' / ')}</span></label>`).join('')}
+      </div>`).join('')}
+      <label>Other types <input class="input-text" data-f="otherTypes" value="${esc(otherTypesText(types))}" placeholder="e.g. .psd, .mscz"></label>
+      <p class="fm-types-sum" role="status">${esc(uploadSummary(field))}</p>
+    </div>`;
+}
+
+function setUpload(field, types, max) {
+  field.allowedTypes = types;
+  field.type = uploadKind(types);
+  delete field.maxImages;
+  delete field.maxFiles;
+  delete field.otherTypes;
+  field[field.type === 'image' ? 'maxImages' : 'maxFiles'] = max;
+}
+
+function updateUploadTypes(card, field) {
+  const ticked = [...card.querySelectorAll('[data-f="typeToggle"]:checked')].flatMap((input) => input.value.split(','));
+  const other = card.querySelector('[data-f="otherTypes"]');
+  const types = parseTypes([...ticked, ...parseTypes(other.value)]);
+  setUpload(field, types, uploadLimit(field));
+  card.querySelectorAll('[data-f="typeToggle"]').forEach((input) => {
+    input.checked = input.value.split(',').some((type) => types.includes(type));
+  });
+  other.value = otherTypesText(types);
+  card.querySelector('.fm-types-sum').textContent = uploadSummary(field);
+}
+
 function questionCard(field, index, total, heading) {
   const meta = FIELD_TYPES[field.type];
   const display = Boolean(meta.display);
@@ -860,19 +928,8 @@ function questionCard(field, index, total, heading) {
       <input class="input-text" data-f="minLabel" value="${esc(field.minLabel || '')}" maxlength="60" placeholder="Label for lowest (optional)" aria-label="Label for lowest">
       <input class="input-text" data-f="maxLabel" value="${esc(field.maxLabel || '')}" maxlength="60" placeholder="Label for highest (optional)" aria-label="Label for highest">
     </div>`;
-  } else if (field.type === 'image') {
-    const max = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
-    body = `<div class="fm-scale-cfg">
-      <span>Students can upload up to</span>
-      <select class="select-input" data-f="maxImages" aria-label="Maximum images">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select>
-      <span>image${max === 1 ? '' : 's'} (JPG, PNG or WebP, 10 MB each)</span>
-    </div>`;
-  } else if (field.type === 'file') {
-    const max = fileLimit(field);
-    body = `<div class="fm-config">
-      <label>Files per student <select class="select-input" data-f="maxFiles">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${max === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-      <p>Any file type. Audio and video up to ${formatBytes(LIMITS.mediaBytes)} each, everything else up to ${formatBytes(LIMITS.rawBytes)}. You download them from Responses.</p>
-    </div>`;
+  } else if (field.type === 'image' || field.type === 'file') {
+    body = uploadEditorHtml(field);
   } else if (field.type === 'group') {
     body = groupEditorHtml(field);
   } else if (!display) {
@@ -882,7 +939,7 @@ function questionCard(field, index, total, heading) {
   return `<article class="fm-q" data-type="${esc(field.type)}" data-qid="${esc(field.id)}">
     <header class="fm-q-head">
       <h4 class="fm-q-title">${heading}</h4>
-      <select class="select-input fm-q-type" data-f="type" aria-label="Question type">${Object.entries(FIELD_TYPES).map(([type, info]) => `<option value="${type}"${field.type === type ? ' selected' : ''}>${esc(info.name)}</option>`).join('')}</select>
+      <select class="select-input fm-q-type" data-f="type" aria-label="Question type">${Object.entries(FIELD_TYPES).filter(([, info]) => !info.hidden).map(([type, info]) => `<option value="${type}"${(field.type === 'image' ? 'file' : field.type) === type ? ' selected' : ''}>${esc(info.name)}</option>`).join('')}</select>
     </header>
     <label class="fm-field"><span>${display ? 'Heading' : 'Question'}</span>
       <input class="input-text fm-q-label" data-f="label" value="${esc(field.label)}" maxlength="${LIMITS.label}" placeholder="${display ? 'Section title' : 'Type your question'}">
@@ -1303,7 +1360,7 @@ function renderQuestionView() {
       ${item.field?.help ? `<div class="fm-qhelp">${richText(item.field.help)}</div>` : ''}
       <div class="fm-pills"><span class="fm-pill">${esc(type)}</span><span class="fm-pill">${answered.length} response${answered.length === 1 ? '' : 's'}</span>${skipped ? `<span class="fm-pill warn">${skipped} skipped</span>` : ''}</div>
       ${chart}
-      ${item.field?.type === 'file' && answered.length ? `<button class="btn btn-publish fm-files-all" type="button" data-act="resp-files" data-field="${esc(item.id)}">Download all files</button>` : ''}
+      ${answered.some(({ value }) => Array.isArray(value) && value.some(isFormFile)) ? `<button class="btn btn-publish fm-files-all" type="button" data-act="resp-files" data-field="${esc(item.id)}">Download all files</button>` : ''}
       <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
       <div class="fm-qans-list">${list}</div>
     </section>`;
@@ -1843,20 +1900,19 @@ function onChange(event) {
       const wasChoice = FIELD_TYPES[field.type].choices;
       field.type = next;
       if (FIELD_TYPES[next].choices && !wasChoice) field.options = field.options?.length ? field.options : ['Option 1'];
-      if (next === 'image') field.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(field.maxImages) || 1));
       if (next === 'scale') Object.assign(field, { min: field.min ?? 1, max: field.max ?? 5, minLabel: field.minLabel || '', maxLabel: field.maxLabel || '' });
-      if (next === 'file') field.maxFiles = fileLimit(field);
+      if (next === 'file') setUpload(field, parseTypes(field.allowedTypes), fileLimit(field));
       if (next === 'group' && !field.parts?.length) Object.assign(field, defaultGroup());
       if (FIELD_TYPES[next].display) field.required = false;
       renderQuestionList();
       break;
     }
-    case 'maxImages':
-      field.maxImages = Math.min(LIMITS.maxImages, Math.max(1, Number(target.value) || 1));
-      renderQuestionList();
+    case 'maxUploads':
+      setUpload(field, parseTypes(field.allowedTypes), Number(target.value));
       break;
-    case 'maxFiles':
-      field.maxFiles = Number(target.value);
+    case 'typeToggle':
+    case 'otherTypes':
+      updateUploadTypes(target.closest('.fm-q'), field);
       break;
     case 'entryName':
       return;
