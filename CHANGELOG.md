@@ -1,6 +1,6 @@
 # Changelog
 
-## [5.7.0] - 2026-12-17
+## [5.7.1] - 2026-12-17
 
 ### Added
 - File upload questions can be restricted to chosen file types, with tick boxes for common image, audio, video and document formats and a box for any other extension.
@@ -10,6 +10,7 @@
 
 ### Fixed
 - The "New announcement" button on the News page is no longer stretched to the height of the summary cards.
+- Restored a server module that had been deleted by mistake, which stopped form uploads, form submissions and image viewing from loading.
 
 ## [5.6.0] - 2026-12-17
 
