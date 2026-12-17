@@ -43,8 +43,7 @@ import {
   fileRowHtml,
   newPartId
 } from './forms-core.js';
-import { bindFileDownloads, downloadFormFile } from './form-files-client.js';
-import { hydrateImages } from './form-images-client.js';
+import { bindFileDownloads, downloadFormFile, hydrateImages } from './form-uploads-client.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
 import { imageGridHtml, isFormImageId } from './forms-core.js';
 
