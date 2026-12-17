@@ -138,6 +138,16 @@ export function signedFileDownloadUrl(publicId, kind, format) {
     });
 }
 
+export function signedOriginalUrl(publicId, kind, format) {
+    return cloudinaryClient.url(publicId, {
+        type: 'authenticated',
+        sign_url: true,
+        secure: true,
+        resource_type: kind,
+        ...(kind === 'video' && format ? { format } : {})
+    });
+}
+
 // ----------------------------------------------------------- handlers ----
 
 const FORM_ID = /^[a-z0-9]{12}$/;
@@ -271,7 +281,10 @@ export async function serveFormImage(req, res) {
             const format = url.searchParams.get('format') || '';
             if (!file || !FILE_TYPES.includes(kind) || !/^[A-Za-z0-9]{0,10}$/.test(format)) return res.status(400).json({ error: 'Invalid file.' });
             if (!reviewer && file.uid !== viewer.uid) return res.status(403).json({ error: 'You can only download your own files.' });
-            return res.status(200).json({ url: signedFileDownloadUrl(fileId, kind, format) });
+            return res.status(200).json({
+                url: signedFileDownloadUrl(fileId, kind, format),
+                source: signedOriginalUrl(fileId, kind, format)
+            });
         }
         const publicId = url.searchParams.get('publicId');
         const variant = url.searchParams.get('variant') || 'thumb';
@@ -281,6 +294,10 @@ export async function serveFormImage(req, res) {
         if (!parsed) return res.status(400).json({ error: 'Invalid image.' });
         if (!reviewer && parsed.uid !== viewer.uid) {
             return res.status(403).json({ error: 'You can only view your own images.' });
+        }
+
+        if (url.searchParams.get('original') === '1') {
+            return res.status(200).json({ source: signedOriginalUrl(publicId, 'image') });
         }
 
         const delivered = await fetchCloudinaryImage(signedFormImageUrl(publicId, variant));
