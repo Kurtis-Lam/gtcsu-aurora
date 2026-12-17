@@ -3949,6 +3949,10 @@ body.fm-modal-open * {
   flex-wrap: wrap;
 }
 
+.nx-head>.btn {
+  align-self: center;
+}
+
 .fm-stats {
   display: flex;
   gap: 12px;
@@ -6938,6 +6942,53 @@ body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.fm-types {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fm-types-name {
+  width: 86px;
+  font-weight: 700;
+}
+
+.fm-config .fm-type {
+  position: relative;
+  gap: 0;
+  cursor: pointer;
+}
+
+.fm-type input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fm-type span {
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.fm-type input:checked+span {
+  border-color: var(--aurora-teal);
+  background: var(--aurora-teal);
+  color: #04120e;
+  font-weight: 700;
+}
+
+.fm-type input:focus-visible+span {
+  outline: 2px solid var(--aurora-cyan);
+  outline-offset: 2px;
+}
+
+.fm-type input:disabled+span {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .fm-group {
