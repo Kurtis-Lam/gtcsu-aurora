@@ -17,6 +17,10 @@ export function parseFormFileId(value) {
 }
 
 export const fileExtension = (name) => (/\.([A-Za-z0-9]{1,10})$/.exec(String(name || ''))?.[1] || '').toLowerCase();
+export function typeAllowed(field, name) {
+    const types = Array.isArray(field?.allowedTypes) ? field.allowedTypes.map((type) => String(type).toLowerCase()) : [];
+    return !types.length || types.includes(fileExtension(name));
+}
 export const fileKind = (name) => (MEDIA_EXT.has(fileExtension(name)) ? 'video' : 'raw');
 
 const clean = (value) => String(value || '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '_').replace(/^[._]+|[._]+$/g, '');
