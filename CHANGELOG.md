@@ -1,17 +1,17 @@
 # Changelog
 
-## [5.3.5] - 2026-12-17
+## [5.4.0] - 2026-12-17
+
+### Added
+- Gallery downloads now come in the stored photo's full resolution instead of being limited to 3000 pixels wide.
+- Download limits: up to 20 photos at a time, 40 per 10 minutes and 60 per day for each user, with daily and monthly caps for the whole gallery.
 
 ### Changed
-- Downloaded photos are now the full-resolution original instead of being reduced to 3000 pixels wide. Gallery previews and thumbnails stay lightweight.
-- Downloads are saved as high-quality JPEG (quality 95), and photos uploaded as PNG or WebP are downloaded at their original size too.
-- Full-size downloads are streamed to the browser so large files are not blocked by the hosting response-size limit.
-- Photos are downloaded two at a time instead of four, so large originals do not overload the server.
-- The download log now records the real pixel width of each downloaded photo.
-- The watermark extraction script tries wider default sizes to match full-resolution downloads.
+- Downloads are streamed, and the server prepares one photo at a time on each instance, retrying automatically when it is busy.
 
 ### Fixed
-- Photos larger than 20 megapixels can now be downloaded.
+- Downloading many photos as a ZIP uses much less memory, so phones are less likely to reload or crash the page.
+- Large photos are less likely to be cut off on slow connections or to run the server out of memory.
 
 ## [5.3.4] - 2026-12-16
 
