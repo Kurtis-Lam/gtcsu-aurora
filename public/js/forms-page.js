@@ -6,8 +6,7 @@ import {
   FORM_ID_RE, escapeHtml, formatHkt, formState, renderQuestions, collectAnswers, richText,
   validateAnswers, showErrors, bindGroups
 } from '/js/forms-core.js';
-import { bindImageUploads, pendingImageFields } from '/js/form-images-client.js';
-import { bindFileUploads, pendingFileFields } from '/js/form-files-client.js';
+import { bindUploads, pendingUploadFields } from '/js/form-uploads-client.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -267,8 +266,7 @@ function renderForm(values) {
     saveTimer = setTimeout(() => writeDraft(collectAnswers(formEl, form.fields)), 500);
   });
   formEl.addEventListener('submit', handleSubmit);
-  bindImageUploads(formEl, { formId: state.formId, getToken, getLang: () => state.lang });
-  bindFileUploads(formEl, { formId: state.formId, getToken, getLang: () => state.lang });
+  bindUploads(formEl, { formId: state.formId, getToken, getLang: () => state.lang });
   bindGroups(formEl);
   scheduleCloseCheck(status.deadlineMs);
 }
@@ -368,7 +366,7 @@ async function handleSubmit(event) {
   const form = state.form;
   const answers = collectAnswers(formEl, form.fields);
   const errors = validateAnswers(form.fields, answers);
-  for (const id of [...pendingImageFields(formEl), ...pendingFileFields(formEl)]) errors[id] = 'uploading';
+  for (const id of pendingUploadFields(formEl)) errors[id] = 'uploading';
   const first = showErrors(formEl, errors, state.lang);
   if (first) {
     showBanner(t('fixErrors'), { error: true });
