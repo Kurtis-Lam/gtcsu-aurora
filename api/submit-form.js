@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getServices, withTimeout } from './_lib/firebase.js';
@@ -266,6 +267,8 @@ export default async function handler(req, res) {
     const responseRef = formRef.collection('responses').doc(user.uid);
     const subscriptionRef = db.collection('newsSubscriptions').doc(user.uid);
 
+    const responseId = `R-${randomBytes(6).toString('hex').toUpperCase()}`;
+
     const result = await withTimeout(db.runTransaction(async (transaction) => {
       const [formSnap, responseSnap, subscriptionSnap] = await transaction.getAll(formRef, responseRef, subscriptionRef);
 
@@ -298,6 +301,7 @@ export default async function handler(req, res) {
       }
 
       transaction.create(responseRef, {
+        responseId,
         uid: user.uid,
         email: user.email,
         name: String(user.name || user.email).slice(0, 200),
@@ -344,12 +348,13 @@ export default async function handler(req, res) {
         form: snapshot.form,
         answers: snapshot.answers,
         language: language === 'zh' ? 'zh' : 'en',
-        submittedAtMs: submittedAt
+        submittedAtMs: submittedAt,
+        responseId
       }),
       new Promise((resolve) => { budgetTimer = setTimeout(() => resolve({ sent: false, reason: 'timeout' }), EMAIL_BUDGET_MS); })
     ]).finally(() => clearTimeout(budgetTimer));
 
-    return res.status(200).json({ ok: true, ...publicResult, emailed: mail.sent === true, submittedAt });
+    return res.status(200).json({ ok: true, ...publicResult, responseId, emailed: mail.sent === true, submittedAt });
   } catch (error) {
     if (error instanceof FormError) {
       return res.status(error.status).json({ error: error.message, code: error.code, ...error.extra });
