@@ -12,6 +12,8 @@ const TIME_BUDGET_MS = 45 * 1000;
 const SENDING_LOCK_MS = 10 * 60 * 1000;
 const PROGRESS_INTERVAL_MS = 1200;
 const MAX_FAILURES_LISTED = 50;
+const SEND_ATTEMPTS = 3;
+const RETRY_DELAYS_MS = [1500, 4000];
 const FORM_ID = /^[a-z0-9]{12}$/;
 const SITE = 'https://gtcsu-aurora.web.app';
 
@@ -118,6 +120,15 @@ function makeEmail(article, unsubscribeLink) {
     `Unsubscribe: ${unsubscribeLink}`
   ].join('\n');
   return { subject, html, text };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A 5xx SMTP reply (bad address, rejected message) will fail again, so it is not
+// retried. Network errors, timeouts and 4xx replies are usually temporary.
+function isPermanentMailError(error) {
+  const code = Number(error?.responseCode);
+  return Number.isFinite(code) && code >= 500 && code < 600;
 }
 
 async function claimDelivery(db, deliveryRef, details) {
@@ -305,7 +316,7 @@ export default async function handler(req, res) {
 
     const startedAt = Date.now();
     const revision = Number(article.revision) || 1;
-    const counters = { total: subscribers.size, sent: 0, failed: 0, skipped: 0, deferred: 0 };
+    const counters = { total: subscribers.size, sent: 0, failed: 0, skipped: 0, deferred: 0, retryable: 0 };
     const isValidRecipient = (subscriber) => (
       /^[A-Za-z0-9:_-]{1,128}$/.test(subscriber.id)
       && subscriber.data().uid === subscriber.id
@@ -366,17 +377,30 @@ export default async function handler(req, res) {
           }
           const link = unsubscribeUrl(uid);
           const message = makeEmail(article, link);
-          await transporter.sendMail({
-            from: `"Aurora Student Union" <${gmailUser}>`,
-            to: email,
-            subject: message.subject,
-            text: message.text,
-            html: message.html,
-            headers: {
-              'List-Unsubscribe': `<${link}>`,
-              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+          for (let attempt = 1; ; attempt += 1) {
+            try {
+              await transporter.sendMail({
+                from: `"Aurora Student Union" <${gmailUser}>`,
+                to: email,
+                subject: message.subject,
+                text: message.text,
+                html: message.html,
+                headers: {
+                  'List-Unsubscribe': `<${link}>`,
+                  'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+                }
+              });
+              break;
+            } catch (sendError) {
+              const outOfTime = Date.now() - startedAt > TIME_BUDGET_MS;
+              if (attempt >= SEND_ATTEMPTS || isPermanentMailError(sendError) || outOfTime) {
+                sendError.transient = !isPermanentMailError(sendError);
+                throw sendError;
+              }
+              console.warn(`Attempt ${attempt} failed for subscriber ${uid}, retrying:`, sendError?.message || sendError);
+              await sleep(RETRY_DELAYS_MS[attempt - 1] || 4000);
             }
-          });
+          }
           await deliveryRef.update({ status: 'sent', sentAt: new Date() });
           counters.sent++;
           report();
@@ -390,6 +414,7 @@ export default async function handler(req, res) {
             }
           }
           counters.failed++;
+          if (error?.transient === true) counters.retryable++;
           noteFailure(email, error?.response || error?.message);
           report();
         }
@@ -405,7 +430,9 @@ export default async function handler(req, res) {
 
     const delivered = counters.sent + counters.skipped;
     let finalStatus = 'sent';
-    if (counters.deferred > 0) finalStatus = 'partial';
+    // Emails that failed for a temporary reason keep the send open, so the admin
+    // can resume it and only those recipients are tried again.
+    if (counters.deferred > 0 || counters.retryable > 0) finalStatus = 'partial';
     else if (delivered === 0 && counters.failed > 0) finalStatus = 'failed';
 
     const completedAt = finalStatus === 'sent' ? new Date() : null;
@@ -416,7 +443,7 @@ export default async function handler(req, res) {
       completedAt,
       delivered,
       failed: counters.failed,
-      remaining: counters.deferred,
+      remaining: counters.deferred + counters.retryable,
       total: counters.total,
       processed: counters.sent + counters.failed + counters.skipped,
       sent: counters.sent,
@@ -438,8 +465,10 @@ export default async function handler(req, res) {
       console.error('Could not write the news email log:', logError);
     }
 
+    const { retryable, ...publicCounters } = counters;
     return res.status(200).json({
-      ...counters,
+      ...publicCounters,
+      deferred: counters.deferred + retryable,
       status: finalStatus,
       info: publicStatus({
         status: finalStatus,
@@ -449,7 +478,7 @@ export default async function handler(req, res) {
         completedAt,
         delivered,
         failed: counters.failed,
-        remaining: counters.deferred,
+        remaining: counters.deferred + counters.retryable,
         total: counters.total,
         sent: counters.sent,
         skipped: counters.skipped,
