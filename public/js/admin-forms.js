@@ -43,7 +43,8 @@ import {
   fileRowHtml,
   newPartId
 } from './forms-core.js';
-import { bindFileDownloads, downloadFormFile, hydrateImages } from './form-uploads-client.js';
+import { buildZip } from './zip-store.js';
+import { bindFileDownloads, fetchUploadBlob, hydrateImages } from './form-uploads-client.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
 import { imageGridHtml, isFormImageId } from './forms-core.js';
 
@@ -1181,7 +1182,7 @@ function renderResponsesShell() {
       <div class="fm-bar-actions">
         ${canOpenEditor() ? `<button class="nav-btn" type="button" data-act="edit" data-id="${esc(form.id)}">${canWrite() ? 'Edit form' : 'Manage form'}</button>` : ''}
         <button class="nav-btn" type="button" data-act="resp-refresh">Refresh</button>
-        ${(form.fields || []).some((field) => field.type === 'file') ? '<button class="nav-btn" type="button" data-act="resp-files">Download files</button>' : ''}
+        ${(form.fields || []).some((field) => field.type === 'file' || field.type === 'image') ? '<button class="nav-btn" type="button" data-act="resp-files">Download files</button>' : ''}
         <button class="btn btn-publish" type="button" data-act="resp-export">Export CSV</button>
       </div>
     </div>
@@ -1359,7 +1360,6 @@ function renderQuestionView() {
       ${item.field?.help ? `<div class="fm-qhelp">${richText(item.field.help)}</div>` : ''}
       <div class="fm-pills"><span class="fm-pill">${esc(type)}</span><span class="fm-pill">${answered.length} response${answered.length === 1 ? '' : 's'}</span>${skipped ? `<span class="fm-pill warn">${skipped} skipped</span>` : ''}</div>
       ${chart}
-      ${answered.some(({ value }) => Array.isArray(value) && value.some(isFormFile)) ? `<button class="btn btn-publish fm-files-all" type="button" data-act="resp-files" data-field="${esc(item.id)}">Download all files</button>` : ''}
       <h4 class="fm-qsub">${choices ? 'Who chose what' : 'Answers'}</h4>
       <div class="fm-qans-list">${list}</div>
     </section>`;
@@ -1422,7 +1422,7 @@ function openResponseModal(rowId) {
   const nextBtn = $('fm-resp-next');
   if (prevBtn) { prevBtn.disabled = index === 0; prevBtn.dataset.rid = resp.rows[index - 1]?.id || ''; }
   if (nextBtn) { nextBtn.disabled = index === resp.rows.length - 1; nextBtn.dataset.rid = resp.rows[index + 1]?.id || ''; }
-  $('fm-resp-dlg-sub').textContent = [row.email, formatHkt(row.submittedAt)].filter(Boolean).join(' · ');
+  $('fm-resp-dlg-sub').textContent = [row.responseId, row.email, formatHkt(row.submittedAt)].filter(Boolean).join(' · ');
 
   const changed = Number.isInteger(row.formRevision) && Number.isInteger(form.revision) && row.formRevision !== form.revision;
 
@@ -1448,31 +1448,102 @@ function closeResponseModal() {
   document.body.classList.remove('fm-modal-open');
 }
 
-let downloading = false;
-async function downloadAllFiles(fieldId) {
-  if (downloading || !resp?.rows) return;
-  const files = resp.rows.flatMap((row) => (row.answers || [])
-    .filter((answer) => !fieldId || answer.id === fieldId)
-    .flatMap((answer) => (Array.isArray(answer.value) ? answer.value.filter(isFormFile) : [])));
-  if (!files.length) { toast('No files have been uploaded yet.', true); return; }
-  if (!(await askConfirm({
-    title: `Download ${files.length} file${files.length === 1 ? '' : 's'}?`,
-    message: 'They download one by one. If your browser asks, allow this site to download multiple files, and keep this tab open.',
-    confirmText: 'Download'
-  }))) return;
-  downloading = true;
-  let failed = 0;
-  for (const file of files) {
-    try {
-      await downloadFormFile(file, imageToken);
-    } catch (error) {
-      console.error('File download failed:', error);
-      failed += 1;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+const ZIP_PART_BYTES = 1024 * 1024 * 1024;
+const IMAGE_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+const safeName = (value, fallback) => String(value || '')
+  .replace(/[\u0000-\u001f\\/:*?"<>|]+/g, '_')
+  .replace(/^[\s.]+|[\s.]+$/g, '')
+  .slice(0, 120) || fallback;
+
+function uniqueName(name, used) {
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : '';
+  let candidate = name;
+  for (let n = 2; used.has(candidate.toLowerCase()); n += 1) candidate = `${stem} (${n})${extension}`;
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+function uploadsBySubmitter() {
+  const nameCounts = new Map();
+  const baseName = (row) => safeName(row.name || row.email, 'Unknown');
+  for (const row of resp.rows) {
+    const key = baseName(row).toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
   }
-  downloading = false;
-  toast(failed ? `${failed} file${failed === 1 ? '' : 's'} could not be downloaded.` : 'Downloads started.', failed > 0);
+  const folders = new Set();
+  return resp.rows.flatMap((row) => {
+    const uploads = (row.answers || []).flatMap((answer, question) => (Array.isArray(answer.value) ? answer.value : [])
+      .filter((value) => isFormFile(value) || isFormImageId(value))
+      .map((value, index) => ({ value, label: `${safeName(answer.label, `question ${question + 1}`).slice(0, 60)} ${index + 1}` })));
+    if (!uploads.length) return [];
+    let folder = baseName(row);
+    if (nameCounts.get(folder.toLowerCase()) > 1) folder = `${folder} (${safeName(String(row.email || row.id).split('@')[0], row.id)})`;
+    folder = uniqueName(folder, folders);
+    const names = new Set();
+    return uploads.map((upload) => ({ ...upload, folder, names }));
+  });
+}
+
+function saveZip(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+let downloading = false;
+async function downloadAllFiles() {
+  if (downloading) { toast('A download is already being prepared.'); return; }
+  if (!resp?.rows) { toast('Responses are still loading.', true); return; }
+  const uploads = uploadsBySubmitter();
+  if (!uploads.length) { toast('No files have been uploaded yet.', true); return; }
+  const baseName = `aurora-form-${resp.formId}-files`;
+  downloading = true;
+  toast(`Preparing ${uploads.length} file${uploads.length === 1 ? '' : 's'}. Keep this tab open.`);
+  let entries = [];
+  let bytes = 0;
+  let part = 0;
+  const failed = [];
+  try {
+    const flush = async (last) => {
+      if (!entries.length) return;
+      part += 1;
+      saveZip(await buildZip(entries), last && part === 1 ? `${baseName}.zip` : `${baseName}-part${part}.zip`);
+      entries = [];
+      bytes = 0;
+    };
+    for (const { value, label, folder, names } of uploads) {
+      try {
+        const blob = await fetchUploadBlob(value, imageToken);
+        const fileName = typeof value === 'string'
+          ? `${label}.${IMAGE_EXTENSIONS[blob.type] || 'jpg'}`
+          : safeName(value.name || value.id.split('/').pop(), label);
+        if (bytes && bytes + blob.size > ZIP_PART_BYTES) await flush(false);
+        entries.push({ name: `${folder}/${uniqueName(fileName, names)}`, blob });
+        bytes += blob.size;
+      } catch (error) {
+        console.error('File download failed:', error);
+        failed.push(`${folder}/${typeof value === 'string' ? label : value.name}`);
+      }
+    }
+    if (failed.length && (entries.length || part)) {
+      entries.push({ name: '_not_downloaded.txt', blob: new Blob([failed.join('\r\n')], { type: 'text/plain' }) });
+    }
+    await flush(true);
+    toast(failed.length ? `${failed.length} file${failed.length === 1 ? '' : 's'} could not be downloaded.` : 'ZIP downloaded.', failed.length > 0);
+  } catch (error) {
+    console.error('Could not build the ZIP:', error);
+    toast('Could not create the ZIP file.', true);
+  } finally {
+    downloading = false;
+  }
 }
 
 const csvCell = (value) => {
@@ -1486,10 +1557,10 @@ async function exportResponses() {
   if (!resp?.rows) { toast('Responses are still loading.', true); return; }
   if (!resp.rows.length) { toast('There are no responses to export yet.', true); return; }
   const columns = responseColumns();
-  const lines = [['Name', 'Email', 'Submitted (HKT)', ...columns.map((column) => column.label)].map(csvCell).join(',')];
+  const lines = [['Response ID', 'Name', 'Email', 'Submitted (HKT)', ...columns.map((column) => column.label)].map(csvCell).join(',')];
   for (const row of resp.rows) {
     const answers = new Map((row.answers || []).map((answer) => [answer.id, answer]));
-    lines.push([row.name, row.email, formatHkt(row.submittedAt), ...columns.map((column) => formatAnswer(answers.get(column.id)?.value, answers.get(column.id)?.parts))].map(csvCell).join(','));
+    lines.push([row.responseId, row.name, row.email, formatHkt(row.submittedAt), ...columns.map((column) => formatAnswer(answers.get(column.id)?.value, answers.get(column.id)?.parts))].map(csvCell).join(','));
   }
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -1772,7 +1843,7 @@ async function onClick(event) {
     }
     case 'resp-refresh': loadResponses(); break;
     case 'resp-export': exportResponses(); break;
-    case 'resp-files': downloadAllFiles(target.dataset.field); break;
+    case 'resp-files': downloadAllFiles(); break;
     case 'part-add':
     case 'part-suggest':
     case 'part-del': {
