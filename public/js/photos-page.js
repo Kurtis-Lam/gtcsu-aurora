@@ -23,7 +23,8 @@ const viewRowsLabel = document.getElementById('view-rows-label');
 const sortSelect = document.getElementById('sort-select');
 const sortDirBtn = document.getElementById('sort-dir-btn');
 const sortLabel = document.getElementById('sort-label');
-const progressPanel = document.getElementById('progress-panel');
+const progressModal = document.getElementById('progress-modal');
+const progressBar = document.getElementById('progress-bar');
 const progressLabel = document.getElementById('progress-label');
 const progressPercent = document.getElementById('progress-percent');
 const progressFill = document.getElementById('progress-fill');
@@ -104,6 +105,7 @@ const T = {
     failed: (m) => `Download failed: ${m}`,
     tooMany: (max) => `You can download up to ${max} photos at a time. Please select fewer.`,
     waiting: 'The server is busy. Waiting to retry…',
+    tabTitle: 'Downloading photos',
     BUSY: 'The server is busy. Please try again in a minute.',
     RATE_LIMITED: 'Too many downloads in a short time. Please try again in a few minutes.',
     USER_DAILY_LIMIT: 'You have reached your download limit for today.',
@@ -152,6 +154,7 @@ const T = {
     failed: (m) => `下載失敗：${m}`,
     tooMany: (max) => `每次最多下載 ${max} 張相片，請減少選擇。`,
     waiting: '伺服器繁忙，稍後自動重試…',
+    tabTitle: '正在下載相片',
     BUSY: '伺服器繁忙，請一分鐘後再試。',
     RATE_LIMITED: '短時間內下載次數過多，請數分鐘後再試。',
     USER_DAILY_LIMIT: '你已達到今天的下載上限。',
@@ -278,18 +281,51 @@ function hideStatus() {
   statusBanner.textContent = '';
 }
 
+const BASE_TITLE = document.title;
+let wakeLock = null;
+
 function showProgress(label, ratio) {
-  progressPanel.classList.add('active');
+  progressModal.classList.add('active');
   progressLabel.textContent = label;
   const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
   progressPercent.textContent = `${percent}%`;
   progressFill.style.width = `${percent}%`;
+  progressBar.setAttribute('aria-valuenow', String(percent));
+  // Visible in the tab strip, so progress can be followed from another tab.
+  document.title = `${percent}% · ${t().tabTitle}`;
 }
 
 function hideProgress() {
-  progressPanel.classList.remove('active');
+  progressModal.classList.remove('active');
   progressFill.style.width = '0';
+  progressBar.setAttribute('aria-valuenow', '0');
+  document.title = BASE_TITLE;
 }
+
+// Closing or reloading the tab mid-download loses the in-memory files, so ask the browser to confirm.
+function warnBeforeUnload(e) {
+  e.preventDefault();
+  e.returnValue = '';
+}
+
+async function holdScreenAwake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (_) { /* not supported or denied: the download still works */ }
+}
+
+function releaseScreen() {
+  try { if (wakeLock) wakeLock.release(); } catch (_) { /* ignore */ }
+  wakeLock = null;
+}
+
+document.addEventListener('visibilitychange', () => {
+  // The browser drops the wake lock when the tab is hidden; take it back when the person returns.
+  if (busy && document.visibilityState === 'visible') holdScreenAwake();
+});
 
 const imageObjectUrls = new Set();
 const thumbUrls = new Map();
@@ -937,6 +973,7 @@ consentAccept.addEventListener('click', () => {
 
 document.addEventListener('keydown', (e) => {
   const lightboxOpen = lightbox.classList.contains('active');
+  if (progressModal.classList.contains('active')) return;
   if (e.key === 'Escape') {
     if (consentModal.classList.contains('active')) { pendingDownload = null; closeConsent(); return; }
     closeLightbox();
@@ -973,7 +1010,28 @@ function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-async function fetchProtectedDownload(img, batchId) {
+async function readBlobWithProgress(response, onProgress) {
+  const total = Number(response.headers.get('Content-Length')) || 0;
+  if (!response.body || !total) {
+    const blob = await response.blob();
+    onProgress(1);
+    return blob;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (; ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    onProgress(Math.min(1, received / total));
+  }
+  onProgress(1);
+  return new Blob(chunks, { type: response.headers.get('Content-Type') || 'image/jpeg' });
+}
+
+async function fetchProtectedDownload(img, batchId, onProgress = () => { }) {
   for (let attempt = 0; ; attempt += 1) {
     const token = await AuroraAuth.getIdToken();
     const response = await apiFetch(`${API_BASE}/api/photo-download`, {
@@ -984,7 +1042,7 @@ async function fetchProtectedDownload(img, batchId) {
       credentials: 'omit',
       referrerPolicy: 'no-referrer'
     });
-    if (response.ok) return response.blob();
+    if (response.ok) return readBlobWithProgress(response, onProgress);
     const data = await response.json().catch(() => ({}));
     if (data.code === 'BUSY' && attempt < BUSY_RETRY_LIMIT) {
       progressLabel.textContent = t().waiting;
@@ -1002,11 +1060,18 @@ async function runDownload(images) {
   hideStatus();
   updateToolbar();
   showProgress(t().preparing, 0);
+  window.addEventListener('beforeunload', warnBeforeUnload);
+  holdScreenAwake();
 
   const batchId = crypto.randomUUID();
   try {
     let completed = 0;
     let cursor = 0;
+    const fractions = new Array(images.length).fill(0);
+    const report = () => {
+      const overall = fractions.reduce((sum, f) => sum + f, 0) / images.length;
+      showProgress(t().progress(completed, images.length), overall * 0.95);
+    };
     let failure = null;
     const results = new Array(images.length);
     const worker = async () => {
@@ -1014,13 +1079,14 @@ async function runDownload(images) {
         const i = cursor++;
         if (i >= images.length) return;
         try {
-          results[i] = await fetchProtectedDownload(images[i], batchId);
+          results[i] = await fetchProtectedDownload(images[i], batchId, (f) => { fractions[i] = f; report(); });
         } catch (err) {
           failure = failure || err;
           return;
         }
         completed += 1;
-        showProgress(t().progress(completed, images.length), completed / images.length * 0.95);
+        fractions[i] = 1;
+        report();
       }
     };
     showProgress(t().progress(0, images.length), 0);
@@ -1042,6 +1108,8 @@ async function runDownload(images) {
     showStatus('error', t().failed(err.message));
   } finally {
     busy = false;
+    window.removeEventListener('beforeunload', warnBeforeUnload);
+    releaseScreen();
     setTimeout(hideProgress, 600);
     updateToolbar();
   }
