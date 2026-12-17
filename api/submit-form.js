@@ -6,7 +6,7 @@ import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 import { MAX_IMAGES_PER_FIELD, parseFormImageId, verifyFormUploads } from './_lib/form-image-uploads.js';
-import { FILE_NAME_MAX, FILE_TYPES, MAX_FILES_PER_FIELD, fileExtension, parseFormFileId, verifyFormFiles } from './_lib/form-file-uploads.js';
+import { FILE_NAME_MAX, FILE_TYPES, MAX_FILES_PER_FIELD, fileExtension, parseFormFileId, typeAllowed, verifyFormFiles } from './_lib/form-file-uploads.js';
 import { sendFormConfirmation } from './_lib/form-confirmation-email.js';
 
 export const config = { maxDuration: 60 };
@@ -114,6 +114,7 @@ function fileAnswer(field, raw, uploads) {
       size: stored?.size || Math.max(0, Number(item.size) || 0)
     };
   });
+  if (!value.every((file) => typeAllowed(field, file.name) && (file.rt !== 'raw' || typeAllowed(field, file.id)))) return { value: [], error: 'file_type' };
   return { value, error: field.required === true && !value.length ? 'required' : null };
 }
 
