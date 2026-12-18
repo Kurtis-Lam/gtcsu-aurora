@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { verifyRequestAppCheck } from './_lib/app-check.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getServices, withTimeout } from './_lib/firebase.js';
-import { guard, body, bearerToken } from './_lib/http.js';
+import { body } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
@@ -11,6 +11,7 @@ import {
   parseFormFileId, parseFormImageId, typeAllowed, verifyFormFiles, verifyFormUploads
 } from './_lib/form-uploads.js';
 import { sendFormConfirmation } from './_lib/form-confirmation-email.js';
+import { clampInteger } from './_lib/text.js';
 
 export const config = { maxDuration: 60 };
 
@@ -70,9 +71,9 @@ function ownedFileIds(submitted, formId, uid) {
 }
 
 function groupAnswer(field, raw) {
-  const clamp = (value, low, fallback) => (Number.isInteger(value) ? Math.min(MAX_ENTRIES, Math.max(low, value)) : fallback);
-  const min = clamp(field.minEntries, 1, 1);
-  const max = clamp(field.maxEntries, min, Math.max(min, 4));
+  const min = Number.isInteger(field.minEntries) ? clampInteger(field.minEntries, 1, MAX_ENTRIES, 1) : 1;
+  const fallback = Math.max(min, 4);
+  const max = Number.isInteger(field.maxEntries) ? clampInteger(field.maxEntries, min, MAX_ENTRIES, fallback) : fallback;
   const parts = (Array.isArray(field.parts) ? field.parts : [])
     .filter((part) => isPlainObject(part) && typeof part.id === 'string' && FIELD_ID.test(part.id))
     .slice(0, MAX_PARTS)
@@ -234,15 +235,14 @@ function describeClosed(form, now) {
   return 'full';
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'POST')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
-
+export default route({
+  methods: 'POST',
+  appCheck: true,
+  auth: { resolve: ({ token }) => verifySchoolUser(token), error: 'Please log in with your school email.', code: 'NOT_SCHOOL_EMAIL' }
+}, async function handler(req, res, { requireAuth }) {
   try {
-    const user = await verifySchoolUser(bearerToken(req));
-    if (!user) {
-      return res.status(403).json({ error: 'Please log in with your school email.', code: 'NOT_SCHOOL_EMAIL' });
-    }
+    const user = await requireAuth();
+    if (!user) return;
 
     const { db } = getServices();
     const quota = await takeRateLimit(db, RATE_LIMITS.submitForm, String(user.uid));
@@ -367,4 +367,4 @@ export default async function handler(req, res) {
     console.error('Form submission failed:', error);
     return res.status(500).json({ error: 'Something went wrong. Your response was not saved, please try again.', code: 'SERVER_ERROR' });
   }
-}
+});
