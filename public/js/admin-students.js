@@ -1,5 +1,6 @@
 // Admin "Student Lookup" panel. Uses the shared roster in student-roster.js.
 import { getStudents, loadStudentRoster, onStudentRosterChange, isStudentRosterFailed, studentMatcher } from './student-roster.js';
+import { html, escapeHtml as esc } from './util.js';
 
 const MAX_RESULTS = 200;
 
@@ -8,19 +9,17 @@ let loadError = '';
 let wired = false;
 
 const $ = (id) => document.getElementById(id);
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[c]));
+
 
 function rowHtml(s) {
-  return `<tr>
-    <td><strong>${esc(s.studentId)}</strong></td>
-    <td>${esc(s.nameEn)}<div class="stu-sub">${esc(s.nameZh)}</div></td>
-    <td>${esc(s.nickname)}</td>
-    <td>${esc(s.classCode)}${s.classNo ? ` · ${esc(s.classNo)}` : ''}</td>
-    <td>${esc(s.gender)}</td>
-    <td>${esc(s.teachers)}</td>
-    <td>${esc(s.classroom)}</td>
+  return html`<tr>
+    <td><strong>${s.studentId}</strong></td>
+    <td>${s.nameEn}<div class="stu-sub">${s.nameZh}</div></td>
+    <td>${s.nickname}</td>
+    <td>${s.classCode}${s.classNo ? html` · ${s.classNo}` : ''}</td>
+    <td>${s.gender}</td>
+    <td>${s.teachers}</td>
+    <td>${s.classroom}</td>
   </tr>`;
 }
 
