@@ -2,7 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { hasPanel, hasPerm, SCHOOL_DOMAIN } from './auth.js';
 import { collectStatus } from './status.js';
 import { RETENTION_MONTHS } from './retention.js';
-import { EDIT_TOOLS } from './ai-edit.js';
+import { EDIT_TOOLS, aiLogEntry } from './ai-edit.js';
 
 const ROSTER_CACHE_MS = 10 * 60 * 1000;
 const ROSTER_PANELS = ['students', 'downloads', 'forms', 'feedback'];
@@ -155,6 +155,7 @@ async function createNewsDraft({ db, caller }, args) {
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: caller.email || ''
     });
+    await ref.collection('logs').add(aiLogEntry(caller, 'draft created'));
     return {
         saved: true,
         draftId: ref.id,
