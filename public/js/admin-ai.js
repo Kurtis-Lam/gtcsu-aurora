@@ -61,13 +61,61 @@ function bodyNode(content) {
     return node;
 }
 
+const AURORA_LOGO = 'assets/aurora-logo.png';
+
+function avatarNode(name, photo) {
+    const node = make('span', 'ai-avatar', [...String(name || '?')][0].toUpperCase());
+    node.setAttribute('aria-hidden', 'true');
+    if (String(photo).startsWith('https://') || photo === AURORA_LOGO) {
+        const img = make('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.src = photo;
+        img.addEventListener('error', () => img.remove());
+        node.append(img);
+    }
+    return node;
+}
+
+function changeBox(side, data) {
+    const box = make('div', `ai-change-box ${side}${data ? '' : ' empty'}`);
+    box.append(make('span', 'ai-change-tag', side === 'before' ? 'Before' : 'After'));
+    if (!data) {
+        box.append(make('span', 'ai-change-none', 'Nothing yet'));
+        return box;
+    }
+    if (data.title) box.append(make('strong', '', data.title));
+    if (data.subtitle) box.append(make('span', 'ai-change-sub', data.subtitle));
+    if (data.text) box.append(make('span', 'ai-change-text', data.text));
+    return box;
+}
+
+function changeNode(change) {
+    const card = make('section', 'ai-change');
+    card.append(make('p', 'ai-change-label', change.label || 'Changed'));
+    const flow = make('div', 'ai-change-flow');
+    const arrow = make('span', 'ai-change-arrow', '→');
+    arrow.setAttribute('aria-hidden', 'true');
+    flow.append(changeBox('before', change.before), arrow, changeBox('after', change.after));
+    card.append(flow);
+    if (change.note) card.append(make('p', 'ai-change-note', change.note));
+    return card;
+}
+
 function messageNode(item) {
     const mine = item.role === 'user' && item.byEmail === auth.currentUser?.email;
+    const assistant = item.role !== 'user';
     const node = make('article', `ai-msg ${item.role}${mine ? ' mine' : ''}`);
+    const photo = assistant ? AURORA_LOGO : (mine ? auth.currentUser?.photoURL : item.byPhoto);
+    const bubble = make('div', 'ai-bubble');
     const head = make('header');
-    head.append(make('strong', '', item.byName), make('span', '', item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt)));
-    node.append(head, bodyNode(item.text));
-    if (item.tools?.length) node.append(make('footer', '', `Used: ${item.tools.map((name) => name.replaceAll('_', ' ')).join(', ')}`));
+    const stamp = item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt);
+    if (!mine) head.append(make('strong', '', item.byName));
+    head.append(make('span', '', stamp));
+    bubble.append(head, bodyNode(item.text));
+    (item.changes || []).forEach((change) => bubble.append(changeNode(change)));
+    node.append(avatarNode(assistant ? 'Aurora AI' : item.byName, photo || ''), bubble);
     return node;
 }
 
@@ -78,7 +126,7 @@ function renderMessages() {
     log.replaceChildren(...sorted.map(messageNode));
     if (sending && sending.chatId === activeId) {
         const stored = sorted.some((item) => item.role === 'user' && item.text === sending.text && item.createdAt >= sending.at - CLOCK_SKEW_MS);
-        if (!stored) log.append(messageNode({ role: 'user', byName: 'You', text: sending.text, createdAt: sending.at }));
+        if (!stored) log.append(messageNode({ role: 'user', byName: 'You', byEmail: auth.currentUser?.email, text: sending.text, createdAt: sending.at }));
         log.append(make('p', 'ai-empty', 'Aurora AI is working…'));
     }
     if (!log.childElementCount) log.append(make('p', 'ai-empty', 'Try “Is the backend OK?”, “Who is s123456?” or “Read the dance contest form and draft a news announcement”.'));
