@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.14.1] - 2026-12-18
+
+### Removed
+- Unused styles left over from earlier admin, forms and news layouts, which makes the admin stylesheet about 230 lines shorter. Nothing on screen changes.
+
 ## [5.14.0] - 2026-12-18
 
 ### Added
