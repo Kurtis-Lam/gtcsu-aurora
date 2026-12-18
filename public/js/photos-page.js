@@ -2,6 +2,7 @@ import { AuroraAuth } from './load-components.js';
 import { buildZip } from './zip-store.js';
 import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob, formatBytes } from './photo-loader.js';
+import { escapeHtml, formatDate } from './util.js';
 import { readPhotoCache, readCachedThumb, storeCachedThumb, preloadPhotos, getPhotoBackendNotice, getPhotoCacheGeneration, isPhotoCacheSessionCurrent } from './preload.js';
 
 const CONSENT_VERSION = '2026-12-v1';
@@ -192,9 +193,6 @@ function savePrefs() {
   } catch { }
 }
 
-const escapeHtml = (str) => String(str ?? '')
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
 const CHECK_BADGE = '<span class="select-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>';
 
@@ -605,15 +603,7 @@ function visibleImages() {
   return list.slice().sort(compareImages);
 }
 
-function formatDate(ms) {
-  const value = Number(ms);
-  if (!value) return '—';
-  try {
-    return new Date(value).toLocaleDateString(currentLang === 'zh' ? 'zh-HK' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
-  } catch {
-    return '—';
-  }
-}
+
 
 function rowsHead() {
   const col = (key, cls, label) => `<button type="button" class="${cls} ${sortKey === key ? 'sorted' : ''}" data-sort="${key}">${escapeHtml(label)}${sortKey === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</button>`;
@@ -667,7 +657,7 @@ function renderGallery() {
         <div class="row-name" title="${label}">${label}</div>
         <div class="row-cell row-size">${escapeHtml(formatBytes(img.bytes))}</div>
         <div class="row-cell row-folder">${escapeHtml(img.folderPath || t().gallery)}</div>
-        <div class="row-cell row-date">${escapeHtml(formatDate(img.createdAt))}</div>
+        <div class="row-cell row-date">${escapeHtml(formatDate(img.createdAt, currentLang === 'zh' ? 'zh-HK' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' }, true))}</div>
       </div>`;
     }).join('');
   } else {
