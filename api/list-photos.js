@@ -1,5 +1,4 @@
-import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { guard, bearerToken } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { loadGalleryIndex, getSignedThumbUrl } from './_lib/cloudinary-gallery.js';
@@ -42,13 +41,14 @@ function sendUnavailable(res, code, message, retryAt) {
   return res.status(503).json({ error: message, code, retryAt, retryAfterSeconds });
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'GET')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
-
+export default route({
+  methods: 'GET',
+  appCheck: true,
+  auth: { resolve: ({ token }) => authenticateGalleryUser(token), error: 'A verified school account is required.' }
+}, async function handler(req, res, { requireAuth }) {
   try {
-    const session = await authenticateGalleryUser(bearerToken(req));
-    if (!session) return res.status(403).json({ error: 'A verified school account is required.' });
+    const session = await requireAuth();
+    if (!session) return;
 
     const { db } = getServices();
     const quota = await takeRateLimit(db, RATE_LIMITS.photoList, String(session.decoded.uid));
@@ -74,4 +74,4 @@ export default async function handler(req, res) {
     }
     return res.status(500).json({ error: 'Could not retrieve gallery photos.' });
   }
-}
+});
