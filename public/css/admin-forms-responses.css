@@ -1,0 +1,457 @@
+/* Form response tables, modals and respondent answers. */
+/* tables */
+.fm-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(12, 29, 37, 0.92);
+  max-height: 70vh;
+}
+
+.fm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+.fm-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 11px 14px;
+  background: #0b1b23;
+  color: var(--aurora-cyan);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.fm-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.fm-trow {
+  cursor: pointer;
+}
+
+.fm-trow:hover td {
+  background: var(--surface-hover);
+}
+
+.fm-trow td.fm-resp-act {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fm-resp-user {
+  font-weight: 700;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.fm-resp-email {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.fm-resp-time {
+  white-space: nowrap;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-empty-cell {
+  text-align: center;
+  color: var(--faint);
+  padding: 32px !important;
+}
+
+.fm-sub {
+  font-size: 0.74rem;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+.fm-detail {
+  max-width: 420px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.fm-act {
+  font-weight: 700;
+  color: var(--aurora-cyan);
+}
+
+.fm-act-delete {
+  color: #ff9b9b;
+}
+
+.fm-act-publish,
+.fm-act-reopen {
+  color: var(--aurora-teal);
+}
+
+.fm-linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--aurora-cyan);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.fm-linkbtn:hover {
+  text-decoration: underline;
+}
+
+/* responses: by person / by question */
+.fm-resp-modebar {
+  margin: 0 0 14px;
+}
+
+.fm-qview[hidden],
+.fm-table-wrap[hidden],
+.fm-toolbar[hidden] {
+  display: none;
+}
+
+.fm-qnav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.fm-qnav .select-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 640px;
+}
+
+.fm-qcard {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(12, 29, 37, 0.92);
+}
+
+.fm-qtitle {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+  line-height: 1.4;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.fm-req {
+  color: var(--aurora-red);
+}
+
+.fm-qhelp {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fm-qsub {
+  margin: 22px 0 10px;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--aurora-cyan);
+}
+
+.fm-chart {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.fm-chart-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 220px) minmax(0, 1fr) 84px;
+  gap: 12px;
+  align-items: center;
+  font-size: 0.86rem;
+}
+
+.fm-chart-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+}
+
+.fm-chart-track {
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.fm-chart-fill {
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--aurora-teal), var(--aurora-cyan));
+}
+
+.fm-chart-num {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-chart-num b {
+  color: #fff;
+}
+
+.fm-qans-list {
+  display: grid;
+  gap: 6px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.fm-qans {
+  display: grid;
+  grid-template-columns: minmax(140px, 240px) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+}
+
+.fm-qans:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+
+.fm-qans-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fm-qans-who b {
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.fm-qans-who span {
+  font-size: 0.74rem;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+.fm-qans-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.fm-qans-num {
+  font-size: 0.74rem;
+  color: var(--faint);
+}
+
+@media (max-width: 640px) {
+  .fm-chart-row {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+
+  .fm-chart-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .fm-qans {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+/* form response popup (mirrors public/forms.html interface) */
+.fm-resp-dialog:not([open]) {
+  display: none;
+}
+
+.fm-resp-dialog {
+  position: fixed;
+  z-index: 1150;
+  inset: 0;
+  margin: auto;
+  transform: none;
+  width: min(920px, 95vw);
+  height: min(880px, 92vh);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: #050b12;
+  color: #dff6f2;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+  animation: fm-dlg-in .18s ease-out;
+}
+
+@keyframes fm-dlg-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.fm-resp-dlg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  background: rgba(6, 13, 22, 0.96);
+  border-bottom: 1px solid rgba(223, 246, 242, 0.12);
+}
+
+.fm-resp-dlg-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fm-resp-dlg-meta strong {
+  font-size: 0.95rem;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-resp-dlg-meta span {
+  font-size: 0.78rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-resp-dlg-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 26px 18px 44px;
+  background:
+    radial-gradient(60% 45% at 12% 0%, rgba(47, 230, 184, 0.14), transparent 70%),
+    radial-gradient(50% 40% at 92% 8%, rgba(154, 151, 245, 0.14), transparent 70%),
+    #050b12;
+}
+
+.fm-resp-wrap {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.fm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.fm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--aurora-cyan);
+  background: rgba(127, 233, 240, 0.08);
+  border: 1px solid rgba(127, 233, 240, 0.2);
+}
+
+.fm-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.fm-pill.warn {
+  color: var(--amber);
+  border-color: rgba(255, 200, 87, 0.35);
+  background: rgba(255, 200, 87, 0.08);
+}
+
+.fm-resp-actions {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.fm-resp-return-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 26px;
+  border-radius: 999px;
+  border: 0;
+  font-weight: 800;
+  font-size: 0.95rem;
+  cursor: pointer;
+  color: #04120e;
+  background: linear-gradient(120deg, var(--aurora-teal), var(--aurora-cyan));
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.fm-resp-return-btn:hover {
+  transform: translateY(-1px);
+}
+
+.fm-resp-return-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Highlight respondent's answers inside the fill-in form UI */
+
+.fm-resp-removed-tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--amber);
+  background: rgba(255, 200, 87, 0.12);
+  border: 1px solid rgba(255, 200, 87, 0.32);
+}
+
