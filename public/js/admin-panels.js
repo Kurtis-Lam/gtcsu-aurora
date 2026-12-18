@@ -2,7 +2,7 @@
 // catalogue identical to api/_lib/admin-claims.js and firestore.rules.
 // Panels with no permissions are view-only.
 export const PANELS = [
-  { key: 'ai', label: 'AI Assistant', tab: 'tab-ai-btn', desc: 'Shared AI chats; it can only use what the admin can already access', perms: [] },
+  { key: 'ai', label: 'AI Assistant', tab: 'tab-ai-btn', desc: 'Shared AI chats; it can only look up and edit what the admin can already access', perms: [] },
   { key: 'analytics', label: 'Site Analytics', tab: 'tab-analytics-btn', desc: 'Traffic, engagement and page activity', perms: [] },
   { key: 'status', label: 'Backend Status', tab: 'tab-status-btn', desc: 'Health, ping and latency of the backend', perms: [] },
   {
