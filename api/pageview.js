@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getServices, withTimeout } from './_lib/firebase.js';
-import { bearerToken, body, clientIp, guard, hashIp } from './_lib/http.js';
+import { bearerToken, body, clientIp, hashIp } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { verifySchoolUser, verifiedAdmin } from './_lib/auth.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 
@@ -93,8 +94,7 @@ async function attachIdentity(req, res, payload) {
   return res.status(200).json({ ok: true });
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'POST')) return;
+export default route({ methods: 'POST' }, async function handler(req, res) {
 
   try {
     const payload = body(req);
@@ -174,4 +174,4 @@ export default async function handler(req, res) {
     if (error.code === 'FIRESTORE_TIMEOUT') return res.status(503).json({ error: 'Analytics unavailable.' });
     return res.status(500).json({ error: 'Analytics unavailable.' });
   }
-}
+});
