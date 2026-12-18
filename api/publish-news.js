@@ -272,6 +272,16 @@ export default async function handler(req, res) {
         html: message.html,
         text: message.text
       });
+      try {
+        await articleRef.collection('logs').add({
+          action: 'test email sent',
+          actorName: admin.name || admin.email || 'Admin',
+          actorEmail: admin.email || '',
+          timestamp: new Date()
+        });
+      } catch (logError) {
+        console.error('Could not write the news test log:', logError);
+      }
       return res.status(200).json({ test: true, to: admin.email });
     }
     if (article.status !== 'published' || article.deleted === true) {
