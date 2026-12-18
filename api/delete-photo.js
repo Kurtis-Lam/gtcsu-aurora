@@ -1,5 +1,5 @@
-import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { guard, body, bearerToken } from './_lib/http.js';
+import { body } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { verifiedAdmin, hasPerm } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, removeFromGalleryIndex } from './_lib/cloudinary-gallery.js';
@@ -70,13 +70,14 @@ async function deleteMany(db, res, admin, imageIds) {
   return res.status(200).json({ ok: true, failed });
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'POST')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
-
+export default route({
+  methods: 'POST',
+  appCheck: true,
+  auth: { resolve: ({ token }) => verifiedAdmin(token), error: 'Admins only.' }
+}, async function handler(req, res, { requireAuth }) {
   try {
-    const admin = await verifiedAdmin(bearerToken(req));
-    if (!admin) return res.status(403).json({ error: 'Admins only.' });
+    const admin = await requireAuth();
+    if (!admin) return;
     if (!hasPerm(admin, 'photos.delete')) return res.status(403).json({ error: 'You do not have permission to delete photos.' });
 
     const { imageId, imageIds } = body(req);
@@ -120,4 +121,4 @@ export default async function handler(req, res) {
     console.error('delete-photo error:', err.message);
     return res.status(500).json({ error: 'Could not delete photo.' });
   }
-}
+});
