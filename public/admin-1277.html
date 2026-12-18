@@ -128,6 +128,15 @@
 
         <nav class="nav">
           <button class="nav-btn sm" id="global-search-btn" type="button">Search (Ctrl+K)</button>
+          <button class="tab-btn" id="tab-ai-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <path d="M12 7v6M9 10h6" />
+            </svg>
+            <span>AI Assistant</span>
+          </button>
+
           <div class="nav-label">Overview</div>
           <button class="tab-btn active" id="tab-analytics-btn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -245,6 +254,29 @@
                 HKT</span></span>
           </div>
         </header>
+
+        <section id="ai-section" class="view hidden">
+          <div class="ai-layout">
+            <aside class="ai-side">
+              <button class="nav-btn sm" id="ai-new" type="button">New chat</button>
+              <div id="ai-chat-list" class="ai-chat-list"></div>
+            </aside>
+            <div class="ai-main">
+              <div class="ai-bar">
+                <span class="ai-note">Every admin with AI access can read these chats. Messages and looked-up records
+                  are processed by OpenRouter.</span>
+                <button class="nav-btn nav-btn-danger sm hidden" id="ai-delete" type="button">Delete chat</button>
+              </div>
+              <div id="ai-log" class="ai-log" aria-live="polite"></div>
+              <p id="ai-error" class="ai-error hidden" role="alert"></p>
+              <form id="ai-form" class="ai-form">
+                <textarea id="ai-input" rows="2" maxlength="4000" aria-label="Message"
+                  placeholder="Ask about forms, students, downloads or the backend"></textarea>
+                <button class="nav-btn" id="ai-send" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
 
         <!-- ================  Site Analytics  ================ -->
         <section id="analytics-section" class="view">
