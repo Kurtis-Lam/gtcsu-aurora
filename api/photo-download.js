@@ -1,9 +1,9 @@
-import { verifyRequestAppCheck } from './_lib/app-check.js';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { guard, body, bearerToken, clientIp, hashIp } from './_lib/http.js';
+import { body, clientIp, hashIp } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { getGalleryImage, fetchDownloadSource } from './_lib/cloudinary-gallery.js';
@@ -47,15 +47,16 @@ function hongKongTime(date) {
   return `${values.year}-${values.month}-${values.day} ${values.hour}:${values.minute}:${values.second}`;
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'POST')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
-
+export default route({
+  methods: 'POST',
+  appCheck: true,
+  auth: { resolve: ({ token }) => authenticateGalleryUser(token), error: 'A verified school account is required.' }
+}, async function handler(req, res, { requireAuth }) {
   let release = null;
 
   try {
-    const session = await authenticateGalleryUser(bearerToken(req));
-    if (!session) return res.status(403).json({ error: 'A verified school account is required.' });
+    const session = await requireAuth();
+    if (!session) return;
     const decoded = session.decoded;
 
     const { imageId, batchId, consent, consentVersion } = body(req);
@@ -183,4 +184,4 @@ export default async function handler(req, res) {
   } finally {
     release?.();
   }
-}
+});
