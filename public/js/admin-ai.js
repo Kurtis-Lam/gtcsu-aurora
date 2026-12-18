@@ -12,6 +12,9 @@ const REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀', '✅', '�
 const AURORA_LOGO = 'assets/aurora-logo.png';
 const AI_MENTION = /@aurora(?:[\s_-]?ai)?(?![\w])/i;
 const MENTION_QUERY = /(^|\s)@([^\s@]{0,24})$/;
+const POPPED_KEY = 'aurora_ai_popped_v1';
+const STOP_REFRESH_MS = [2000, 4500];
+const startedAt = Date.now();
 
 let auth = null;
 let wired = false;
@@ -33,6 +36,9 @@ const chats = new Map();
 const store = new Map();
 const partial = new Set();
 const pending = new Map();
+const popped = new Set();
+let pendingPopup = null;
+let popup = null;
 
 const make = (tag, className, textContent) => {
     const node = document.createElement(tag);
@@ -79,6 +85,16 @@ function writeJson(key, value) {
     }
 }
 
+function loadPopped() {
+    if (popped.size) return;
+    (readJson(POPPED_KEY) || []).forEach((id) => popped.add(id));
+}
+
+function markPopped(id) {
+    popped.add(id);
+    writeJson(POPPED_KEY, [...popped].slice(-60));
+}
+
 const seenMap = () => readJson(`${SEEN_PREFIX}${auth?.currentUser?.uid || ''}`) || {};
 
 function markSeen(id, at = 0) {
@@ -116,12 +132,13 @@ function hydrate() {
     });
 }
 
-async function call(query = '', payload) {
+async function call(query = '', payload, signal) {
     const token = await auth.currentUser.getIdToken();
     const response = await apiFetch(`/api/ai${query}`, {
         method: payload ? 'POST' : 'GET',
         headers: { Authorization: `Bearer ${token}`, ...(payload && { 'Content-Type': 'application/json' }) },
-        body: payload ? JSON.stringify(payload) : undefined
+        body: payload ? JSON.stringify(payload) : undefined,
+        signal
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'The request failed.');
@@ -265,6 +282,56 @@ function changeNode(change) {
     return card;
 }
 
+function changeChip(change) {
+    const chip = make('button', 'ai-change-chip');
+    chip.type = 'button';
+    chip.append(make('span', 'ai-change-chip-label', change.label || 'Changed'), make('span', 'ai-change-chip-view', 'View'));
+    chip.addEventListener('click', () => openChangePopup([change]));
+    return chip;
+}
+
+function closeChangePopup() {
+    if (!popup) return;
+    popup.remove();
+    popup = null;
+    document.removeEventListener('keydown', onPopupKey);
+}
+
+function onPopupKey(event) {
+    if (event.key === 'Escape') closeChangePopup();
+}
+
+function openChangePopup(changes) {
+    closeChangePopup();
+    const overlay = make('div', 'modal-overlay ai-popup');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Aurora AI result');
+    const box = make('div', 'modal-content ai-popup-box');
+    const head = make('div', 'modal-header');
+    const close = make('button', 'modal-close-btn', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close');
+    close.addEventListener('click', closeChangePopup);
+    head.append(make('h3', 'modal-title', changes.length === 1 ? (changes[0].label || 'Changed') : `${changes.length} changes`), close);
+    const content = make('div', 'modal-body');
+    changes.forEach((change) => content.append(changeNode(change)));
+    box.append(head, content);
+    overlay.append(box);
+    overlay.addEventListener('mousedown', (event) => { if (event.target === overlay) closeChangePopup(); });
+    document.addEventListener('keydown', onPopupKey);
+    document.body.append(overlay);
+    popup = overlay;
+    close.focus();
+}
+
+function flushPopup() {
+    if (!pendingPopup || !visible()) return;
+    const changes = pendingPopup;
+    pendingPopup = null;
+    openChangePopup(changes);
+}
+
 async function react(item, emoji) {
     const me = myEmail();
     const before = item.reactions || [];
@@ -338,7 +405,7 @@ function messageNode(item) {
     else if (!mine) head.append(make('strong', '', item.byName));
     if (head.childElementCount) bubble.append(head);
     bubble.append(bodyNode(item.text, item.role === 'user' ? (item.mentions || []) : []));
-    (item.changes || []).forEach((change) => bubble.append(changeNode(change)));
+    (item.changes || []).forEach((change) => bubble.append(changeChip(change)));
     if ((item.reactions || []).length) bubble.append(reactionsNode(item, mine));
     if (assistant && item.ms) {
         const bits = [`Took ${duration(item.ms)}`];
@@ -362,7 +429,7 @@ function thinkingNode() {
     const dots = make('span', 'ai-dots');
     dots.setAttribute('aria-hidden', 'true');
     dots.append(make('i'), make('i'), make('i'));
-    line.append(spinner, make('span', 'ai-think-label', 'Thinking…'), make('span', 'ai-think-time', duration(Date.now() - sending.at)), dots);
+    line.append(spinner, make('span', 'ai-think-label', sending.phase === 'starting' ? 'Starting chat…' : 'Thinking…'), make('span', 'ai-think-time', duration(Date.now() - sending.at)), dots);
     bubble.append(head, line);
     node.append(avatarNode('Aurora AI', AURORA_LOGO), bubble);
     return node;
@@ -395,10 +462,15 @@ function renderMessages() {
     if (stick) log.scrollTop = log.scrollHeight;
     renderTitle();
     updateSend();
+    flushPopup();
 }
 
 function updateSend() {
-    $('ai-send').disabled = Boolean(sending) || !$('ai-input').value.trim();
+    const button = $('ai-send');
+    button.disabled = sending ? false : !$('ai-input').value.trim();
+    button.classList.toggle('stop', Boolean(sending));
+    button.title = sending ? 'Stop' : 'Send';
+    button.setAttribute('aria-label', sending ? 'Stop Aurora AI' : 'Send message');
 }
 
 function growInput() {
@@ -412,10 +484,17 @@ function merge(id, list, full) {
     const map = store.get(id) || new Map();
     if (!store.has(id)) store.set(id, map);
     let changed = false;
+    loadPopped();
     list.forEach((item) => {
         const previous = map.get(item.id);
         if (!previous || previous.reactedAt !== item.reactedAt) changed = true;
         map.set(item.id, item);
+        const mine = String(item.askedByEmail || '').toLowerCase() === myEmail();
+        if (!previous && item.role === 'assistant' && mine && item.changes?.length && !popped.has(item.id)
+            && item.createdAt >= startedAt - CLOCK_SKEW_MS) {
+            markPopped(item.id);
+            pendingPopup = item.changes;
+        }
     });
     if (full) partial.delete(id);
     return changed;
@@ -430,8 +509,7 @@ async function loadChats(full) {
     saveCache();
 }
 
-async function loadMessages(full = false) {
-    const id = activeId;
+async function loadMessages(full = false, id = activeId) {
     if (!id) return;
     const map = store.get(id);
     const since = full || !map ? 0 : Math.max(0, newestMessage(map) - OVERLAP_MS);
@@ -489,13 +567,39 @@ async function openChat(id) {
     }
 }
 
+const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+
+function refreshSoon(chatId) {
+    STOP_REFRESH_MS.forEach((ms) => setTimeout(() => {
+        if (!chatId || !auth?.currentUser) return;
+        loadMessages(false, chatId).catch(() => { });
+    }, ms));
+}
+
+function stopSending() {
+    const request = sending;
+    if (!request || request.stopped) return;
+    request.stopped = true;
+    request.controller.abort();
+    if (request.chatId) {
+        call('', { action: 'stop', chatId: request.chatId, requestId: request.requestId }).catch(() => { });
+        refreshSoon(request.chatId);
+    }
+    sending = null;
+    stopTicker();
+    renderMessages();
+}
+
 async function send() {
     const input = $('ai-input');
     const text = input.value.trim();
     if (!text || sending) return;
     const mentions = [...pending].filter(([, name]) => text.includes(`@${name}`)).map(([email, name]) => ({ email, name }));
     const quiet = mentions.length > 0 && !AI_MENTION.test(text);
-    const request = { chatId: activeId, text, at: Date.now(), mentions, quiet };
+    const request = {
+        chatId: activeId, text, at: Date.now(), mentions, quiet,
+        phase: 'starting', requestId: newRequestId(), controller: new AbortController(), stopped: false
+    };
     sending = request;
     pending.clear();
     input.value = '';
@@ -505,21 +609,45 @@ async function send() {
     renderMessages();
     $('ai-log').scrollTop = $('ai-log').scrollHeight;
     startTicker();
+    let started = null;
     try {
-        const data = await call('', { action: 'send', chatId: request.chatId || undefined, text, mentions: mentions.map((item) => item.email) });
+        started = await call('', { action: 'start', chatId: request.chatId || undefined, text, mentions: mentions.map((item) => item.email) }, request.controller.signal);
         const stayed = activeId === request.chatId;
-        sending = null;
-        if (stayed) activeId = data.chatId;
-        await loadChats(false);
-        if (stayed) await loadMessages(!store.has(activeId));
+        const fresh = !request.chatId;
+        request.chatId = started.chatId;
+        if (stayed) activeId = started.chatId;
+        if (fresh) {
+            const user = auth.currentUser;
+            chats.set(started.chatId, {
+                id: started.chatId, title: started.title, titled: true, turns: 1, updatedAt: Date.now(),
+                createdByName: user?.displayName || user?.email || '', createdByEmail: user?.email || ''
+            });
+            loadChats(true).catch(() => { });
+        }
+        request.phase = 'thinking';
+        renderChats();
+        renderMessages();
+        await call('', { action: 'reply', chatId: started.chatId, messageId: started.messageId, requestId: request.requestId }, request.controller.signal);
     } catch (error) {
-        sending = null;
-        if (!input.value) input.value = text;
-        mentions.forEach((item) => pending.set(item.email, item.name));
-        growInput();
-        showError(error.message);
+        if (!request.stopped) {
+            if (!started) {
+                if (!input.value) input.value = text;
+                mentions.forEach((item) => pending.set(item.email, item.name));
+                growInput();
+            }
+            showError(error.message);
+        }
     }
-    stopTicker();
+    if (sending === request) {
+        sending = null;
+        stopTicker();
+    }
+    try {
+        await loadChats(false);
+        if (request.chatId) await loadMessages(!store.has(request.chatId), request.chatId);
+    } catch (error) {
+        console.warn('AI refresh failed:', error.message);
+    }
     renderMessages();
 }
 
@@ -590,7 +718,7 @@ function onKeydown(event) {
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        send();
+        if (!sending) send();
     }
 }
 
@@ -609,7 +737,23 @@ function wire() {
     if (wired) return;
     wired = true;
     $('ai-new').addEventListener('click', () => { openChat(''); $('ai-input').focus(); });
-    $('ai-form').addEventListener('submit', (event) => { event.preventDefault(); send(); });
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const stopIcon = document.createElementNS(svgNs, 'svg');
+    stopIcon.setAttribute('viewBox', '0 0 24 24');
+    stopIcon.setAttribute('class', 'ai-stop-icon');
+    stopIcon.setAttribute('aria-hidden', 'true');
+    const square = document.createElementNS(svgNs, 'rect');
+    ['x', 'y'].forEach((name) => square.setAttribute(name, '6'));
+    ['width', 'height'].forEach((name) => square.setAttribute(name, '12'));
+    square.setAttribute('rx', '2');
+    square.setAttribute('fill', 'currentColor');
+    stopIcon.append(square);
+    $('ai-send').append(stopIcon);
+    $('ai-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (sending) stopSending();
+        else send();
+    });
     $('ai-input').addEventListener('keydown', onKeydown);
     $('ai-input').addEventListener('input', () => { growInput(); updateSend(); updateMentions(); });
     $('ai-input').addEventListener('click', updateMentions);
@@ -629,6 +773,7 @@ export function showAdminAi(context) {
     renderChats();
     renderMessages();
     growInput();
+    flushPopup();
     $('ai-log').scrollTop = $('ai-log').scrollHeight;
     const ready = preloading || preloadAdminAi({ auth });
     ready.then(() => loadChats(chats.size === 0)).catch((error) => showError(error.message));
@@ -652,10 +797,13 @@ export function resetAdminAi() {
     store.clear();
     partial.clear();
     pending.clear();
+    popped.clear();
+    pendingPopup = null;
+    closeChangePopup();
     try {
         const area = storage();
         [...Array(area?.length || 0).keys()].map((index) => area.key(index))
-            .filter((key) => key?.startsWith(CACHE_PREFIX) || key?.startsWith(SEEN_PREFIX))
+            .filter((key) => key?.startsWith(CACHE_PREFIX) || key?.startsWith(SEEN_PREFIX) || key === POPPED_KEY)
             .forEach((key) => area.removeItem(key));
     } catch {
         // nothing cached to clear
