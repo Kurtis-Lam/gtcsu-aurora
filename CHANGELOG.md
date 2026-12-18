@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.11.0] - 2026-12-18
+
+### Added
+- The AI Assistant can now edit forms (title, description, thank-you message, response limit, deadline and questions) and news announcements, limited to what the asking admin may already edit.
+- Forms that already have responses keep their questions locked; the assistant can only change their text, limit and deadline.
+- Edits made by the assistant appear in the forms and news activity logs as Aurora AI, with who asked for them.
+
+### Changed
+- Editing a published announcement through the assistant replaces it the same way the News panel does, and never sends an email.
+
 ## [5.10.1] - 2026-12-18
 
 ### Added
