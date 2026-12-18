@@ -1,3 +1,5 @@
+import { escapeHtml, sleep } from './text.js';
+
 import crypto from 'node:crypto';
 import { richTextEmailHtml, richTextPlain } from './rich-text.js';
 
@@ -14,9 +16,6 @@ const RETRY_DELAYS_MS = [1500, 4000];
 const FORM_ID = /^[a-z0-9]{12}$/;
 const SITE = 'https://gtcsu-aurora.web.app';
 
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[character]));
 
 function isSchoolRecipient(value) {
     return typeof value === 'string'
@@ -92,8 +91,6 @@ export function makeEmail(article, unsubscribeLink) {
     ].join('\n');
     return { subject, html, text };
 }
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // A 5xx SMTP reply (bad address, rejected message) will fail again, so it is not
 // retried. Network errors, timeouts and 4xx replies are usually temporary.
