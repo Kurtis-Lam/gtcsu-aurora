@@ -18,6 +18,7 @@ const ENV_VARS = [
   { name: 'IP_HASH_SECRET', required: false, minBytes: 32 },
   { name: 'WATERMARK_SECRET', required: false },
   { name: 'OPENROUTER_API_KEY', required: false },
+  { name: 'AI_MODEL', required: false },
   { name: 'ALLOWED_ORIGINS', required: false },
   { name: 'APP_CHECK_MODE', required: false },
   { name: 'CRON_SECRET', required: false, minBytes: 32 }
