@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
-import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { guard, body, bearerToken } from './_lib/http.js';
+import { body } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { verifiedAdmin, hasPanel, isAdministrator } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
@@ -240,12 +240,12 @@ async function beginChat({ key, db, chat, existing, caller, payload }) {
     return { chatId: chat.id, messageId: sent.id, title };
 }
 
-// Step 2 of sending. Answers one stored message. A stop request for this requestId
-// (written to the chat by the stop action) aborts the model call and any further tools.
-async function answerMessage({ key, db, chat, caller, payload }) {
+// Step 2a: validate and claim the user's message, then load the conversation history.
+async function loadAnswerContext({ db, chat, caller, payload }) {
     const requestId = String(payload.requestId || '');
     const messageId = String(payload.messageId || '');
     if (!REQUEST_ID.test(requestId) || !MESSAGE_ID.test(messageId)) throw new Reject(400, 'Unknown message.');
+
     const log = chat.collection('messages');
     const sentRef = log.doc(messageId);
     const claimed = await db.runTransaction(async (transaction) => {
@@ -258,16 +258,22 @@ async function answerMessage({ key, db, chat, caller, payload }) {
     });
     if (claimed.missing) throw new Reject(404, 'This message was deleted.');
     if (claimed.taken) throw new Reject(409, 'This message was already answered.');
+
     const sent = claimed.data;
     const name = caller.name || caller.email;
     const mentionsAi = sent.mentionsAi === true;
     const quiet = Array.isArray(sent.mentions) && sent.mentions.length > 0 && !mentionsAi;
-
     const past = rows(await log.orderBy('createdAt', 'desc').limit(HISTORY).get()).reverse();
     const history = past.map((item) => (item.role === 'user'
         ? { role: 'user', content: `[${item.byName}] ${item.text}` }
         : { role: 'assistant', content: item.text }));
 
+    return { requestId, messageId, log, sentRef, sent, name, mentionsAi, quiet, history };
+}
+
+// Step 2b: run the AI response while polling Firestore for a stop request.
+async function runAnswerAgent({ key, db, chat, caller, context }) {
+    const { requestId, sent, mentionsAi, quiet, history } = context;
     const stopper = new AbortController();
     let stopped = false;
     let checking = false;
@@ -287,10 +293,10 @@ async function answerMessage({ key, db, chat, caller, payload }) {
             checking = false;
         }
     }, STOP_POLL_MS);
+
     const signal = AbortSignal.any([AbortSignal.timeout(DEADLINE_MS), stopper.signal]);
     const changes = [];
     const began = Date.now();
-
     let answer;
     try {
         if (quiet) {
@@ -314,10 +320,18 @@ async function answerMessage({ key, db, chat, caller, payload }) {
     } finally {
         clearInterval(watcher);
     }
-    if (stopped) await chat.update({ stopId: FieldValue.delete() }).catch(() => { });
 
+    if (stopped) await chat.update({ stopId: FieldValue.delete() }).catch(() => { });
+    return { answer, stopped };
+}
+
+// Step 2c: persist the reaction/reply and update the chat after the agent finishes.
+async function storeAnswer({ key, db, chat, caller, context, result }) {
+    const { log, sentRef, name, history } = context;
+    const { answer } = result;
     const latest = await chat.get();
     if (!latest.exists) return { chatId: chat.id, replied: false };
+
     if (answer.reaction) {
         await sentRef.update({
             reactions: FieldValue.arrayUnion({ e: answer.reaction, email: AI_EMAIL, name: 'Aurora AI', ai: true }),
@@ -339,13 +353,22 @@ async function answerMessage({ key, db, chat, caller, payload }) {
     return { chatId: chat.id, replied: Boolean(!answer.silent && answer.text) };
 }
 
-export default async function handler(req, res) {
-    if (!guard(req, res, ['GET', 'POST'])) return;
-    if (!(await verifyRequestAppCheck(req, res))) return;
+// Step 2: orchestrate context loading, model execution, and persistence.
+async function answerMessage({ key, db, chat, caller, payload }) {
+    const context = await loadAnswerContext({ db, chat, caller, payload });
+    const result = await runAnswerAgent({ key, db, chat, caller, context });
+    return storeAnswer({ key, db, chat, caller, context, result });
+}
 
+export default route({
+    methods: ['GET', 'POST'],
+    appCheck: true,
+    auth: { resolve: ({ token }) => verifiedAdmin(token), error: 'You do not have access to the AI assistant.' }
+}, async function handler(req, res, { requireAuth }) {
     try {
-        const caller = await verifiedAdmin(bearerToken(req));
-        if (!caller || !hasPanel(caller, 'ai')) return res.status(403).json({ error: 'You do not have access to the AI assistant.' });
+        const caller = await requireAuth();
+        if (!caller) return;
+        if (!hasPanel(caller, 'ai')) return res.status(403).json({ error: 'You do not have access to the AI assistant.' });
         const { db } = getServices();
         const chats = db.collection(CHATS);
 
@@ -438,4 +461,4 @@ export default async function handler(req, res) {
         if (isQuotaError(err) || err?.code === 'FIRESTORE_TIMEOUT') return sendQuotaUnavailable(res, 'The AI assistant is unavailable.');
         return res.status(500).json({ error: 'The AI assistant is unavailable.' });
     }
-}
+});
