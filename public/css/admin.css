@@ -7470,6 +7470,78 @@ body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"
   color: var(--ink);
 }
 
+.ai-send .ai-stop-icon {
+  display: none;
+}
+
+.ai-send.stop {
+  background: var(--aurora-red);
+  color: #fff;
+}
+
+.ai-send.stop svg:not(.ai-stop-icon) {
+  display: none;
+}
+
+.ai-send.stop .ai-stop-icon {
+  display: block;
+}
+
+.ai-change-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(47, 230, 184, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.ai-change-chip:hover {
+  border-color: var(--aurora-teal);
+  background: rgba(47, 230, 184, 0.12);
+}
+
+.ai-change-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--aurora-teal);
+}
+
+.ai-change-chip-view {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--aurora-teal);
+  color: var(--void);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.ai-popup-box {
+  max-width: 820px;
+}
+
+.ai-popup .ai-change {
+  margin-top: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.ai-popup .ai-change-text {
+  max-height: 52vh;
+}
+
 .ai-bar {
   display: flex;
   align-items: center;
