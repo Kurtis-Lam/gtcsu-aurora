@@ -10,7 +10,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 
 export const LOG_COLLECTION = 'adminAccessLogs';
 const REVOCATION_COLLECTION = 'adminRevocations';
-export const SCHOOL_PANELS = ['analytics', 'status', 'news', 'forms', 'photos', 'downloads', 'feedback', 'students'];
+export const SCHOOL_PANELS = ['ai', 'analytics', 'status', 'news', 'forms', 'photos', 'downloads', 'feedback', 'students'];
 export const PANEL_PERMS = {
     news: ['news.write', 'news.send'],
     forms: ['forms.write', 'forms.publish', 'forms.responses'],
