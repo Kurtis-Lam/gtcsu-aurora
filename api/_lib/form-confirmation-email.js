@@ -1,3 +1,5 @@
+import { escapeHtml } from './text.js';
+
 import { parseFormImageId, signedFormImageUrl } from './form-uploads.js';
 import { fetchCloudinaryImage } from './cloudinary-gallery.js';
 
@@ -43,9 +45,6 @@ const TEXT = {
   }
 };
 
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[character]));
 
 const nl2br = (value) => escapeHtml(value).replace(/\r?\n/g, '<br>');
 const fill = (template, vars = {}) => template.replace(/\{(\w+)\}/g, (_, key) => String(vars[key] ?? ''));
