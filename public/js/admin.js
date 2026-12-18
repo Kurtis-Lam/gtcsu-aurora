@@ -1,12 +1,9 @@
 import {
   collection,
-  onSnapshot,
   updateDoc,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
-  addDoc,
   writeBatch,
   setDoc,
   serverTimestamp,
@@ -76,7 +73,6 @@ let analyticsRenderTimer = null;
 let analyticsPendingSnapshot = null;
 let analyticsRenderedOnce = false;
 let photoAuditUnsubs = [];
-let photoAuditLoaded = false;
 let photoAuditLogs = [];
 let photoAuditPhotoStats = [];
 let photoAuditSummary = {};
@@ -167,10 +163,6 @@ function formatHKTTime(date) {
   }) + " (HKT)";
 }
 
-function getHKTTimeString() {
-  return formatHKTTime(new Date());
-}
-
 function getRelativeTimeAgo(date) {
   if (!date || isNaN(date.getTime())) return "N/A";
   const now = new Date();
@@ -183,11 +175,6 @@ function getRelativeTimeAgo(date) {
   if (diffHour < 24) return `${diffHour}h ago`;
   const diffDay = Math.floor(diffHour / 24);
   return `${diffDay}d ago`;
-}
-
-function maskId(id) {
-  if (!id) return 'xxxx...';
-  return id.length > 12 ? `${id.slice(0, 8)}...${id.slice(-4)}` : id;
 }
 
 const tabAnalyticsBtn = document.getElementById('tab-analytics-btn');
@@ -380,7 +367,6 @@ function stopListeners() {
   analyticsRenderedOnce = false;
   photoAuditUnsubs.forEach(unsubscribe => unsubscribe());
   photoAuditUnsubs = [];
-  photoAuditLoaded = false;
   photoAuditLoadedAt = 0;
   photoAuditLogs = [];
   photoAuditPhotoStats = [];
@@ -1465,7 +1451,6 @@ async function loadPhotoDownloadAudit(force = false) {
   if (photoAuditFetching) return;
   if (!force && photoAuditLoadedAt && Date.now() - photoAuditLoadedAt < PHOTO_AUDIT_FRESH_MS) return;
   photoAuditFetching = true;
-  photoAuditLoaded = true;
   try {
     const [summarySnap, logsSnap, statsSnap] = await Promise.all([
       getDoc(doc(db, 'photoDownloadStats', 'summary')),
@@ -1796,7 +1781,6 @@ function renderFolderTree() {
   renderFolderSelectionBar();
 
   const activeFolder = allFolders.find(f => f.id === selectedFolderId);
-  const atRoot = selectedFolderId === null;
   currentFolderTitleEl.textContent = activeFolder ? activeFolder.name : (selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos');
   newSubfolderBtn.classList.toggle('hidden', !activeFolder);
   massRenameBtn.classList.toggle('hidden', !activeFolder);
@@ -2091,7 +2075,7 @@ function onFolderDragEnd(e) {
   window.removeEventListener('pointerup', onFolderDragEnd);
   window.removeEventListener('pointercancel', onFolderDragCancel);
 
-  const { items, from, to, tops, heights, gap, node, id } = d;
+  const { from, to, heights, gap, node, id } = d;
   let settle = 0;
   if (to > from) for (let i = from + 1; i <= to; i++) settle += heights[i] + gap;
   else if (to < from) for (let i = to; i < from; i++) settle -= heights[i] + gap;
