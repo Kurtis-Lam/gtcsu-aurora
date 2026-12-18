@@ -4,6 +4,7 @@ import { AuroraAuth } from './load-components.js';
 import { db } from './firebase-config.js';
 import { getLocalReads, rememberLocalRead, readRevision } from './news-reads.js';
 import { readNewsCache, preloadNews, preloadReceipts, writeReceiptsCache } from './preload.js';
+import { escapeHtml } from './util.js';
 
 const NEWS_PAGE_FRESH_MS = 2 * 60 * 1000;
 
@@ -22,7 +23,7 @@ const text = {
   en: { loading: 'Loading news…', empty: 'There are no announcements yet.', fail: 'Could not load news. Please refresh and try again.', syncPending: 'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date: 'Published', form: 'Fill in the form' },
   zh: { loading: '正在載入消息……', empty: '暫時沒有公告。', fail: '無法載入消息，請重新整理再試。', syncPending: '已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date: '發布時間', form: '填寫表格' }
 };
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
 const millis = value => value?.toMillis?.() || 0;
 const articleRevision = article => Number(article?.revision) || 1;
 const updateLanguage = language => {
