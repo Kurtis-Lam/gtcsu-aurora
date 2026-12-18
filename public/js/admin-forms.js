@@ -389,6 +389,7 @@ function detailText(row) {
   const details = row.details || {};
   const parts = Array.isArray(details.changes) ? [...details.changes] : [];
   if (Number.isInteger(details.rows)) parts.push(`${details.rows} response${details.rows === 1 ? '' : 's'}`);
+  if (details.requestedBy) parts.push(`asked by ${details.requestedBy}`);
   return parts.join('; ');
 }
 
@@ -1668,7 +1669,7 @@ function renderLogs() {
     const exists = canOpenEditor() && forms.some((form) => form.id === row.target);
     return `<tr>
       <td>${esc(formatHkt(row.createdAt))}</td>
-      <td><div>${esc(row.actorName || '—')}</div><div class="fm-sub">${esc(row.actorEmail || '')}</div></td>
+      <td><div>${esc(row.actorName || '—')}</div><div class="fm-sub">${esc(row.actorUid === 'aurora-ai' ? 'AI assistant' : row.actorEmail || '')}</div></td>
       <td><span class="fm-act fm-act-${esc(String(row.action).split('.')[1] || 'x')}">${esc(ACTION_LABELS[row.action] || row.action)}</span></td>
       <td>${exists ? `<button class="fm-linkbtn" type="button" data-act="edit" data-id="${esc(row.target)}">${esc(shorten(row.details?.title || row.target, 50))}</button>` : esc(shorten(row.details?.title || row.target, 50))}<div class="fm-sub"><code>${esc(row.target)}</code></div></td>
       <td class="fm-detail">${esc(detailText(row))}</td>
