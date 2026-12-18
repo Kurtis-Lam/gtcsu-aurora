@@ -3,6 +3,7 @@ import { hasPanel, hasPerm, SCHOOL_DOMAIN } from './auth.js';
 import { collectStatus } from './status.js';
 import { RETENTION_MONTHS } from './retention.js';
 import { EDIT_TOOLS, aiLogEntry } from './ai-edit.js';
+import { PUBLISH_TOOLS } from './ai-publish.js';
 
 const ROSTER_CACHE_MS = 10 * 60 * 1000;
 const ROSTER_PANELS = ['students', 'downloads', 'forms', 'feedback'];
@@ -227,4 +228,4 @@ const TOOLS = [
     tool('get_backend_status', panel('status'), () => collectStatus({ deep: true }), 'Live health check of the backend and its services.')
 ];
 
-export const toolsFor = (caller) => [...TOOLS, ...EDIT_TOOLS].filter((item) => item.allowed(caller));
+export const toolsFor = (caller) => [...TOOLS, ...EDIT_TOOLS, ...PUBLISH_TOOLS].filter((item) => item.allowed(caller));
