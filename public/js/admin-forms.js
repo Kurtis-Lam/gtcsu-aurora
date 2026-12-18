@@ -47,6 +47,7 @@ import { buildZip } from './zip-store.js';
 import { bindFileDownloads, fetchUploadBlob, hydrateImages } from './form-uploads-client.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
 import { imageGridHtml, isFormImageId } from './forms-core.js';
+import { toast } from './util.js';
 
 const esc = escapeHtml;
 const $ = (id) => document.getElementById(id);
@@ -134,15 +135,6 @@ const ACTION_GUARDS = {
 };
 
 // ------------------------------------------------------------ utilities ----
-function toast(message, isError = false) {
-  const wrap = $('toast-wrap');
-  if (!wrap) return;
-  const node = document.createElement('div');
-  node.className = 'toast' + (isError ? ' error' : '');
-  node.textContent = message;
-  wrap.appendChild(node);
-  setTimeout(() => node.remove(), 3500);
-}
 
 function askConfirm({ title, message, confirmText = 'OK', cancelText = 'Cancel', danger = false, hideCancel = false }) {
   const dialog = $('forms-confirm');
@@ -1678,6 +1670,204 @@ function renderLogs() {
 }
 
 // --------------------------------------------------------------- events ----
+async function saveCurrentForm() {
+  const wasDraft = editor.status === 'draft';
+  if (await persist()) {
+    toast(wasDraft ? 'Draft saved.' : 'Changes saved.');
+    if (wasDraft) {
+      if (!(await leaveEditor())) return;
+      closeResponseModal();
+      resp = null;
+      logsState = null;
+      renderListShell();
+    }
+  }
+}
+
+function addQuestion(type) {
+  if (editor.data.fields.length >= LIMITS.fields) return;
+  const field = defaultField(type);
+  editor.data.fields.push(field);
+  setAddMenu(false);
+  markDirty();
+  renderQuestionList();
+  focusQuestion(field.id);
+}
+
+function moveQuestion(questionId, direction) {
+  const fields = editor.data.fields;
+  const index = fields.findIndex((field) => field.id === questionId);
+  const swap = index + direction;
+  if (index < 0 || swap < 0 || swap >= fields.length) return;
+  [fields[index], fields[swap]] = [fields[swap], fields[index]];
+  markDirty();
+  renderQuestionList();
+  focusQuestion(questionId, direction < 0 ? '[data-act="q-up"]' : '[data-act="q-down"]');
+}
+
+function duplicateQuestion(questionId) {
+  const fields = editor.data.fields;
+  const index = fields.findIndex((field) => field.id === questionId);
+  if (index < 0 || fields.length >= LIMITS.fields) return;
+  const copy = structuredClone(fields[index]);
+  copy.id = defaultField('short').id;
+  fields.splice(index + 1, 0, copy);
+  markDirty();
+  renderQuestionList();
+  focusQuestion(copy.id);
+}
+
+async function removeQuestion(questionId) {
+  const field = fieldOf(questionId);
+  if (!field) return;
+  if (editor.status !== 'draft' && editor.responseCount > 0 && !(await askConfirm({
+    title: 'Delete this question?',
+    message: 'Students have already responded. Their saved answers to this question stay in the responses, but new students will not see it.',
+    confirmText: 'Delete',
+    danger: true
+  }))) return;
+  editor.data.fields = editor.data.fields.filter((item) => item.id !== questionId);
+  markDirty();
+  renderQuestionList();
+}
+
+function addOption(questionId) {
+  const field = fieldOf(questionId);
+  if (!field || (field.options || []).length >= LIMITS.options) return;
+  field.options = [...(field.options || []), `Option ${(field.options || []).length + 1}`];
+  markDirty();
+  renderQuestionList();
+  document.querySelector(`.fm-q[data-qid="${CSS.escape(questionId)}"] [data-opt="${field.options.length - 1}"]`)?.select();
+}
+
+function removeOption(questionId, target) {
+  const field = fieldOf(questionId);
+  const index = Number(target.dataset.i);
+  if (!field || (field.options || []).length <= 1) return;
+  field.options.splice(index, 1);
+  markDirty();
+  renderQuestionList();
+}
+
+function updateQuestionParts(action, questionId, target) {
+  const field = fieldOf(questionId);
+  if (!field) return;
+  field.parts = field.parts || [];
+  if (action === 'part-del') {
+    if (field.parts.length <= 1) return;
+    field.parts.splice(Number(target.dataset.i), 1);
+  } else {
+    if (field.parts.length >= LIMITS.parts) return;
+    field.parts.push({ id: newPartId(), label: target.dataset.label || '' });
+  }
+  markDirty();
+  renderQuestionList();
+  if (action === 'part-add') {
+    document.querySelector(`.fm-q[data-qid="${CSS.escape(questionId)}"] [data-part="${field.parts.length - 1}"]`)?.focus();
+  }
+}
+
+function setResponseMode(target) {
+  if (!resp) return;
+  resp.mode = target.dataset.mode === 'question' ? 'question' : 'person';
+  document.querySelectorAll('[data-act="resp-mode"]').forEach((button) => {
+    const on = button === target;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-selected', String(on));
+  });
+  renderResponsesBody();
+}
+
+// An explicit action map keeps the delegated click handler small and makes it
+// straightforward to add, audit, or remove a form-editor action.
+const CLICK_ACTIONS = Object.freeze({
+  new: () => openEditor(newEditor()),
+  'open-activity': () => openActivity(),
+  'card-log': ({ target }) => toggleCardLog(target.dataset.id),
+  'logs-refresh': () => loadLogs(),
+  filter: ({ target }) => {
+    ui.filter = target.dataset.filter;
+    document.querySelectorAll('#fm-filters .dest-btn').forEach((button) => button.classList.toggle('active', button === target));
+    renderListBody();
+  },
+  edit: ({ target }) => startEdit(target.dataset.id),
+  responses: ({ target }) => openResponses(target.dataset.id),
+  'copy-link': async ({ target }) => {
+    toast((await copyText(formUrl(target.dataset.id))) ? 'Link copied.' : 'Could not copy the link.', false);
+  },
+  'copy-editor-link': async () => {
+    toast((await copyText(formUrl(editor.id))) ? 'Link copied.' : 'Could not copy the link.', false);
+  },
+  back: async () => {
+    if (ui.view === 'editor' && !(await leaveEditor())) return;
+    closeResponseModal();
+    resp = null;
+    logsState = null;
+    renderListShell();
+  },
+  mode: ({ target }) => {
+    if (editor.mode !== target.dataset.mode) {
+      editor.mode = target.dataset.mode;
+      renderBar();
+      renderMain();
+    }
+  },
+  save: () => saveCurrentForm(),
+  publish: () => { publishFlow(); },
+  'close-form': () => runStatusChange('closed', {
+    title: 'Close this form?',
+    message: 'Students will no longer be able to submit. Existing responses are kept and you can reopen the form later.',
+    confirmText: 'Close form',
+    log: 'Form closed.'
+  }),
+  reopen: () => runStatusChange('published', {
+    title: 'Reopen this form?',
+    message: 'Students who have not submitted yet can fill it in again, as long as it is before the deadline and under the limit.',
+    confirmText: 'Reopen',
+    log: 'Form reopened.'
+  }),
+  unpublish: () => runStatusChange('draft', {
+    title: 'Revert to draft?',
+    message: 'Students will no longer be able to open the link until you publish again.',
+    confirmText: 'Revert',
+    log: 'Form reverted to draft.'
+  }),
+  delete: () => { deleteDraft(); },
+  'clear-deadline': () => {
+    editor.data.deadline = '';
+    $('fm-deadline').value = '';
+    updateDeadlineHint();
+    markDirty();
+  },
+  'load-latest': () => {
+    const latest = forms.find((form) => form.id === editor.id);
+    if (latest) openEditor(editorFromDoc(latest));
+  },
+  'add-toggle': () => setAddMenu($('fm-add-menu')?.hidden === true),
+  'add-q': ({ target }) => addQuestion(target.dataset.type),
+  'q-up': ({ questionId }) => moveQuestion(questionId, -1),
+  'q-down': ({ questionId }) => moveQuestion(questionId, 1),
+  'q-dup': ({ questionId }) => duplicateQuestion(questionId),
+  'q-del': ({ questionId }) => removeQuestion(questionId),
+  'opt-add': ({ questionId }) => addOption(questionId),
+  'opt-del': ({ questionId, target }) => removeOption(questionId, target),
+  'resp-refresh': () => loadResponses(),
+  'resp-export': () => exportResponses(),
+  'resp-files': () => downloadAllFiles(),
+  'part-add': ({ questionId, target }) => updateQuestionParts('part-add', questionId, target),
+  'part-suggest': ({ questionId, target }) => updateQuestionParts('part-suggest', questionId, target),
+  'part-del': ({ questionId, target }) => updateQuestionParts('part-del', questionId, target),
+  'resp-view': ({ target }) => openResponseModal(target.dataset.rid),
+  'resp-mode': ({ target }) => setResponseMode(target),
+  'q-step': ({ target }) => {
+    if (resp) {
+      resp.qIndex = (resp.qIndex || 0) + Number(target.dataset.step);
+      renderQuestionView();
+    }
+  },
+  'resp-close': () => closeResponseModal()
+});
+
 async function onClick(event) {
   const target = event.target.closest('[data-act]');
   if (!target) {
@@ -1687,199 +1877,11 @@ async function onClick(event) {
     if (row && resp) openResponseModal(row.dataset.rid);
     return;
   }
+
   const act = target.dataset.act;
   if (ACTION_GUARDS[act] && !ACTION_GUARDS[act]()) return;
-  const questionId = target.closest('.fm-q')?.dataset.qid;
-
-  switch (act) {
-    case 'new': openEditor(newEditor()); break;
-    case 'open-activity': openActivity(); break;
-    case 'card-log': toggleCardLog(target.dataset.id); break;
-    case 'logs-refresh': loadLogs(); break;
-    case 'filter':
-      ui.filter = target.dataset.filter;
-      document.querySelectorAll('#fm-filters .dest-btn').forEach((button) => button.classList.toggle('active', button === target));
-      renderListBody();
-      break;
-    case 'edit': startEdit(target.dataset.id); break;
-    case 'responses': openResponses(target.dataset.id); break;
-    case 'copy-link':
-      toast((await copyText(formUrl(target.dataset.id))) ? 'Link copied.' : 'Could not copy the link.', false);
-      break;
-    case 'copy-editor-link':
-      toast((await copyText(formUrl(editor.id))) ? 'Link copied.' : 'Could not copy the link.', false);
-      break;
-    case 'back':
-      if (ui.view === 'editor') { if (!(await leaveEditor())) return; }
-      closeResponseModal();
-      resp = null;
-      logsState = null;
-      renderListShell();
-      break;
-    case 'mode':
-      if (editor.mode !== target.dataset.mode) {
-        editor.mode = target.dataset.mode;
-        renderBar();
-        renderMain();
-      }
-      break;
-    case 'save':
-      {
-        const wasDraft = editor.status === 'draft';
-        if (await persist()) {
-          toast(wasDraft ? 'Draft saved.' : 'Changes saved.');
-          if (wasDraft) {
-            if (!(await leaveEditor())) return;
-            closeResponseModal();
-            resp = null;
-            logsState = null;
-            renderListShell();
-          }
-        }
-      }
-      break;
-    case 'publish': publishFlow(); break;
-    case 'close-form':
-      runStatusChange('closed', {
-        title: 'Close this form?',
-        message: 'Students will no longer be able to submit. Existing responses are kept and you can reopen the form later.',
-        confirmText: 'Close form',
-        log: 'Form closed.'
-      });
-      break;
-    case 'reopen':
-      runStatusChange('published', {
-        title: 'Reopen this form?',
-        message: 'Students who have not submitted yet can fill it in again, as long as it is before the deadline and under the limit.',
-        confirmText: 'Reopen',
-        log: 'Form reopened.'
-      });
-      break;
-    case 'unpublish':
-      runStatusChange('draft', {
-        title: 'Revert to draft?',
-        message: 'Students will no longer be able to open the link until you publish again.',
-        confirmText: 'Revert',
-        log: 'Form reverted to draft.'
-      });
-      break;
-    case 'delete': deleteDraft(); break;
-    case 'clear-deadline':
-      editor.data.deadline = '';
-      $('fm-deadline').value = '';
-      updateDeadlineHint();
-      markDirty();
-      break;
-    case 'load-latest': {
-      const latest = forms.find((form) => form.id === editor.id);
-      if (latest) openEditor(editorFromDoc(latest));
-      break;
-    }
-    case 'add-toggle': setAddMenu($('fm-add-menu')?.hidden === true); break;
-    case 'add-q': {
-      if (editor.data.fields.length >= LIMITS.fields) break;
-      const field = defaultField(target.dataset.type);
-      editor.data.fields.push(field);
-      setAddMenu(false);
-      markDirty();
-      renderQuestionList();
-      focusQuestion(field.id);
-      break;
-    }
-    case 'q-up':
-    case 'q-down': {
-      const fields = editor.data.fields;
-      const index = fields.findIndex((field) => field.id === questionId);
-      const swap = act === 'q-up' ? index - 1 : index + 1;
-      if (index < 0 || swap < 0 || swap >= fields.length) break;
-      [fields[index], fields[swap]] = [fields[swap], fields[index]];
-      markDirty();
-      renderQuestionList();
-      focusQuestion(questionId, `[data-act="${act}"]`);
-      break;
-    }
-    case 'q-dup': {
-      const fields = editor.data.fields;
-      const index = fields.findIndex((field) => field.id === questionId);
-      if (index < 0 || fields.length >= LIMITS.fields) break;
-      const copy = structuredClone(fields[index]);
-      copy.id = defaultField('short').id;
-      fields.splice(index + 1, 0, copy);
-      markDirty();
-      renderQuestionList();
-      focusQuestion(copy.id);
-      break;
-    }
-    case 'q-del': {
-      const field = fieldOf(questionId);
-      if (!field) break;
-      if (editor.status !== 'draft' && editor.responseCount > 0 && !(await askConfirm({
-        title: 'Delete this question?',
-        message: 'Students have already responded. Their saved answers to this question stay in the responses, but new students will not see it.',
-        confirmText: 'Delete',
-        danger: true
-      }))) break;
-      editor.data.fields = editor.data.fields.filter((item) => item.id !== questionId);
-      markDirty();
-      renderQuestionList();
-      break;
-    }
-    case 'opt-add': {
-      const field = fieldOf(questionId);
-      if (!field || (field.options || []).length >= LIMITS.options) break;
-      field.options = [...(field.options || []), `Option ${(field.options || []).length + 1}`];
-      markDirty();
-      renderQuestionList();
-      document.querySelector(`.fm-q[data-qid="${CSS.escape(questionId)}"] [data-opt="${field.options.length - 1}"]`)?.select();
-      break;
-    }
-    case 'opt-del': {
-      const field = fieldOf(questionId);
-      const index = Number(target.dataset.i);
-      if (!field || (field.options || []).length <= 1) break;
-      field.options.splice(index, 1);
-      markDirty();
-      renderQuestionList();
-      break;
-    }
-    case 'resp-refresh': loadResponses(); break;
-    case 'resp-export': exportResponses(); break;
-    case 'resp-files': downloadAllFiles(); break;
-    case 'part-add':
-    case 'part-suggest':
-    case 'part-del': {
-      const field = fieldOf(questionId);
-      if (!field) break;
-      field.parts = field.parts || [];
-      if (act === 'part-del') {
-        if (field.parts.length <= 1) break;
-        field.parts.splice(Number(target.dataset.i), 1);
-      } else {
-        if (field.parts.length >= LIMITS.parts) break;
-        field.parts.push({ id: newPartId(), label: target.dataset.label || '' });
-      }
-      markDirty();
-      renderQuestionList();
-      if (act === 'part-add') document.querySelector(`.fm-q[data-qid="${CSS.escape(questionId)}"] [data-part="${field.parts.length - 1}"]`)?.focus();
-      break;
-    }
-    case 'resp-view': openResponseModal(target.dataset.rid); break;
-    case 'resp-mode':
-      if (!resp) break;
-      resp.mode = target.dataset.mode === 'question' ? 'question' : 'person';
-      document.querySelectorAll('[data-act="resp-mode"]').forEach((button) => {
-        const on = button === target;
-        button.classList.toggle('active', on);
-        button.setAttribute('aria-selected', String(on));
-      });
-      renderResponsesBody();
-      break;
-    case 'q-step':
-      if (resp) { resp.qIndex = (resp.qIndex || 0) + Number(target.dataset.step); renderQuestionView(); }
-      break;
-    case 'resp-close': closeResponseModal(); break;
-    default: break;
-  }
+  const handler = CLICK_ACTIONS[act];
+  if (handler) await handler({ event, target, questionId: target.closest('.fm-q')?.dataset.qid });
 }
 
 function openCard(id) {
