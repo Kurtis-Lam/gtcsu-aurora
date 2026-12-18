@@ -154,7 +154,17 @@ async function createNewsDraft({ db, caller }, args) {
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: caller.email || ''
     });
-    return { saved: true, draftId: ref.id, note: 'Saved as an unpublished draft in the News panel.' };
+    return {
+        saved: true,
+        draftId: ref.id,
+        note: 'Saved as an unpublished draft in the News panel.',
+        change: {
+            label: 'News draft created',
+            before: null,
+            after: { title: draft.titleEn, subtitle: draft.titleZh, text: text(draft.bodyEn, 300) },
+            note: 'Saved unpublished in News, Drafts'
+        }
+    };
 }
 
 async function listFeedback({ db }) {
