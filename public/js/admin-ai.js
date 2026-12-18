@@ -6,12 +6,12 @@ const OVERLAP_MS = 10000;
 const CLOCK_SKEW_MS = 120000;
 
 let auth = null;
-let confirmDialog = null;
 let wired = false;
 let timer = null;
 let polls = 0;
 let activeId = '';
 let sending = null;
+let greeting = '';
 const chats = new Map();
 const messages = new Map();
 
@@ -53,6 +53,39 @@ function renderChats() {
         return button;
     }));
     if (!sorted.length) list.append(make('p', 'ai-empty', 'No chats yet.'));
+    renderTitle();
+}
+
+function renderTitle() {
+    $('ai-title').textContent = chats.get(activeId)?.title || 'New chat';
+}
+
+const hongKongHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Hong_Kong', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+
+function pickGreeting() {
+    const user = auth.currentUser;
+    const name = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'there';
+    const hour = hongKongHour();
+    const daypart = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const options = [
+        `Good Day, ${name}`,
+        `${daypart}, ${name}`,
+        `What's cooking, ${name}?`,
+        `Hey ${name}, what's up?`,
+        `Welcome back, ${name}`,
+        `Ready when you are, ${name}`,
+        `What's on your mind, ${name}?`,
+        `How can I help, ${name}?`
+    ];
+    greeting = options[Math.floor(Math.random() * options.length)];
+}
+
+function welcomeNode() {
+    if (!greeting) pickGreeting();
+    const node = make('div', 'ai-welcome');
+    node.append(avatarNode('Aurora AI', AURORA_LOGO), make('h3', '', greeting));
+    node.firstChild.classList.add('large');
+    return node;
 }
 
 function bodyNode(content) {
@@ -110,11 +143,12 @@ function messageNode(item) {
     const photo = assistant ? AURORA_LOGO : (mine ? auth.currentUser?.photoURL : item.byPhoto);
     const bubble = make('div', 'ai-bubble');
     const head = make('header');
-    const stamp = item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt);
-    if (!mine) head.append(make('strong', '', item.byName));
-    head.append(make('span', '', stamp));
-    bubble.append(head, bodyNode(item.text));
+    if (assistant) head.append(make('strong', '', item.byName), make('span', '', item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt)));
+    else if (!mine) head.append(make('strong', '', item.byName));
+    if (head.childElementCount) bubble.append(head);
+    bubble.append(bodyNode(item.text));
     (item.changes || []).forEach((change) => bubble.append(changeNode(change)));
+    if (!assistant) bubble.append(make('time', 'ai-time', when(item.createdAt)));
     node.append(avatarNode(assistant ? 'Aurora AI' : item.byName, photo || ''), bubble);
     return node;
 }
@@ -129,9 +163,9 @@ function renderMessages() {
         if (!stored) log.append(messageNode({ role: 'user', byName: 'You', byEmail: auth.currentUser?.email, text: sending.text, createdAt: sending.at }));
         log.append(make('p', 'ai-empty', 'Aurora AI is working…'));
     }
-    if (!log.childElementCount) log.append(make('p', 'ai-empty', 'Try “Is the backend OK?”, “Who is s123456?” or “Read the dance contest form and draft a news announcement”.'));
+    if (!log.childElementCount && !activeId) log.append(welcomeNode());
     if (stick) log.scrollTop = log.scrollHeight;
-    $('ai-delete').classList.toggle('hidden', !activeId);
+    renderTitle();
     $('ai-send').disabled = Boolean(sending);
 }
 
@@ -156,6 +190,7 @@ async function loadMessages() {
 
 async function openChat(id) {
     activeId = id;
+    if (!id) greeting = '';
     messages.clear();
     showError();
     renderChats();
@@ -194,18 +229,6 @@ async function send() {
     renderMessages();
 }
 
-async function remove() {
-    const id = activeId;
-    if (!id || !(await confirmDialog('This chat will be deleted for every admin.', { title: 'Delete chat?', okText: 'Delete' }))) return;
-    try {
-        await call('', { action: 'delete', chatId: id });
-        chats.delete(id);
-        openChat('');
-    } catch (error) {
-        showError(error.message);
-    }
-}
-
 async function poll() {
     if (!visible() || !auth.currentUser) return;
     polls += 1;
@@ -221,7 +244,6 @@ function wire() {
     if (wired) return;
     wired = true;
     $('ai-new').addEventListener('click', () => { openChat(''); $('ai-input').focus(); });
-    $('ai-delete').addEventListener('click', remove);
     $('ai-form').addEventListener('submit', (event) => { event.preventDefault(); send(); });
     $('ai-input').addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -233,7 +255,6 @@ function wire() {
 
 export function showAdminAi(context) {
     auth = context.auth;
-    confirmDialog = context.confirm;
     wire();
     renderMessages();
     loadChats(true).catch((error) => showError(error.message));
@@ -245,6 +266,7 @@ export function resetAdminAi() {
     timer = null;
     activeId = '';
     sending = null;
+    greeting = '';
     chats.clear();
     messages.clear();
     $('ai-chat-list').replaceChildren();
