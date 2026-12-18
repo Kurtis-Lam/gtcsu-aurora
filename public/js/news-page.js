@@ -1,4 +1,5 @@
 import { doc, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { richText } from './forms-core.js';
 import { AuroraAuth } from './load-components.js';
 import { db } from './firebase-config.js';
 import { getLocalReads, rememberLocalRead, readRevision } from './news-reads.js';
@@ -18,10 +19,10 @@ let newsUnsubscribers = [];
 const syncState = new Map();
 const revealedIds = new Set();
 const text = {
-  en: { loading:'Loading news…', empty:'There are no announcements yet.', fail:'Could not load news. Please refresh and try again.', syncPending:'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date:'Published', form:'Fill in the form' },
-  zh: { loading:'正在載入消息……', empty:'暫時沒有公告。', fail:'無法載入消息，請重新整理再試。', syncPending:'已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date:'發布時間', form:'填寫表格' }
+  en: { loading: 'Loading news…', empty: 'There are no announcements yet.', fail: 'Could not load news. Please refresh and try again.', syncPending: 'Saved on this device. Syncing to your account failed; it will retry on your next visit.', date: 'Published', form: 'Fill in the form' },
+  zh: { loading: '正在載入消息……', empty: '暫時沒有公告。', fail: '無法載入消息，請重新整理再試。', syncPending: '已儲存在此裝置。同步到你的帳戶失敗，下次造訪時會再試。', date: '發布時間', form: '填寫表格' }
 };
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const millis = value => value?.toMillis?.() || 0;
 const articleRevision = article => Number(article?.revision) || 1;
 const updateLanguage = language => {
@@ -55,7 +56,7 @@ function render() {
     const title = lang() === 'zh' ? article.titleZh : article.titleEn;
     const body = lang() === 'zh' ? article.bodyZh : article.bodyEn;
     const publishedAt = article.publishedAt?.toDate?.();
-    const date = publishedAt ? new Intl.DateTimeFormat(lang() === 'zh' ? 'zh-HK' : 'en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Hong_Kong' }).format(publishedAt) : '';
+    const date = publishedAt ? new Intl.DateTimeFormat(lang() === 'zh' ? 'zh-HK' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Hong_Kong' }).format(publishedAt) : '';
     const seen = revealedIds.has(article.id);
     revealedIds.add(article.id);
     const note = activeUser && syncState.get(article.id) === 'failed' && isRead(article)
@@ -65,13 +66,13 @@ function render() {
     const formLink = formId
       ? `<a class="form-cta" href="/forms/${formId}"><span>${escapeHtml(t.form)}</span>${article.formTitle ? `<small>${escapeHtml(article.formTitle)}</small>` : ''}</a>`
       : '';
-    return `<article class="news-card fade-in${seen ? ' is-visible' : ''}"${seen ? '' : ` style="transition-delay:${Math.min(index, 4) * 0.05}s"`}><div class="news-meta">${escapeHtml(t.date)}${date ? ` · ${escapeHtml(date)}` : ''}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(body)}</p>${formLink}${note}</article>`;
+    return `<article class="news-card fade-in${seen ? ' is-visible' : ''}"${seen ? '' : ` style="transition-delay:${Math.min(index, 4) * 0.05}s"`}><div class="news-meta">${escapeHtml(t.date)}${date ? ` · ${escapeHtml(date)}` : ''}</div><h2>${escapeHtml(title)}</h2><div class="news-body">${richText(body)}</div>${formLink}${note}</article>`;
   }).join('');
   content.querySelectorAll('.news-card.fade-in:not(.is-visible)').forEach(card => window.auroraFade?.(card));
 }
 
 async function writeReceipt(user, newsId, revision) {
-  await setDoc(doc(db, 'newsReads', `${user.uid}_${newsId}`), { uid:user.uid, newsId, revision, readAt:serverTimestamp() });
+  await setDoc(doc(db, 'newsReads', `${user.uid}_${newsId}`), { uid: user.uid, newsId, revision, readAt: serverTimestamp() });
   if (activeUser?.uid === user.uid) {
     serverReads.set(newsId, Math.max(Number(serverReads.get(newsId)) || 0, revision));
     writeReceiptsCache(user.uid, serverReads);
@@ -124,7 +125,7 @@ function loadNews(user) {
       if (!articles) showLoadError(new Error('News request failed'));
       return;
     }
-    articles = items.slice().sort((a,b) => millis(b.updatedAt) - millis(a.updatedAt));
+    articles = items.slice().sort((a, b) => millis(b.updatedAt) - millis(a.updatedAt));
     render();
     if (user && receiptsReady) { syncPendingReceipts(user); markAllRead(user); }
   });
