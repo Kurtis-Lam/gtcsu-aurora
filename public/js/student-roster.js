@@ -22,14 +22,14 @@ function readRosterCache() {
 function writeRosterCache(list) {
   try {
     window.sessionStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), list }));
-  } catch {}
+  } catch { }
 }
 
 function clearRosterCache() {
   try {
     window.sessionStorage.removeItem(ROSTER_CACHE_KEY);
     OLD_ROSTER_CACHE_KEYS.forEach((key) => window.sessionStorage.removeItem(key));
-  } catch {}
+  } catch { }
 }
 
 let students = null;
@@ -39,10 +39,6 @@ let classCodes = [];
 let pending = null;
 let failed = false;
 const listeners = new Set();
-
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[c]));
 
 const normalise = (text) => String(text ?? '').normalize('NFKC').toLowerCase().trim();
 const compact = (text) => normalise(text).replace(/[\s\-_.,;/()'"]+/g, '');
@@ -215,18 +211,6 @@ export function studentSearch(term) {
     };
     return candidates.some((student) => clauses.every((clause) => (student && studentSatisfies(student, clause)) || rowHas(clause)));
   };
-}
-
-// Table cell content: English name, then ID and Chinese name underneath.
-export function studentNameHtml(email) {
-  if (!email) return '<span class="stu-muted">—</span>';
-  if (failed) return '<span class="stu-muted">Roster unavailable</span>';
-  if (!students) return '<span class="stu-muted">Loading…</span>';
-  const student = studentForEmail(email);
-  if (!student) return '<span class="stu-muted">Not in roster</span>';
-  const classLabel = [student.classCode, student.classNo].filter(Boolean).join('-');
-  const second = [classLabel, student.studentId, student.nameZh].filter(Boolean).join(' · ');
-  return `<div class="stu-name">${esc(student.nameEn || student.nameZh)}</div><div class="stu-sub">${esc(second)}</div>`;
 }
 
 export function loadStudentRoster({ force = false } = {}) {
