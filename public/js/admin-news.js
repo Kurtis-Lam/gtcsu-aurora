@@ -210,6 +210,35 @@ function scheduleSave() {
   }, 700);
 }
 
+const DRAFT_KEY = 'd:';
+const DRAFT_EDIT_LOG_GAP_MS = 10 * 60 * 1000;
+const lastDraftEditLog = new Map();
+const draftKey = draftId => DRAFT_KEY + draftId;
+const logCollection = key => key.startsWith(DRAFT_KEY)
+  ? collection(services.db, 'newsDrafts', key.slice(DRAFT_KEY.length), 'logs')
+  : collection(services.db, 'news', key, 'logs');
+
+async function logDraft(draftId, action) {
+  try {
+    const { actorName, actorEmail } = await actorDetails();
+    await addDoc(collection(services.db, 'newsDrafts', draftId, 'logs'), {
+      action, actorName, actorEmail, timestamp: serverTimestamp()
+    });
+    const key = draftKey(draftId);
+    logCache.delete(key);
+    if (openLogs.has(key)) fetchLogs(key, null);
+  } catch (error) {
+    console.error('Could not write the draft activity log:', error);
+  }
+}
+
+function logDraftEdit(draftId) {
+  const now = Date.now();
+  if (now - (lastDraftEditLog.get(draftId) || 0) < DRAFT_EDIT_LOG_GAP_MS) return;
+  lastDraftEditLog.set(draftId, now);
+  logDraft(draftId, 'draft edited');
+}
+
 async function saveDraft() {
   if (!editor) return false;
   if (pendingSave) return pendingSave;
@@ -226,6 +255,7 @@ async function saveDraft() {
     try {
       if (targetEditor.draftId) {
         await updateDoc(doc(services.db, 'newsDrafts', targetEditor.draftId), payload);
+        logDraftEdit(targetEditor.draftId);
       } else {
         const draftRef = await addDoc(collection(services.db, 'newsDrafts'), {
           ...payload,
@@ -233,6 +263,8 @@ async function saveDraft() {
           createdBy: services.auth.currentUser?.email || ''
         });
         targetEditor.draftId = draftRef.id;
+        lastDraftEditLog.set(draftRef.id, Date.now());
+        logDraft(draftRef.id, targetEditor.newsId ? 'draft created from published announcement' : 'draft created');
       }
       drafts = await loadDrafts();
       if (editor === targetEditor) {
@@ -483,7 +515,10 @@ function renderNewsList() {
         <p class="nx-sub">${escapeHtml(draft.newsId ? 'Editing a published announcement' : 'New announcement draft')}</p>
         ${form ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(form.title || 'Untitled form')}</span></div>` : ''}
       </div>
-      <div class="nx-actions">${canWrite ? `<button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button>` : ''}${canTest ? `<button class="nav-btn" data-test-news="${escapeHtml(draft.id)}" data-test-draft="1">Send me a test</button>` : ''}${canWrite ? `<button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button>` : ''}</div>
+      <div class="nx-actions">${canWrite ? `<button class="nav-btn" data-edit-draft="${escapeHtml(draft.id)}">${escapeHtml(t().edit)}</button>` : ''}${canTest ? `<button class="nav-btn" data-test-news="${escapeHtml(draft.id)}" data-test-draft="1">Send me a test</button>` : ''}${canWrite ? `<button class="nav-btn nav-btn-danger" data-delete-draft="${escapeHtml(draft.id)}">${escapeHtml(t().remove)}</button>` : ''}
+        <button class="nav-btn nx-log-toggle" data-show-logs="${escapeHtml(draftKey(draft.id))}" aria-expanded="${openLogs.has(draftKey(draft.id))}">${escapeHtml(t().logs)}</button>
+      </div>
+      <div class="nx-logs${openLogs.has(draftKey(draft.id)) ? ' open' : ''}" data-log-wrap="${escapeHtml(draftKey(draft.id))}"><div class="nx-logs-inner"><ol class="news-log-list" data-log-list="${escapeHtml(draftKey(draft.id))}">${logItemsHtml(draftKey(draft.id))}</ol></div></div>
     </article>`;
   }).join('');
 
@@ -603,17 +638,21 @@ async function publishDraft() {
       timestamp: serverTimestamp()
     });
     let oldLogDocs = [];
-    let carriedOver = 0;
+    const draftIds = new Set(drafts.filter(item => oldId && item.newsId === oldId).map(item => item.id));
+    if (editor.draftId) draftIds.add(editor.draftId);
     if (oldId) {
       const oldRef = doc(services.db, 'news', oldId);
       const oldLogs = await getDocs(collection(oldRef, 'logs'));
       oldLogDocs = oldLogs.docs;
-      carriedOver = Math.min(oldLogDocs.length, CARRY_LOGS_IN_BATCH);
-      oldLogDocs.slice(0, carriedOver).forEach(item => batch.set(doc(collection(articleRef, 'logs')), item.data()));
       batch.delete(oldRef);
-      drafts.filter(item => item.newsId === oldId).forEach(item => batch.delete(doc(services.db, 'newsDrafts', item.id)));
     }
-    if (editor.draftId) batch.delete(doc(services.db, 'newsDrafts', editor.draftId));
+    for (const id of draftIds) {
+      const draftLogs = await getDocs(collection(services.db, 'newsDrafts', id, 'logs'));
+      oldLogDocs = oldLogDocs.concat(draftLogs.docs);
+    }
+    const carriedOver = Math.min(oldLogDocs.length, CARRY_LOGS_IN_BATCH);
+    oldLogDocs.slice(0, carriedOver).forEach(item => batch.set(doc(collection(articleRef, 'logs')), item.data()));
+    draftIds.forEach(id => batch.delete(doc(services.db, 'newsDrafts', id)));
     await batch.commit();
     if (oldLogDocs.length) await finishCarryingLogs(articleRef, oldLogDocs, carriedOver);
     await closeEditor();
@@ -629,7 +668,15 @@ async function publishDraft() {
 async function removeDraft(draftId) {
   if (!(await askConfirm({ title: t().confirmDraftTitle, message: t().confirmDraft, confirmText: t().remove, danger: true }))) return;
   try {
+    const draftLogs = await getDocs(collection(services.db, 'newsDrafts', draftId, 'logs'));
+    for (let start = 0; start < draftLogs.docs.length; start += LOG_BATCH_SIZE) {
+      const batch = writeBatch(services.db);
+      draftLogs.docs.slice(start, start + LOG_BATCH_SIZE).forEach(item => batch.delete(item.ref));
+      await batch.commit();
+    }
     await deleteDoc(doc(services.db, 'newsDrafts', draftId));
+    logCache.delete(draftKey(draftId));
+    openLogs.delete(draftKey(draftId));
     drafts = drafts.filter(item => item.id !== draftId);
     if (editor?.draftId === draftId) await closeEditor();
     renderNewsList();
@@ -690,7 +737,7 @@ async function fetchLogs(newsId, revision) {
   const cached = logCache.get(newsId);
   if (cached && !cached.error && cached.revision === revision) return;
   try {
-    const snapshot = await getDocs(collection(services.db, 'news', newsId, 'logs'));
+    const snapshot = await getDocs(logCollection(newsId));
     const logs = snapshot.docs.map(item => item.data()).sort((a, b) => timeMillis(b.timestamp) - timeMillis(a.timestamp));
     logCache.set(newsId, { revision, logs });
   } catch (error) {
@@ -702,7 +749,10 @@ async function fetchLogs(newsId, revision) {
 
 // Every announcement's log is fetched as soon as the list loads, so opening one is instant.
 async function preloadAllLogs() {
-  const queue = newsItems.map(item => [item.id, item.revision ?? null]);
+  const queue = [
+    ...newsItems.map(item => [item.id, item.revision ?? null]),
+    ...drafts.map(item => [draftKey(item.id), null])
+  ];
   const worker = async () => {
     while (queue.length) {
       const [id, revision] = queue.shift();
@@ -861,6 +911,9 @@ async function sendTestEmail(button) {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.test) throw new Error(result.error || t().emailFailed);
+    const logKey = button.dataset.testDraft === '1' ? draftKey(button.dataset.testNews) : button.dataset.testNews;
+    logCache.delete(logKey);
+    if (openLogs.has(logKey)) fetchLogs(logKey, null);
     await showNotice(`Test email sent to ${result.to}.`);
   } catch (error) {
     console.error('Could not send test email:', error);
