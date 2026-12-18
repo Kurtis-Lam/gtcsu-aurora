@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.9.1] - 2026-12-18
+
+### Changed
+- The AI Assistant and the feedback spam check now use the OpenRouter `openrouter/free` model by default, and use the model set in the `AI_MODEL` environment variable on Vercel when there is one.
+- The feedback spam check retries with the same model instead of falling back to other paid models.
+- The backend status panel lists the optional `AI_MODEL` environment variable.
+
 ## [5.9.0] - 2026-12-18
 
 ### Added
