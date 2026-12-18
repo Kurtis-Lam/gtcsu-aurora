@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.10.1] - 2026-12-18
+
+### Added
+- The AI Assistant shows the Aurora logo and a random greeting with your name, such as "Good Day" or "What's cooking", when you start a new chat.
+
+### Changed
+- The chat title is now shown at the top of the AI Assistant instead of the notice about who can read chats and OpenRouter.
+- Message times in the AI Assistant now sit at the bottom right of each admin's message.
+
+### Removed
+- The Delete chat button and the example prompts in the AI Assistant.
+
 ## [5.10.0] - 2026-12-18
 
 ### Added
