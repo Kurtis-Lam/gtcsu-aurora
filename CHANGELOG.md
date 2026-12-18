@@ -13,6 +13,10 @@
 ### Changed
 - A chat keeps its title once the assistant has named it and the title is no longer changed as the conversation goes on.
 - The message box grows as you type and the Send button is now an arrow inside it.
+- A new news draft shows its English and Traditional Chinese versions side by side, each one scrollable. The before and after boxes now appear only when something existing was edited.
+
+### Fixed
+- The text in the AI message box no longer sits cut off at the bottom of the box.
 
 ## [5.11.0] - 2026-12-18
 
