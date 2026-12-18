@@ -3,12 +3,11 @@
 // records each change in the activity log. The "administrator" permission is
 // only ever granted with scripts/set-admin-claims.js.
 import { PANELS } from './admin-panels.js';
+import { esc, formatDate } from './util.js';
 
 const $ = (id) => document.getElementById(id);
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[c]));
-const fmt = (v) => (v ? new Date(v).toLocaleString('en-HK', { timeZone: 'Asia/Hong_Kong', hour12: false }) : '—');
+
+const fmt = value => formatDate(value, 'en-HK', { timeZone: 'Asia/Hong_Kong', hour12: false });
 const panelLabel = (key) => PANELS.find((panel) => panel.key === key)?.label || key;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
