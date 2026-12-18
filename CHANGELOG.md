@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.9.0] - 2026-12-18
+
+### Added
+- AI Assistant panel in the admin portal, with chats shared between admins that show who wrote each message.
+- The assistant can look up forms, responses, students, website visits, photo downloads, news, feedback, gallery folders and backend status, and save bilingual news drafts, limited to what the asking admin can already access.
+- "AI Assistant" access can be granted to admins in the Admins panel.
+
 ## [5.8.2] - 2026-12-18
 
 ### Removed
