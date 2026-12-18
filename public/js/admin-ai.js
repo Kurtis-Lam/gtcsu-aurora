@@ -226,27 +226,41 @@ function avatarNode(name, photo) {
     return node;
 }
 
-function changeBox(side, data) {
+function richText(text) {
+    const node = make('span', 'ai-change-text');
+    String(text).split(/\*\*([^*\n]+)\*\*/).forEach((part, index) => node.append(index % 2 ? make('strong', '', part) : part));
+    return node;
+}
+
+function changeBox(side, data, tag = side === 'before' ? 'Before' : 'After') {
     const box = make('div', `ai-change-box ${side}${data ? '' : ' empty'}`);
-    box.append(make('span', 'ai-change-tag', side === 'before' ? 'Before' : 'After'));
+    if (tag) box.append(make('span', 'ai-change-tag', tag));
     if (!data) {
         box.append(make('span', 'ai-change-none', 'Nothing yet'));
         return box;
     }
     if (data.title) box.append(make('strong', '', data.title));
     if (data.subtitle) box.append(make('span', 'ai-change-sub', data.subtitle));
-    if (data.text) box.append(make('span', 'ai-change-text', data.text));
+    if (data.text) box.append(richText(data.text));
     return box;
 }
 
 function changeNode(change) {
     const card = make('section', 'ai-change');
     card.append(make('p', 'ai-change-label', change.label || 'Changed'));
-    const flow = make('div', 'ai-change-flow');
-    const arrow = make('span', 'ai-change-arrow', '→');
-    arrow.setAttribute('aria-hidden', 'true');
-    flow.append(changeBox('before', change.before), arrow, changeBox('after', change.after));
-    card.append(flow);
+    if (change.created) {
+        const pair = make('div', 'ai-change-pair');
+        pair.append(changeBox('after', change.created.en, 'English'), changeBox('after', change.created.zh, '繁體中文'));
+        card.append(pair);
+    } else if (!change.before) {
+        card.append(changeBox('after', change.after, ''));
+    } else {
+        const flow = make('div', 'ai-change-flow');
+        const arrow = make('span', 'ai-change-arrow', '→');
+        arrow.setAttribute('aria-hidden', 'true');
+        flow.append(changeBox('before', change.before), arrow, changeBox('after', change.after));
+        card.append(flow);
+    }
     if (change.note) card.append(make('p', 'ai-change-note', change.note));
     return card;
 }
@@ -390,7 +404,8 @@ function updateSend() {
 function growInput() {
     const input = $('ai-input');
     input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+    if (input.scrollHeight > 0) input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+    else input.style.removeProperty('height');
 }
 
 function merge(id, list, full) {
@@ -613,6 +628,7 @@ export function showAdminAi(context) {
     hydrate();
     renderChats();
     renderMessages();
+    growInput();
     $('ai-log').scrollTop = $('ai-log').scrollHeight;
     const ready = preloading || preloadAdminAi({ auth });
     ready.then(() => loadChats(chats.size === 0)).catch((error) => showError(error.message));
