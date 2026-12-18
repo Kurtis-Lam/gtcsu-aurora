@@ -2,6 +2,7 @@ import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/13.2.0
 import { API_BASE, apiFetch } from './api-config.js';
 import { getAppCheckToken } from './firebase-config.js';
 import { APP_VERSION, LAST_UPDATED } from './info.js';
+import { escapeHtml } from './util.js';
 
 const HISTORY_SIZE = 360;
 const STRIP_SIZE = 60;
@@ -35,9 +36,7 @@ const BROWSER_SERVICES = [
 const STATE_LABELS = { ok: 'Online', warn: 'Degraded', down: 'Down', off: 'Not set', checking: 'Not checked' };
 
 const $ = (id) => document.getElementById(id);
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[c]));
+
 
 let context = null;
 let active = false;
