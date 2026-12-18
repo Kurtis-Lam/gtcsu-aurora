@@ -5,9 +5,9 @@ import { getServices } from './_lib/firebase.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from './_lib/quota.js';
 import { toolsFor } from './_lib/ai-tools.js';
+import { aiModel } from './_lib/ai-model.js';
 
 const CHATS = 'aiChats';
-const DEFAULT_MODEL = 'google/gemini-2.5-flash';
 const MAX_ROUNDS = 8;
 const DEADLINE_MS = 100 * 1000;
 const HISTORY = 20;
@@ -28,7 +28,7 @@ async function complete(key, messages, tools, signal) {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora Admin AI' },
         body: JSON.stringify({
-            model: process.env.AI_MODEL?.trim() || DEFAULT_MODEL,
+            model: aiModel(),
             messages,
             max_tokens: 4000,
             ...(tools.length && { tools: tools.map((item) => item.definition) })
