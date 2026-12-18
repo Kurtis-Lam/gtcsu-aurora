@@ -1,4 +1,5 @@
 import { DRIVE_CLIENT_ID, DRIVE_API_KEY, DRIVE_APP_ID } from './drive-config.js';
+import { esc, sleep } from './util.js';
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
@@ -13,8 +14,7 @@ const ICON_DRIVE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" 
 const ICON_CHECK = '<svg viewBox="0 0 52 52" width="64" height="64" aria-hidden="true"><circle class="di-check-ring" cx="26" cy="26" r="23" fill="none" stroke="currentColor" stroke-width="3"/><path class="di-check-tick" d="M15 27l8 8 14-16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_WARN = '<svg viewBox="0 0 52 52" width="64" height="64" aria-hidden="true"><circle class="di-check-ring" cx="26" cy="26" r="23" fill="none" stroke="currentColor" stroke-width="3"/><path class="di-check-tick" d="M26 14v15M26 37v1" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function fmtBytes(n) {
   if (!isFinite(n) || n <= 0) return '0 KB';
