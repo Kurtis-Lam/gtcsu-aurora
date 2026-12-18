@@ -2,6 +2,7 @@
 // file downloads. Uploads live in Cloudinary (type=authenticated); images and
 // downloads are served through /api/photo-image, which checks who is asking.
 import { API_BASE, apiFetch } from './api-config.js';
+import { sleep } from './util.js';
 import {
     escapeHtml, fileByteLimit, fileKind, fileRowHtml, formatBytes, imageMimes, parseTypes, typeAllowed, typeList, uiText
 } from './forms-core.js';
@@ -11,7 +12,6 @@ const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_EDGE = 2400;
 const RETRYABLE = [408, 425, 429, 500, 502, 503, 504];
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fail = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
 
 // ------------------------------------------------------------ loading ----
