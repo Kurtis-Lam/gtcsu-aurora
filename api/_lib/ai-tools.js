@@ -161,8 +161,10 @@ async function createNewsDraft({ db, caller }, args) {
         note: 'Saved as an unpublished draft in the News panel.',
         change: {
             label: 'News draft created',
-            before: null,
-            after: { title: draft.titleEn, subtitle: draft.titleZh, text: text(draft.bodyEn, 300) },
+            created: {
+                en: { title: draft.titleEn, text: draft.bodyEn },
+                zh: { title: draft.titleZh, text: draft.bodyZh }
+            },
             note: 'Saved unpublished in News, Drafts'
         }
     };
