@@ -6,6 +6,14 @@ const AI_NAME = 'Aurora AI';
 const AI_UID = 'aurora-ai';
 const HKT_OFFSET_MS = 8 * 3600 * 1000;
 const BATCH_SIZE = 400;
+
+export const aiLogEntry = (caller, action) => ({
+    action,
+    actorName: AI_NAME,
+    actorEmail: '',
+    requestedBy: caller?.email || '',
+    timestamp: FieldValue.serverTimestamp()
+});
 const NEWS_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const LIMITS = {
@@ -299,7 +307,9 @@ async function replacePublished({ db, caller }, oldSnapshot, values, link) {
     const old = oldSnapshot.data();
     if (old.deleted === true) throw new EditError('This announcement is deleted. Restore it in the News panel before editing it.');
     const articleRef = db.collection('news').doc();
-    const oldLogs = (await oldSnapshot.ref.collection('logs').get()).docs;
+    const linked = await db.collection('newsDrafts').where('newsId', '==', oldSnapshot.id).get();
+    const linkedLogs = (await Promise.all(linked.docs.map((doc) => doc.ref.collection('logs').get()))).flatMap((snapshot) => snapshot.docs);
+    const oldLogs = [...(await oldSnapshot.ref.collection('logs').get()).docs, ...linkedLogs];
     const first = oldLogs.slice(0, BATCH_SIZE - 2);
     const batch = db.batch();
     batch.set(articleRef, {
@@ -314,13 +324,7 @@ async function replacePublished({ db, caller }, oldSnapshot, values, link) {
         createdAt: FieldValue.serverTimestamp(),
         publishedAt: FieldValue.serverTimestamp()
     });
-    batch.set(articleRef.collection('logs').doc(), {
-        action: 'edited',
-        actorName: AI_NAME,
-        actorEmail: '',
-        requestedBy: caller.email || '',
-        timestamp: FieldValue.serverTimestamp()
-    });
+    batch.set(articleRef.collection('logs').doc(), aiLogEntry(caller, 'edited'));
     first.forEach((item) => batch.set(articleRef.collection('logs').doc(), item.data()));
     await batch.commit();
     for (let start = first.length; start < oldLogs.length; start += BATCH_SIZE) {
@@ -328,8 +332,7 @@ async function replacePublished({ db, caller }, oldSnapshot, values, link) {
         oldLogs.slice(start, start + BATCH_SIZE).forEach((item) => more.set(articleRef.collection('logs').doc(), item.data()));
         await more.commit();
     }
-    const linked = await db.collection('newsDrafts').where('newsId', '==', oldSnapshot.id).get();
-    await Promise.all(linked.docs.map((doc) => doc.ref.delete()));
+    await Promise.all(linked.docs.map((doc) => db.recursiveDelete(doc.ref)));
     await db.recursiveDelete(oldSnapshot.ref);
     return articleRef.id;
 }
@@ -357,6 +360,7 @@ async function updateNews({ db, caller }, args) {
                 updatedAt: FieldValue.serverTimestamp(),
                 updatedBy: AI_NAME
             });
+            await draft.ref.collection('logs').add(aiLogEntry(caller, 'draft edited'));
             return { saved: true, draftId: id, note: 'The draft was updated. It is not published.', change };
         }
         const article = await db.collection('news').doc(id).get();
