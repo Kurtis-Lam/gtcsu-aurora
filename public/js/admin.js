@@ -25,6 +25,7 @@ import { readCachedThumb, storeCachedThumb, clearPhotoCaches, getPhotoCacheGener
 import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
+import { showAdminAi, resetAdminAi } from './admin-ai.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { initDriveImport } from './drive-import.js';
@@ -186,6 +187,7 @@ const tabNewsBtn = document.getElementById('tab-news-btn');
 const tabFormsBtn = document.getElementById('tab-forms-btn');
 const tabStudentsBtn = document.getElementById('tab-students-btn');
 const tabStatusBtn = document.getElementById('tab-status-btn');
+const tabAiBtn = document.getElementById('tab-ai-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
@@ -196,6 +198,7 @@ const newsSection = document.getElementById('news-section');
 const formsSection = document.getElementById('forms-section');
 const studentsSection = document.getElementById('students-section');
 const statusSection = document.getElementById('status-section');
+const aiSection = document.getElementById('ai-section');
 
 const ALL_TABS = [
   {
@@ -229,6 +232,10 @@ const ALL_TABS = [
   {
     btn: tabStudentsBtn, panel: 'students', section: studentsSection, onShow: () => initAdminStudents(),
     title: 'Student Lookup', sub: 'Find a student by ID, name, nickname, class teacher or classroom'
+  },
+  {
+    btn: tabAiBtn, panel: 'ai', section: aiSection, onShow: () => showAdminAi({ auth, confirm: (...args) => uiConfirm(...args) }),
+    title: 'AI Assistant', sub: 'Shared chats that can look things up and draft news'
   },
   {
     btn: tabAdminsBtn, panel: 'admins', section: adminsSection, onShow: () => adminAdmins.load(),
@@ -356,6 +363,7 @@ function showLogin() {
 function stopListeners() {
   stopAnalyticsPolling();
   resetAdminStatus();
+  resetAdminAi();
   if (analyticsRetryTimer) { clearTimeout(analyticsRetryTimer); analyticsRetryTimer = null; }
   analyticsRetryAttempts = 0;
   analyticsRows = new Map();
