@@ -1,5 +1,5 @@
-import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { bearerToken, body, guard } from './_lib/http.js';
+import { bearerToken, body } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { makeEmail, unsubscribeUrl, mailSettings, sendNewsEmails } from './_lib/news-email.js';
 
 export const config = { maxDuration: 60 };
@@ -29,10 +29,7 @@ async function loadDeps() {
   return deps;
 }
 
-export default async function handler(req, res) {
-  // Handles the CORS preflight and sets CORS headers before anything can fail.
-  if (!guard(req, res, 'POST')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
+export default route({ methods: 'POST', appCheck: true }, async function handler(req, res) {
 
   let services;
   try {
@@ -120,4 +117,4 @@ export default async function handler(req, res) {
     console.error('News email delivery failed:', error);
     return res.status(500).json({ error: 'Subscriber email delivery failed. Nothing was marked as sent, so you can try again.' });
   }
-}
+});
