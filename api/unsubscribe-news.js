@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getServices } from './_lib/firebase.js';
-import { body, guard } from './_lib/http.js';
+import { body } from './_lib/http.js';
+import { route } from './_lib/route.js';
 
 function getToken(req) {
   const queryToken = req.query?.token;
@@ -30,8 +31,7 @@ function verifyToken(token) {
   }
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, ['GET', 'POST'])) return;
+export default route({ methods: ['GET', 'POST'] }, async function handler(req, res) {
   res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
   res.setHeader('Referrer-Policy', 'no-referrer');
   const uid = verifyToken(getToken(req));
@@ -59,4 +59,4 @@ export default async function handler(req, res) {
     console.error('Could not unsubscribe from news emails:', error);
     return res.status(500).send('Could not update your email preferences. Please try again later.');
   }
-}
+});
