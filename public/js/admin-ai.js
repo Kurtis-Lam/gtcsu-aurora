@@ -4,16 +4,35 @@ const $ = (id) => document.getElementById(id);
 const POLL_MS = 6000;
 const OVERLAP_MS = 10000;
 const CLOCK_SKEW_MS = 120000;
+const CACHE_PREFIX = 'aurora_ai_cache_v1:';
+const SEEN_PREFIX = 'aurora_ai_seen_v1:';
+const CACHE_CHATS = 6;
+const CACHE_MESSAGES = 60;
+const REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀', '✅', '😮', '🤔', '🔥'];
+const AURORA_LOGO = 'assets/aurora-logo.png';
+const AI_MENTION = /@aurora(?:[\s_-]?ai)?(?![\w])/i;
+const MENTION_QUERY = /(^|\s)@([^\s@]{0,24})$/;
 
 let auth = null;
 let wired = false;
 let timer = null;
+let ticker = null;
+let saveTimer = null;
 let polls = 0;
 let activeId = '';
 let sending = null;
 let greeting = '';
+let people = [];
+let peopleLoaded = false;
+let pickerFor = '';
+let mentionItems = [];
+let mentionIndex = 0;
+let mentionStart = -1;
+let preloading = null;
 const chats = new Map();
-const messages = new Map();
+const store = new Map();
+const partial = new Set();
+const pending = new Map();
 
 const make = (tag, className, textContent) => {
     const node = document.createElement(tag);
@@ -23,7 +42,79 @@ const make = (tag, className, textContent) => {
 };
 const when = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const visible = () => !$('ai-section').classList.contains('hidden') && !document.hidden;
-const newestOf = (map, field) => Math.max(0, ...[...map.values()].map((item) => item[field]));
+const newestOf = (map, field) => Math.max(0, ...[...map.values()].map((item) => item[field] || 0));
+const newestMessage = (map) => Math.max(0, ...[...map.values()].map((item) => Math.max(item.createdAt || 0, item.reactedAt || 0)));
+const current = () => store.get(activeId) || new Map();
+const myEmail = () => String(auth?.currentUser?.email || '').toLowerCase();
+const pingKey = (email) => String(email).toLowerCase().replace(/\./g, ',');
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function duration(ms) {
+    const seconds = Math.max(0, ms) / 1000;
+    if (seconds < 60) return `${seconds.toFixed(1)}s`;
+    return `${Math.floor(seconds / 60)}m ${String(Math.floor(seconds % 60)).padStart(2, '0')}s`;
+}
+
+function storage() {
+    try {
+        return window.sessionStorage;
+    } catch {
+        return null;
+    }
+}
+
+function readJson(key) {
+    try {
+        return JSON.parse(storage()?.getItem(key) || 'null');
+    } catch {
+        return null;
+    }
+}
+
+function writeJson(key, value) {
+    try {
+        storage()?.setItem(key, JSON.stringify(value));
+    } catch {
+        // storage is full or blocked, so the next load simply fetches again
+    }
+}
+
+const seenMap = () => readJson(`${SEEN_PREFIX}${auth?.currentUser?.uid || ''}`) || {};
+
+function markSeen(id, at = 0) {
+    if (!id || !auth?.currentUser) return;
+    const seen = seenMap();
+    seen[id] = Math.max(Date.now(), at);
+    writeJson(`${SEEN_PREFIX}${auth.currentUser.uid}`, seen);
+}
+
+const pingedAt = (chat) => Number(chat.pings?.[pingKey(myEmail())]) || 0;
+const unread = (chat) => chat.id !== activeId && pingedAt(chat) > (seenMap()[chat.id] || 0);
+
+function saveCache() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+        if (!auth?.currentUser) return;
+        const sorted = [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+        const messages = {};
+        sorted.slice(0, CACHE_CHATS).forEach((chat) => {
+            const map = store.get(chat.id);
+            if (map) messages[chat.id] = [...map.values()].sort((a, b) => a.createdAt - b.createdAt).slice(-CACHE_MESSAGES);
+        });
+        writeJson(`${CACHE_PREFIX}${auth.currentUser.uid}`, { chats: sorted, messages });
+    }, 400);
+}
+
+function hydrate() {
+    if (chats.size || !auth?.currentUser) return;
+    const cached = readJson(`${CACHE_PREFIX}${auth.currentUser.uid}`);
+    if (!cached || !Array.isArray(cached.chats)) return;
+    cached.chats.forEach((chat) => chats.set(chat.id, chat));
+    Object.entries(cached.messages || {}).forEach(([id, list]) => {
+        store.set(id, new Map(list.map((item) => [item.id, item])));
+        partial.add(id);
+    });
+}
 
 async function call(query = '', payload) {
     const token = await auth.currentUser.getIdToken();
@@ -45,14 +136,22 @@ function showError(message = '') {
 function renderChats() {
     const list = $('ai-chat-list');
     const sorted = [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+    if (activeId && chats.has(activeId)) markSeen(activeId, pingedAt(chats.get(activeId)));
     list.replaceChildren(...sorted.map((chat) => {
         const button = make('button', `ai-chat${chat.id === activeId ? ' active' : ''}`);
         button.type = 'button';
-        button.append(make('span', 'ai-chat-title', chat.title), make('span', 'ai-chat-meta', `${chat.createdByName}, ${when(chat.updatedAt)}`));
+        const title = make('span', 'ai-chat-title', chat.title);
+        if (unread(chat)) {
+            const ping = make('span', 'ai-ping', '@');
+            ping.title = 'You were mentioned';
+            title.append(ping);
+        }
+        button.append(title, make('span', 'ai-chat-meta', `${chat.createdByName}, ${when(chat.updatedAt)}`));
         button.addEventListener('click', () => openChat(chat.id));
         return button;
     }));
     if (!sorted.length) list.append(make('p', 'ai-empty', 'No chats yet.'));
+    $('tab-ai-btn')?.classList.toggle('has-ping', sorted.some(unread));
     renderTitle();
 }
 
@@ -88,13 +187,29 @@ function welcomeNode() {
     return node;
 }
 
-function bodyNode(content) {
-    const node = make('div', 'ai-text');
-    String(content).split(/\*\*([^*\n]+)\*\*/).forEach((part, index) => node.append(index % 2 ? make('strong', '', part) : part));
-    return node;
+function textParts(node, text, mentions) {
+    const names = mentions.map((person) => escapeRegExp(`@${person.name}`)).sort((a, b) => b.length - a.length);
+    const pattern = new RegExp(`(${[...names, '@aurora(?:[\\s_-]?ai)?(?![\\w])'].join('|')})`, 'i');
+    String(text).split(pattern).forEach((part, index) => {
+        if (index % 2 === 0) {
+            if (part) node.append(part);
+            return;
+        }
+        const person = mentions.find((item) => `@${item.name}`.toLowerCase() === part.toLowerCase());
+        const mention = make('span', `ai-mention${person && person.email.toLowerCase() === myEmail() ? ' me' : ''}`, part);
+        node.append(mention);
+    });
 }
 
-const AURORA_LOGO = 'assets/aurora-logo.png';
+function bodyNode(content, mentions = []) {
+    const node = make('div', 'ai-text');
+    String(content).split(/\*\*([^*\n]+)\*\*/).forEach((part, index) => {
+        if (index % 2) node.append(make('strong', '', part));
+        else if (mentions.length || AI_MENTION.test(part)) textParts(node, part, mentions);
+        else node.append(part);
+    });
+    return node;
+}
 
 function avatarNode(name, photo) {
     const node = make('span', 'ai-avatar', [...String(name || '?')][0].toUpperCase());
@@ -136,8 +251,70 @@ function changeNode(change) {
     return card;
 }
 
+async function react(item, emoji) {
+    const me = myEmail();
+    const before = item.reactions || [];
+    const has = before.some((entry) => entry.e === emoji && String(entry.email).toLowerCase() === me);
+    item.reactions = has
+        ? before.filter((entry) => !(entry.e === emoji && String(entry.email).toLowerCase() === me))
+        : [...before, { e: emoji, email: auth.currentUser.email, name: auth.currentUser.displayName || auth.currentUser.email }];
+    pickerFor = '';
+    renderMessages();
+    try {
+        await call('', { action: 'react', chatId: activeId, messageId: item.id, emoji });
+    } catch (error) {
+        item.reactions = before;
+        showError(error.message);
+        renderMessages();
+    }
+}
+
+function reactionsNode(item, mine) {
+    const groups = new Map();
+    (item.reactions || []).forEach((entry) => groups.set(entry.e, [...(groups.get(entry.e) || []), entry]));
+    const row = make('div', 'ai-reactions');
+    const me = myEmail();
+    groups.forEach((entries, emoji) => {
+        const chip = make('button', `ai-react${entries.some((entry) => String(entry.email).toLowerCase() === me) ? ' on' : ''}`);
+        chip.type = 'button';
+        chip.disabled = mine;
+        chip.title = entries.map((entry) => entry.name).join(', ');
+        chip.append(make('span', 'ai-react-emoji', emoji), make('span', 'ai-react-count', String(entries.length)));
+        chip.addEventListener('click', () => react(item, emoji));
+        row.append(chip);
+    });
+    return row;
+}
+
+function pickerNode(item) {
+    const picker = make('div', 'ai-picker');
+    picker.setAttribute('role', 'menu');
+    REACTIONS.forEach((emoji) => {
+        const button = make('button', 'ai-picker-emoji', emoji);
+        button.type = 'button';
+        button.setAttribute('aria-label', `React with ${emoji}`);
+        button.addEventListener('click', () => react(item, emoji));
+        picker.append(button);
+    });
+    return picker;
+}
+
+function addReactionButton(bubble, item) {
+    const add = make('button', 'ai-react-add', '☺');
+    add.type = 'button';
+    add.title = 'Add reaction';
+    add.setAttribute('aria-label', 'Add reaction');
+    add.addEventListener('click', (event) => {
+        event.stopPropagation();
+        pickerFor = pickerFor === item.id ? '' : item.id;
+        renderMessages();
+    });
+    bubble.append(add);
+    if (pickerFor === item.id) bubble.append(pickerNode(item));
+}
+
 function messageNode(item) {
-    const mine = item.role === 'user' && item.byEmail === auth.currentUser?.email;
+    const mine = item.role === 'user' && String(item.byEmail || '').toLowerCase() === myEmail();
     const assistant = item.role !== 'user';
     const node = make('article', `ai-msg ${item.role}${mine ? ' mine' : ''}`);
     const photo = assistant ? AURORA_LOGO : (mine ? auth.currentUser?.photoURL : item.byPhoto);
@@ -146,27 +323,87 @@ function messageNode(item) {
     if (assistant) head.append(make('strong', '', item.byName), make('span', '', item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt)));
     else if (!mine) head.append(make('strong', '', item.byName));
     if (head.childElementCount) bubble.append(head);
-    bubble.append(bodyNode(item.text));
+    bubble.append(bodyNode(item.text, item.role === 'user' ? (item.mentions || []) : []));
     (item.changes || []).forEach((change) => bubble.append(changeNode(change)));
+    if ((item.reactions || []).length) bubble.append(reactionsNode(item, mine));
+    if (assistant && item.ms) {
+        const bits = [`Took ${duration(item.ms)}`];
+        if (item.tps) bits.push(`${item.estimated ? '~' : ''}${item.tps} tok/s`);
+        bubble.append(make('footer', 'ai-stats', bits.join(' · ')));
+    }
     if (!assistant) bubble.append(make('time', 'ai-time', when(item.createdAt)));
+    if (item.id && !mine) addReactionButton(bubble, item);
     node.append(avatarNode(assistant ? 'Aurora AI' : item.byName, photo || ''), bubble);
     return node;
+}
+
+function thinkingNode() {
+    const node = make('article', 'ai-msg assistant ai-thinking');
+    const bubble = make('div', 'ai-bubble');
+    const head = make('header');
+    head.append(make('strong', '', 'Aurora AI'));
+    const line = make('div', 'ai-think');
+    const spinner = make('span', 'ai-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+    const dots = make('span', 'ai-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(make('i'), make('i'), make('i'));
+    line.append(spinner, make('span', 'ai-think-label', 'Thinking…'), make('span', 'ai-think-time', duration(Date.now() - sending.at)), dots);
+    bubble.append(head, line);
+    node.append(avatarNode('Aurora AI', AURORA_LOGO), bubble);
+    return node;
+}
+
+function startTicker() {
+    clearInterval(ticker);
+    ticker = setInterval(() => {
+        const label = document.querySelector('#ai-log .ai-think-time');
+        if (label && sending) label.textContent = duration(Date.now() - sending.at);
+    }, 100);
+}
+
+function stopTicker() {
+    clearInterval(ticker);
+    ticker = null;
 }
 
 function renderMessages() {
     const log = $('ai-log');
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    const sorted = [...messages.values()].sort((a, b) => a.createdAt - b.createdAt);
+    const sorted = [...current().values()].sort((a, b) => a.createdAt - b.createdAt);
     log.replaceChildren(...sorted.map(messageNode));
     if (sending && sending.chatId === activeId) {
         const stored = sorted.some((item) => item.role === 'user' && item.text === sending.text && item.createdAt >= sending.at - CLOCK_SKEW_MS);
-        if (!stored) log.append(messageNode({ role: 'user', byName: 'You', byEmail: auth.currentUser?.email, text: sending.text, createdAt: sending.at }));
-        log.append(make('p', 'ai-empty', 'Aurora AI is working…'));
+        if (!stored) log.append(messageNode({ role: 'user', byName: 'You', byEmail: auth.currentUser?.email, text: sending.text, mentions: sending.mentions, createdAt: sending.at }));
+        if (!sending.quiet) log.append(thinkingNode());
     }
     if (!log.childElementCount && !activeId) log.append(welcomeNode());
     if (stick) log.scrollTop = log.scrollHeight;
     renderTitle();
-    $('ai-send').disabled = Boolean(sending);
+    updateSend();
+}
+
+function updateSend() {
+    $('ai-send').disabled = Boolean(sending) || !$('ai-input').value.trim();
+}
+
+function growInput() {
+    const input = $('ai-input');
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+}
+
+function merge(id, list, full) {
+    const map = store.get(id) || new Map();
+    if (!store.has(id)) store.set(id, map);
+    let changed = false;
+    list.forEach((item) => {
+        const previous = map.get(item.id);
+        if (!previous || previous.reactedAt !== item.reactedAt) changed = true;
+        map.set(item.id, item);
+    });
+    if (full) partial.delete(id);
+    return changed;
 }
 
 async function loadChats(full) {
@@ -175,30 +412,63 @@ async function loadChats(full) {
     if (full) chats.clear();
     data.chats.forEach((chat) => chats.set(chat.id, chat));
     renderChats();
+    saveCache();
 }
 
-async function loadMessages() {
+async function loadMessages(full = false) {
     const id = activeId;
     if (!id) return;
-    const since = Math.max(0, newestOf(messages, 'createdAt') - OVERLAP_MS);
+    const map = store.get(id);
+    const since = full || !map ? 0 : Math.max(0, newestMessage(map) - OVERLAP_MS);
     const data = await call(`?chat=${id}${since ? `&since=${since}` : ''}`);
-    if (id !== activeId) return;
-    const before = messages.size;
-    data.messages.forEach((item) => messages.set(item.id, item));
-    if (messages.size !== before) renderMessages();
+    const changed = merge(id, data.messages, since === 0);
+    saveCache();
+    if (id === activeId && changed) renderMessages();
+}
+
+async function loadPeople() {
+    if (peopleLoaded) return;
+    const data = await call('?people=1');
+    people = data.people || [];
+    peopleLoaded = true;
+}
+
+export function preloadAdminAi(context) {
+    auth = context.auth;
+    if (preloading) return preloading;
+    hydrate();
+    renderChats();
+    preloading = (async () => {
+        const [data] = await Promise.all([call('?preload=1'), loadPeople().catch(() => { })]);
+        chats.clear();
+        data.chats.forEach((chat) => chats.set(chat.id, chat));
+        Object.entries(data.messages || {}).forEach(([id, list]) => {
+            merge(id, list, false);
+            if (list.length >= (data.limit || 0)) partial.add(id);
+            else partial.delete(id);
+        });
+        renderChats();
+        if (activeId) renderMessages();
+        saveCache();
+    })().catch((error) => {
+        preloading = null;
+        console.warn('AI preload failed:', error.message);
+    });
+    return preloading;
 }
 
 async function openChat(id) {
     activeId = id;
+    pickerFor = '';
     if (!id) greeting = '';
-    messages.clear();
     showError();
     renderChats();
     renderMessages();
-    $('ai-log').scrollTop = 0;
+    $('ai-log').scrollTop = $('ai-log').scrollHeight;
+    if (!id) return;
     try {
-        await loadMessages();
-        $('ai-log').scrollTop = $('ai-log').scrollHeight;
+        await loadMessages(partial.has(id) || !store.has(id));
+        if (id === activeId) $('ai-log').scrollTop = $('ai-log').scrollHeight;
     } catch (error) {
         showError(error.message);
     }
@@ -208,25 +478,105 @@ async function send() {
     const input = $('ai-input');
     const text = input.value.trim();
     if (!text || sending) return;
-    const request = { chatId: activeId, text, at: Date.now() };
+    const mentions = [...pending].filter(([, name]) => text.includes(`@${name}`)).map(([email, name]) => ({ email, name }));
+    const quiet = mentions.length > 0 && !AI_MENTION.test(text);
+    const request = { chatId: activeId, text, at: Date.now(), mentions, quiet };
     sending = request;
+    pending.clear();
     input.value = '';
+    growInput();
+    hideMentions();
     showError();
     renderMessages();
     $('ai-log').scrollTop = $('ai-log').scrollHeight;
+    startTicker();
     try {
-        const data = await call('', { action: 'send', chatId: request.chatId || undefined, text });
+        const data = await call('', { action: 'send', chatId: request.chatId || undefined, text, mentions: mentions.map((item) => item.email) });
         const stayed = activeId === request.chatId;
         sending = null;
         if (stayed) activeId = data.chatId;
         await loadChats(false);
-        if (stayed) await loadMessages();
+        if (stayed) await loadMessages(!store.has(activeId));
     } catch (error) {
         sending = null;
         if (!input.value) input.value = text;
+        mentions.forEach((item) => pending.set(item.email, item.name));
+        growInput();
         showError(error.message);
     }
+    stopTicker();
     renderMessages();
+}
+
+function hideMentions() {
+    mentionItems = [];
+    mentionStart = -1;
+    $('ai-mentions').classList.add('hidden');
+}
+
+function renderMentions() {
+    const menu = $('ai-mentions');
+    if (!mentionItems.length) return hideMentions();
+    menu.replaceChildren(...mentionItems.map((item, index) => {
+        const button = make('button', `ai-mention-item${index === mentionIndex ? ' active' : ''}`);
+        button.type = 'button';
+        button.setAttribute('role', 'option');
+        button.append(avatarNode(item.name, item.photo), make('span', '', item.name));
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => chooseMention(item));
+        return button;
+    }));
+    menu.classList.remove('hidden');
+}
+
+function updateMentions() {
+    const input = $('ai-input');
+    const upto = input.value.slice(0, input.selectionStart);
+    const match = MENTION_QUERY.exec(upto);
+    if (!match) return hideMentions();
+    const query = match[2].toLowerCase();
+    const candidates = [{ name: 'Aurora AI', email: '', photo: AURORA_LOGO }, ...people.filter((person) => person.email.toLowerCase() !== myEmail())];
+    const found = candidates.filter((item) => item.name.toLowerCase().includes(query));
+    found.sort((a, b) => Number(b.name.toLowerCase().startsWith(query)) - Number(a.name.toLowerCase().startsWith(query)));
+    mentionItems = found.slice(0, 6);
+    mentionStart = upto.length - match[2].length - 1;
+    mentionIndex = 0;
+    renderMentions();
+}
+
+function chooseMention(item) {
+    const input = $('ai-input');
+    const caret = input.selectionStart;
+    const insert = `@${item.name} `;
+    input.value = input.value.slice(0, mentionStart) + insert + input.value.slice(caret);
+    input.setSelectionRange(mentionStart + insert.length, mentionStart + insert.length);
+    if (item.email) pending.set(item.email, item.name);
+    hideMentions();
+    growInput();
+    updateSend();
+    input.focus();
+}
+
+function onKeydown(event) {
+    if (mentionItems.length && !event.isComposing) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            mentionIndex = (mentionIndex + (event.key === 'ArrowDown' ? 1 : mentionItems.length - 1)) % mentionItems.length;
+            return renderMentions();
+        }
+        if (event.key === 'Enter' || event.key === 'Tab') {
+            event.preventDefault();
+            return chooseMention(mentionItems[mentionIndex]);
+        }
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            return hideMentions();
+        }
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        send();
+    }
 }
 
 async function poll() {
@@ -245,10 +595,14 @@ function wire() {
     wired = true;
     $('ai-new').addEventListener('click', () => { openChat(''); $('ai-input').focus(); });
     $('ai-form').addEventListener('submit', (event) => { event.preventDefault(); send(); });
-    $('ai-input').addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-            event.preventDefault();
-            send();
+    $('ai-input').addEventListener('keydown', onKeydown);
+    $('ai-input').addEventListener('input', () => { growInput(); updateSend(); updateMentions(); });
+    $('ai-input').addEventListener('click', updateMentions);
+    $('ai-input').addEventListener('blur', () => setTimeout(hideMentions, 120));
+    document.addEventListener('click', (event) => {
+        if (pickerFor && !event.target.closest?.('.ai-picker')) {
+            pickerFor = '';
+            renderMessages();
         }
     });
 }
@@ -256,20 +610,43 @@ function wire() {
 export function showAdminAi(context) {
     auth = context.auth;
     wire();
+    hydrate();
+    renderChats();
     renderMessages();
-    loadChats(true).catch((error) => showError(error.message));
+    $('ai-log').scrollTop = $('ai-log').scrollHeight;
+    const ready = preloading || preloadAdminAi({ auth });
+    ready.then(() => loadChats(chats.size === 0)).catch((error) => showError(error.message));
+    loadPeople().catch(() => { });
     if (!timer) timer = setInterval(poll, POLL_MS);
 }
 
 export function resetAdminAi() {
     clearInterval(timer);
+    clearTimeout(saveTimer);
+    stopTicker();
     timer = null;
     activeId = '';
     sending = null;
     greeting = '';
+    people = [];
+    peopleLoaded = false;
+    preloading = null;
+    pickerFor = '';
     chats.clear();
-    messages.clear();
+    store.clear();
+    partial.clear();
+    pending.clear();
+    try {
+        const area = storage();
+        [...Array(area?.length || 0).keys()].map((index) => area.key(index))
+            .filter((key) => key?.startsWith(CACHE_PREFIX) || key?.startsWith(SEEN_PREFIX))
+            .forEach((key) => area.removeItem(key));
+    } catch {
+        // nothing cached to clear
+    }
+    $('tab-ai-btn')?.classList.remove('has-ping');
     $('ai-chat-list').replaceChildren();
     $('ai-log').replaceChildren();
     $('ai-input').value = '';
+    growInput();
 }
