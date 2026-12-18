@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.14.2] - 2026-12-18
+
+### Changed
+- The admin portal is reorganised into separate analytics, authentication, activity-log, photo-gallery and dialog modules, leaving the main admin script to coordinate the features.
+- Browser and server text helpers are centralised, and the browser HTML template helper escapes interpolated values by default.
+- Eleven API routes now use a shared wrapper for HTTP method handling, App Check and optional authentication checks.
+- The forms editor dispatches click actions through named handlers, and the AI answer workflow is separated into context loading, agent execution and reply storage.
+- The admin stylesheet is split into feature-specific files while retaining the original stylesheet order and rendered styling.
+
 ## [5.14.1] - 2026-12-18
 
 ### Removed
