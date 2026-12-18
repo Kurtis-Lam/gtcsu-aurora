@@ -21,8 +21,6 @@ const ALL_PERMS = Object.values(PANEL_PERMS).flat();
 const ACCESS_CLAIMS = ['admin', 'administrator', 'panels', 'perms'];
 const MAX_CLAIMS_BYTES = 900;
 
-export const ACCESS_ACTIONS = ['admin.add', 'admin.update', 'admin.remove', 'admin.offline.grant', 'admin.offline.revoke'];
-
 export class AccessError extends Error {
     constructor(message, status = 400) {
         super(message);
