@@ -9,10 +9,8 @@ import {
   doc,
   getDocs,
   onSnapshot,
-  query,
   serverTimestamp,
   updateDoc,
-  where,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
