@@ -1,14 +1,12 @@
-import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { guard, bearerToken } from './_lib/http.js';
+import { bearerToken } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { authenticateGalleryUser } from './_lib/auth.js';
 import { getServices } from './_lib/firebase.js';
 import { getGalleryImageForDelivery, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from './_lib/cloudinary-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { serveFormImage } from './_lib/form-uploads.js';
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'GET')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
+export default route({ methods: 'GET', appCheck: true }, async function handler(req, res) {
   const params = new URL(req.url, 'https://aurora.invalid').searchParams;
   if (params.has('publicId') || params.has('fileId')) return serveFormImage(req, res);
 
@@ -50,4 +48,4 @@ export default async function handler(req, res) {
     console.error('photo-image error:', err.message);
     return res.status(502).json({ error: 'Could not retrieve photo.' });
   }
-}
+});
