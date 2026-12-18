@@ -254,6 +254,8 @@ export default async function handler(req, res) {
     vercelEnv: process.env.VERCEL_ENV
   });
 
+  // This route keeps a custom guard path so rejected feedback requests can
+  // retain their existing audit treatment; other routes use _lib/route.js.
   if (!guard(req, res, 'POST')) {
     log.warn('request:guard-rejected', { method: req.method });
     return;
