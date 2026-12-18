@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.10.0] - 2026-12-18
+
+### Added
+- The AI Assistant now names each chat after what it is about, and updates the name as the conversation goes on.
+- When the assistant changes something, the chat shows a before and after box with an arrow between them.
+
+### Changed
+- AI Assistant chats now show your own messages and profile picture on the right, and the assistant (with the Aurora logo) and other admins (with their profile pictures) on the left.
+- The AI Assistant no longer lists which tools it used.
+
 ## [5.9.1] - 2026-12-18
 
 ### Changed
