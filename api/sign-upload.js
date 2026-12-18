@@ -1,11 +1,11 @@
-import { verifyRequestAppCheck } from './_lib/app-check.js';
 // POST /api/sign-upload  (admins only)
 // Returns a signed Cloudinary upload payload. Uploads are stored with
 // type=authenticated, so they can only be displayed through signed URLs that
 // Browsers receive images only through the authenticated server-side photo proxy.
 import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
-import { guard, body, bearerToken } from './_lib/http.js';
+import { body, bearerToken } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { signFormUpload } from './_lib/form-uploads.js';
 import { verifiedAdmin, hasPerm } from './_lib/auth.js';
 import { getServices, withTimeout } from './_lib/firebase.js';
@@ -17,10 +17,7 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-export default async function handler(req, res) {
-  if (!guard(req, res, 'POST')) return;
-  if (!(await verifyRequestAppCheck(req, res))) return;
-
+export default route({ methods: 'POST', appCheck: true }, async function handler(req, res) {
   const payload = body(req);
   if (payload.formId !== undefined) return signFormUpload(req, res, payload);
 
@@ -59,4 +56,4 @@ export default async function handler(req, res) {
     }
     return res.status(500).json({ error: 'Could not sign upload.' });
   }
-}
+});
