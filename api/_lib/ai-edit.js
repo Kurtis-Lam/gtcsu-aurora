@@ -1,3 +1,4 @@
+import { clampInteger as clamp } from './text.js';
 import crypto from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { hasPanel, hasPerm } from './auth.js';
@@ -31,7 +32,6 @@ const TYPE_NAMES = {
 class EditError extends Error { }
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
-const clamp = (value, low, high, fallback) => (Number.isFinite(Number(value)) ? Math.min(high, Math.max(low, Math.trunc(Number(value)))) : fallback);
 const randomId = (prefix, length) => prefix + crypto.randomBytes(length).toString('hex').slice(0, length);
 const short = (value, max = 80) => {
     const line = String(value ?? '').replace(/\s+/g, ' ').trim();
