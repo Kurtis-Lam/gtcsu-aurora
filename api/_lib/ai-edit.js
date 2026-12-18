@@ -294,7 +294,7 @@ async function formLink(db, formId) {
     return { formId, formTitle: form.data().title || '' };
 }
 
-async function newsCode(db) {
+export async function newsCode(db) {
     const taken = new Set((await db.collection('news').select('newsCode').get()).docs.map((doc) => doc.data().newsCode));
     for (let attempt = 0; attempt < 50; attempt++) {
         const code = `N-${Array.from(crypto.randomBytes(6), (byte) => NEWS_CODE_ALPHABET[byte % NEWS_CODE_ALPHABET.length]).join('')}`;
