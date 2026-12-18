@@ -4,6 +4,7 @@ import { getServices } from './_lib/firebase.js';
 import { guard, body, bearerToken, hashIp } from './_lib/http.js';
 import { verifySchoolUser } from './_lib/auth.js';
 import { takeRateLimit, RATE_LIMITS } from './_lib/ratelimit.js';
+import { aiModel } from './_lib/ai-model.js';
 
 // Change this string every time you edit the file. It is printed on every request,
 // so you can confirm in Vercel logs which version is actually deployed.
@@ -21,12 +22,16 @@ const MAX_DESC_CHARS = 3000;
 const MODERATION_TIMEOUT_MS = 8000;
 
 // Tried in order until one returns a valid verdict.
-// Verify these slugs exist at https://openrouter.ai/models
-const MODERATION_ATTEMPTS = [
-  { model: 'google/gemini-2.5-flash', jsonMode: true },
-  { model: 'openai/gpt-4o-mini', jsonMode: true },
-  { model: 'google/gemini-2.5-flash-lite', jsonMode: false }
-];
+// The model is AI_MODEL if set in Vercel, otherwise openrouter/free.
+// openrouter/free may route each request to a different free model, so a retry can succeed where the first attempt failed.
+const moderationAttempts = () => {
+  const model = aiModel();
+  return [
+    { model, jsonMode: true },
+    { model, jsonMode: false },
+    { model, jsonMode: false }
+  ];
+};
 
 const SYSTEM_PROMPT =
   'You are a strict content moderator for a school student-union feedback form. ' +
@@ -211,7 +216,7 @@ async function moderate(title, description, log) {
   }
 
   const errors = [];
-  for (const attempt of MODERATION_ATTEMPTS) {
+  for (const attempt of moderationAttempts()) {
     try {
       const { verdict, model } = await callModeration(apiKey, attempt, title, description, log);
       log.info('moderation:verdict', { model, isSpam: verdict.isSpam, reason: verdict.reason });
