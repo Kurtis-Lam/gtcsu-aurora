@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.12.0] - 2026-12-18
+
+### Added
+- The AI Assistant shows its profile, "Thinking…", a live timer and a loading animation while it works.
+- Each reply from the assistant now ends with the time it took and its speed in tokens per second.
+- The assistant can react to your messages with an emoji, such as a heart when you say thanks, and stays silent when you are talking to someone else.
+- You can react to other people's and the assistant's messages with an emoji, and click a reaction to take it back.
+- Type @ in a chat to mention an admin or Aurora AI. Mentioned admins see a highlighted name and an @ marker on the chat, and a message that mentions Aurora AI is always answered.
+- Chats and recent messages are loaded in the background when the admin page opens, so they show at once.
+
+### Changed
+- A chat keeps its title once the assistant has named it and the title is no longer changed as the conversation goes on.
+- The message box grows as you type and the Send button is now an arrow inside it.
+
 ## [5.11.0] - 2026-12-18
 
 ### Added
