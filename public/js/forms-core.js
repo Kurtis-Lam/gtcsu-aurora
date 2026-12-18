@@ -1,6 +1,8 @@
 // Shared by the student form page (forms-page.js) and the admin form builder
 // (admin-forms.js): field types, limits, IDs, HKT date helpers, and the one
 // renderer / validator, so the admin preview is exactly what students see.
+import { escapeHtml, clampInteger } from './util.js';
+export { escapeHtml };
 
 export const SITE_ORIGIN = 'https://gtcsu-aurora.web.app';
 export const FORM_ID_RE = /^[a-z0-9]{12}$/;
@@ -83,14 +85,11 @@ export function formatBytes(bytes) {
 }
 
 export function groupRange(field) {
-  const clamp = (value, low, fallback) => (Number.isInteger(value) ? Math.min(LIMITS.entries, Math.max(low, value)) : fallback);
-  const min = clamp(field?.minEntries, 1, 1);
-  return { min, max: clamp(field?.maxEntries, min, Math.max(min, 4)) };
+  const min = Number.isInteger(field?.minEntries) ? clampInteger(field.minEntries, 1, LIMITS.entries, 1) : 1;
+  const fallback = Math.max(min, 4);
+  const max = Number.isInteger(field?.maxEntries) ? clampInteger(field.maxEntries, min, LIMITS.entries, fallback) : fallback;
+  return { min, max };
 }
-
-export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[char]));
 
 // Discord-style text formatting for form descriptions, help text and section text.
 //   - item        bullet list        > text       quote bar
