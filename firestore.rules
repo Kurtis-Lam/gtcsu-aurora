@@ -285,6 +285,12 @@ service cloud.firestore {
     match /newsDrafts/{draftId} {
       allow read: if hasPanel('news');
       allow write: if hasPerm('news.write');
+
+      match /logs/{logId} {
+        allow read: if hasPanel('news');
+        allow create, delete: if hasPerm('news.write');
+        allow update: if false;
+      }
     }
 
     // Each school account can read and update only its own per-article receipt.
