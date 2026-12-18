@@ -22,6 +22,7 @@ export const RATE_LIMITS = {
   adminPurge: { scope: 'admin-purge', limit: 2, windowMs: HOUR_MS, memory: true },
   testNews: { scope: 'test-news', limit: 20, windowMs: HOUR_MS },
   publishNews: { scope: 'publish-news', limit: 5, windowMs: HOUR_MS },
+  aiChat: { scope: 'ai-chat', limit: 10, windowMs: MINUTE_MS },
   submitForm: { scope: 'submit-form', limit: 30, windowMs: MINUTE_MS, memory: true },
   signFormUpload: { scope: 'sign-form-upload', limit: 40, windowMs: 10 * MINUTE_MS, memory: true },
   formImage: { scope: 'form-image', limit: 300, windowMs: MINUTE_MS, memory: true }
