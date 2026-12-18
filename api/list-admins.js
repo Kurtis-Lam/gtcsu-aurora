@@ -1,5 +1,6 @@
 import { verifyRequestAppCheck } from './_lib/app-check.js';
-import { guard, body, bearerToken, clientIp } from './_lib/http.js';
+import { body, bearerToken, clientIp } from './_lib/http.js';
+import { route } from './_lib/route.js';
 import { collectStatus } from './_lib/status.js';
 import { isCronRequest, recordSample, readHistory } from './_lib/history.js';
 import { purgeExpiredData } from './_lib/retention.js';
@@ -143,8 +144,7 @@ async function manageAdmin(res, { auth, db }, caller, payload) {
   return res.status(200).json({ ok: true, access: result.after });
 }
 
-export default async function handler(req, res) {
-  if (!guard(req, res, ['GET', 'POST'])) return;
+export default route({ methods: ['GET', 'POST'] }, async function handler(req, res) {
 
   const view = req.method === 'GET' ? req.query?.view : undefined;
   if (view === 'ping') {
@@ -180,6 +180,8 @@ export default async function handler(req, res) {
     }
   }
 
+  // Public status/cron views above intentionally run before App Check;
+  // only the authenticated admin-management branch is gated here.
   if (!(await verifyRequestAppCheck(req, res))) return;
 
   try {
@@ -267,4 +269,4 @@ export default async function handler(req, res) {
     if (isQuotaError(err) || err?.code === 'FIRESTORE_TIMEOUT') return sendQuotaUnavailable(res, 'The admin list is unavailable.');
     return res.status(500).json({ error: 'Could not load admins.' });
   }
-}
+});
