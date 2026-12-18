@@ -5,6 +5,7 @@
 ### Added
 - News announcements support the same text styling as forms: **bold**, *italic*, __underline__, --strikethrough--, ||spoilers||, "- " bullet lists and "> " quotes, on the news page and in news emails.
 - The news editor shows a short formatting hint under each announcement box.
+- Draft announcements now have an activity log that records when the draft was created, edited and sent as a test. The log moves to the announcement when it is published and is removed when the draft is deleted.
 
 ## [5.12.0] - 2026-12-18
 
