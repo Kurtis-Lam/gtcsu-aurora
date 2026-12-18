@@ -1,4 +1,5 @@
 import { API_BASE, apiFetch } from './api-config.js';
+import { sleep } from './util.js';
 
 const MAX_CONCURRENT = 8;
 const MAX_ATTEMPTS = 6;
@@ -8,8 +9,6 @@ let active = 0;
 let cooldownUntil = 0;
 const waiting = [];
 const inFlight = new Map();
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function acquire(priority) {
   return new Promise((resolve) => {
