@@ -7890,3 +7890,11 @@ body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"
     min-height: 560px;
   }
 }
+
+.nx-format-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
