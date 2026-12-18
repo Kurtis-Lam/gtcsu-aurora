@@ -1,0 +1,28 @@
+/* Permission-based visibility rules; API and Firestore remain the security boundary. */
+/* ---------- Hide controls the signed-in admin has no permission for ----------
+   js/admin.js sets body[data-deny] to the permissions this admin lacks. This only
+   tidies the page; firestore.rules and the API enforce every permission. */
+body[data-deny~="news.write"] #news-new-btn,
+body[data-deny~="news.write"] #news-publish-btn,
+body[data-deny~="forms.write"] #forms-section [data-act="new"],
+body[data-deny~="forms.write"] #forms-section [data-act="delete"],
+body[data-deny~="forms.write"] #forms-section [data-act="save"],
+body[data-deny~="forms.publish"] #forms-section [data-act="publish"],
+body[data-deny~="forms.publish"] #forms-section [data-act="close-form"],
+body[data-deny~="forms.publish"] #forms-section [data-act="unpublish"],
+body[data-deny~="forms.publish"] #forms-section [data-act="reopen"],
+body[data-deny~="forms.responses"] #forms-section [data-act="responses"],
+body[data-deny~="forms.responses"] #forms-section [data-act="resp-export"],
+body[data-deny~="photos.upload"] #upload-actions,
+body[data-deny~="photos.upload"] #drive-import-btn,
+body[data-deny~="photos.upload"] #new-root-folder-btn,
+body[data-deny~="photos.upload"] #new-subfolder-btn,
+body[data-deny~="photos.edit"] #photos-section .folder-grip,
+body[data-deny~="photos.edit"] #mass-rename-btn,
+body[data-deny~="photos.edit"] #act-upload-thumb,
+body[data-deny~="photos.edit"] #act-remove-thumb,
+body[data-deny~="photos.delete"] #folder-select-delete,
+body[data-deny~="feedback.delete"] #feedback-section button[data-action="delete"] {
+  display: none !important;
+}
+
