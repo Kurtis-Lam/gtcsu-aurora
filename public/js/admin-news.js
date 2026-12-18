@@ -677,7 +677,7 @@ function logItemsHtml(newsId) {
   return cached.logs.map(entry => {
     const date = entry.timestamp?.toDate?.();
     const dateText = date ? logDateFormat.format(date) : '';
-    return `<li>${escapeHtml(entry.action)} — ${escapeHtml(entry.actorName || entry.actorEmail)} ${entry.actorEmail ? `(${escapeHtml(entry.actorEmail)})` : ''} ${dateText ? `· ${escapeHtml(dateText)} HKT` : ''}</li>`;
+    return `<li>${escapeHtml(entry.action)} — ${escapeHtml(entry.actorName || entry.actorEmail)} ${entry.actorEmail ? `(${escapeHtml(entry.actorEmail)})` : ''}${entry.requestedBy ? ` · asked by ${escapeHtml(entry.requestedBy)}` : ''} ${dateText ? `· ${escapeHtml(dateText)} HKT` : ''}</li>`;
   }).join('');
 }
 
