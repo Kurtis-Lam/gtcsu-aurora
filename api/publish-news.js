@@ -1,5 +1,6 @@
 import { verifyRequestAppCheck } from './_lib/app-check.js';
 import crypto from 'node:crypto';
+import { richTextEmailHtml, richTextPlain } from './_lib/rich-text.js';
 import { bearerToken, body, guard } from './_lib/http.js';
 
 export const config = { maxDuration: 60 };
@@ -64,10 +65,9 @@ function unsubscribeUrl(uid) {
 
 function makeEmail(article, unsubscribeLink) {
   const titleEn = escapeHtml(article.titleEn);
-  const bodyEn = escapeHtml(article.bodyEn);
+  const bodyEn = richTextEmailHtml(article.bodyEn);
   const titleZh = escapeHtml(article.titleZh);
-  const bodyZh = escapeHtml(article.bodyZh);
-  const paragraphs = (value) => value.replace(/\r?\n/g, '<br>');
+  const bodyZh = richTextEmailHtml(article.bodyZh);
   const date = article.publishedAt?.toDate?.();
   const dateText = date
     ? new Intl.DateTimeFormat('en-GB', {
@@ -94,10 +94,10 @@ function makeEmail(article, unsubscribeLink) {
       </div>
       <div style="padding:28px">
         <h2 style="margin:0 0 10px;color:#2fe6b8;font-size:22px">${titleEn}</h2>
-        <p style="margin:0;line-height:1.75;white-space:normal">${paragraphs(bodyEn)}</p>
+        <div style="margin:0;line-height:1.75">${bodyEn}</div>
         <hr style="border:0;border-top:1px solid #28505a;margin:26px 0">
         <h2 lang="zh-Hant" style="margin:0 0 10px;color:#7fe9f0;font-size:22px">${titleZh}</h2>
-        <p lang="zh-Hant" style="margin:0;line-height:1.85;white-space:normal">${paragraphs(bodyZh)}</p>${formBlock}
+        <div lang="zh-Hant" style="margin:0;line-height:1.85">${bodyZh}</div>${formBlock}
         <p style="margin:28px 0 0"><a href="https://gtcsu-aurora.web.app/news.html" style="display:inline-block;padding:11px 18px;border-radius:999px;background:#2fe6b8;color:#04121c;text-decoration:none;font-weight:bold">View Latest News</a></p>
       </div>
       <div style="padding:18px 28px;border-top:1px solid #28505a;color:#91aaa8;font-size:12px;line-height:1.6">
@@ -110,10 +110,10 @@ function makeEmail(article, unsubscribeLink) {
     dateText,
     '',
     article.titleEn,
-    article.bodyEn,
+    richTextPlain(article.bodyEn),
     '',
     article.titleZh,
-    article.bodyZh,
+    richTextPlain(article.bodyZh),
     '',
     ...(formId ? [`Form${article.formTitle ? ` (${article.formTitle})` : ''}: ${formUrl}`, ''] : []),
     'View: https://gtcsu-aurora.web.app/news.html',
