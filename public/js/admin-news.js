@@ -1,6 +1,7 @@
 import { apiFetch } from './api-config.js';
 import { studentSearch, onStudentRosterChange } from './student-roster.js';
 import { renderSubscriberTrend } from './admin-trends.js';
+import { escapeHtml, formatDate } from './util.js';
 
 import {
   addDoc,
@@ -89,7 +90,7 @@ const messages = {
 };
 
 const t = () => messages.en;
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // Short, readable ID shown on every announcement. Older announcements that were
 // published before codes existed use the first characters of their document ID,
@@ -316,11 +317,7 @@ async function loadNewsData() {
 // Subscribers: who signed up for news emails and when. Admins can read
 // newsSubscriptions under firestore.rules, so no extra API is needed.
 // ---------------------------------------------------------------------------
-const formatDate = value => {
-  const ms = timeMillis(value);
-  if (!ms) return '—';
-  return new Date(ms).toLocaleString('en-HK', { dateStyle: 'medium', timeStyle: 'short' });
-};
+
 
 async function loadSubscribers() {
   const table = $('news-sub-table');
@@ -394,8 +391,8 @@ function renderSubscribers() {
           <td>${escapeHtml(item.email || '—')}</td>
           <td>${item.language === 'zh' ? '中文' : item.language === 'en' ? 'English' : '—'}</td>
           <td><span class="news-sub-badge ${item.subscribed === true ? 'on' : 'off'}">${escapeHtml(item.subscribed === true ? text.subStatusActive : text.subStatusOff)}</span></td>
-          <td>${escapeHtml(formatDate(item.createdAt))}</td>
-          <td>${escapeHtml(item.subscribed === true ? '—' : formatDate(item.unsubscribedAt))}</td>
+          <td>${escapeHtml(formatDate(item.createdAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' }))}</td>
+          <td>${escapeHtml(item.subscribed === true ? '—' : formatDate(item.unsubscribedAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' }))}</td>
         </tr>`).join('')}
       </tbody>
     </table>
@@ -510,7 +507,7 @@ function renderNewsList() {
     const form = draft.formId ? formById(draft.formId) : null;
     return `<article class="nx-card nx-draft">
       <div class="nx-main">
-        <div class="nx-card-top"><span class="fm-chip fm-chip-draft">${escapeHtml(t().draft)}</span><span class="nx-when">Saved ${escapeHtml(formatDate(draft.updatedAt))}${draft.updatedBy ? ` by ${escapeHtml(draft.updatedBy)}` : ''}</span></div>
+        <div class="nx-card-top"><span class="fm-chip fm-chip-draft">${escapeHtml(t().draft)}</span><span class="nx-when">Saved ${escapeHtml(formatDate(draft.updatedAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' }))}${draft.updatedBy ? ` by ${escapeHtml(draft.updatedBy)}` : ''}</span></div>
         <h3 class="nx-title">${escapeHtml(draft.titleEn || draft.titleZh || 'Untitled draft')}</h3>
         <p class="nx-sub">${escapeHtml(draft.newsId ? 'Editing a published announcement' : 'New announcement draft')}</p>
         ${form ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(form.title || 'Untitled form')}</span></div>` : ''}
@@ -532,11 +529,11 @@ function renderNewsList() {
           <code class="nx-code" title="Document ID: ${id}">${escapeHtml(codeOf(item))}</code>
           <span class="fm-chip ${removed ? 'fm-chip-closed' : 'fm-chip-live'}">${escapeHtml(removed ? t().deleted : t().published)}</span>
           ${removed ? '' : emailChip(item)}
-          <span class="nx-when">${escapeHtml(formatDate(item.publishedAt || item.updatedAt))}</span>
+          <span class="nx-when">${escapeHtml(formatDate(item.publishedAt || item.updatedAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' }))}</span>
         </div>
         <h3 class="nx-title">${escapeHtml(item.titleEn || item.titleZh || '')}${item.titleZh && item.titleEn ? ` <span class="nx-title-zh">${escapeHtml(item.titleZh)}</span>` : ''}</h3>
         ${item.formId ? `<div class="nx-tags"><span class="nx-tag">Form: ${escapeHtml(item.formTitle || formById(item.formId)?.title || item.formId)}</span></div>` : ''}
-        ${status?.status === 'sent' ? `<p class="nx-sentline">${status.manual ? 'Marked as sent manually' : `Emailed by ${escapeHtml(status.startedByName || status.startedByEmail || 'an admin')}`} · ${escapeHtml(formatDate(status.startedAt))}</p>` : ''}
+        ${status?.status === 'sent' ? `<p class="nx-sentline">${status.manual ? 'Marked as sent manually' : `Emailed by ${escapeHtml(status.startedByName || status.startedByEmail || 'an admin')}`} · ${escapeHtml(formatDate(status.startedAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' }))}</p>` : ''}
         ${removed ? '' : progressHtml(item)}
       </div>
       <div class="nx-actions">
@@ -778,7 +775,7 @@ function showLogs(newsId) {
 function whoWhen(info) {
   return {
     who: info?.sentByName || info?.startedByName || info?.sentByEmail || info?.startedByEmail || 'an admin',
-    when: formatDate(info?.sentAt ?? info?.startedAt)
+    when: formatDate(info?.sentAt ?? info?.startedAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' })
   };
 }
 
@@ -796,7 +793,7 @@ function normaliseResult(raw) {
     sent: num(raw.sent), skipped: num(raw.skipped),
     durationMs: num(raw.durationMs),
     who: raw.startedByName || raw.sentByName || raw.startedByEmail || raw.sentByEmail || 'an admin',
-    when: formatDate(raw.startedAt ?? raw.sentAt),
+    when: formatDate(raw.startedAt ?? raw.sentAt, 'en-HK', { dateStyle: 'medium', timeStyle: 'short' }),
     failedList: Array.isArray(raw.failedList) ? raw.failedList : []
   };
 }
