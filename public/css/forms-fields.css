@@ -254,7 +254,6 @@ textarea.in {
   color: var(--faint);
 }
 
-
 @media (max-width: 560px) {
   .q {
     padding: 18px 16px;
@@ -463,10 +462,6 @@ button.img-thumb:hover {
   border-radius: 12px;
   color: var(--faint);
   font-size: 0.9rem;
-}
-
-.ans-imgs {
-  margin: 6px 0 0;
 }
 
 .img-lightbox {
