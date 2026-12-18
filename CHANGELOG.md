@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.8.2] - 2026-12-18
+
+### Removed
+- Leftover code from the removed Support feature: the unused admin support-logs script, its browser and server decryption helpers, and the old `SUPPORT_ENCRYPTION_KEY` handling.
+- Unused imports, variables, functions and styles in the admin portal scripts and stylesheet.
+
 ## [5.8.1] - 2026-12-18
 
 ### Fixed
