@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.14.0] - 2026-12-18
+
+### Added
+- Aurora AI can now publish a news draft and email a published announcement, for admins who have the news write or news send permission. Each action needs your confirmation in a new message before anything happens, and an announcement can still be emailed only once.
+- While Aurora AI is working, the Send button becomes a Stop button that ends the reply midway. Anything it already saved stays, and the chat shows that it was stopped.
+- Drafts and edits made by Aurora AI now open in a popup, and the chat keeps a View button to open them again.
+
+### Changed
+- Sending a message now creates the chat, saves your message and names the chat before the assistant starts thinking, so the chat stays even if you reload the page straight away.
+
 ## [5.13.0] - 2026-12-18
 
 ### Added
