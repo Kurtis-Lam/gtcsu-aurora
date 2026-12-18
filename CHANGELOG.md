@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.13.0] - 2026-12-18
+
+### Added
+- News announcements support the same text styling as forms: **bold**, *italic*, __underline__, --strikethrough--, ||spoilers||, "- " bullet lists and "> " quotes, on the news page and in news emails.
+- The news editor shows a short formatting hint under each announcement box.
+
 ## [5.12.0] - 2026-12-18
 
 ### Added
