@@ -1,6 +1,5 @@
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[char]));
+import { escapeHtml } from './text.js';
+
 
 const WRAP = '(\\S(?:.*?\\S)?)';
 const INLINE_RULES = [
