@@ -16,6 +16,7 @@ import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
 import { showAdminAi, resetAdminAi, preloadAdminAi } from './admin-ai.js';
+import { showAdminAiBeta, resetAdminAiBeta } from './admin-ai-beta.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { readAccess } from './admin-panels.js';
@@ -95,6 +96,7 @@ const tabFormsBtn = document.getElementById('tab-forms-btn');
 const tabStudentsBtn = document.getElementById('tab-students-btn');
 const tabStatusBtn = document.getElementById('tab-status-btn');
 const tabAiBtn = document.getElementById('tab-ai-btn');
+const tabAiBetaBtn = document.getElementById('tab-ai-beta-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
@@ -106,6 +108,7 @@ const formsSection = document.getElementById('forms-section');
 const studentsSection = document.getElementById('students-section');
 const statusSection = document.getElementById('status-section');
 const aiSection = document.getElementById('ai-section');
+const aiBetaSection = document.getElementById('ai-beta-section');
 
 const ALL_TABS = [
   {
@@ -142,7 +145,11 @@ const ALL_TABS = [
   },
   {
     btn: tabAiBtn, panel: 'ai', section: aiSection, onShow: () => showAdminAi({ auth, confirm: (...args) => uiConfirm(...args) }),
-    title: 'AI Assistant', sub: 'Shared chats that can look things up and draft news'
+    title: 'Aurora AI (Admin)', sub: 'Shared chats that can look things up and draft news'
+  },
+  {
+    btn: tabAiBetaBtn, panel: 'ai', section: aiBetaSection, onShow: () => showAdminAiBeta({ auth }),
+    title: 'Aurora AI (Beta)', sub: 'Test assistant that answers student questions about the Student Union and this website'
   },
   {
     btn: tabAdminsBtn, panel: 'admins', section: adminsSection, onShow: () => adminAdmins.load(),
@@ -219,6 +226,7 @@ function stopListeners() {
   adminAnalytics.stop();
   resetAdminStatus();
   resetAdminAi();
+  resetAdminAiBeta();
   clearStudentRoster();
   photoAuditLoadedAt = 0;
   photoAuditLogs = [];
