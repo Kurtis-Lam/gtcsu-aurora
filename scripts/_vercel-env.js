@@ -15,7 +15,11 @@ async function linkedProject() {
   }
 }
 
-const LOCAL_ENV_FILES = ['.env.local', '.env'];
+const LOCAL_ENV_FILES = [
+  'credentials/.env.local',
+  '.env.local',
+  '.env'
+];
 
 async function readLocalEnvFiles(names) {
   const found = {};
@@ -41,7 +45,7 @@ async function vercelGet(path, token) {
   const response = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) {
     let detail = '';
-    try { detail = (await response.json())?.error?.message || ''; } catch {}
+    try { detail = (await response.json())?.error?.message || ''; } catch { }
     const hint = response.status === 401 || response.status === 403
       ? ' (check that VERCEL_TOKEN is valid and can access the project)'
       : response.status === 404
