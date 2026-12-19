@@ -2,16 +2,16 @@
 // VERSION.txt is the only place the version is edited. Everything else is
 // generated from it:
 //
-//   node scripts/version.js sync
+//   npm run sync
 //     Copies VERSION.txt into APP_VERSION in public/js/info.js and into the
-//     "Current version" line of README.md. LAST_UPDATED is
-//     stamped only when the version in info.js actually changes.
-//     GitHub Actions runs this on every push to main
-//     (see .github/workflows/release.yml).
+//     "Current version" line of README.md, then refreshes CSP hashes.
+//     LAST_UPDATED is stamped only when the version in info.js actually changes.
+//     The Release workflow validates these generated files but never commits
+//     or pushes changes to main.
 //
-//   npm run bump patch|minor|major|<x.y.z>
-//     Writes the next version to VERSION.txt, then runs sync.
-//     Add --no-sync to only write VERSION.txt and let the workflow do the rest.
+//   npm run bump -- patch|minor|major|<x.y.z>
+//     Writes the next version to VERSION.txt and updates its references.
+//     Add --no-sync to only write VERSION.txt; run npm run sync before committing.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -102,7 +102,7 @@ function main() {
     return;
   }
 
-  console.error('Usage:\n  npm run sync\n  npm run bump patch|minor|major|<x.y.z> [--no-sync]');
+  console.error('Usage:\n  npm run sync\n  npm run bump -- patch|minor|major|<x.y.z> [--no-sync]');
   process.exit(1);
 }
 
