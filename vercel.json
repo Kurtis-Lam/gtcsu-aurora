@@ -73,32 +73,62 @@
     "api/ai.js": {
       "maxDuration": 120
     },
-    "api/ai-beta.js": {
-      "maxDuration": 60
-    },
-    "api/delete-photo.js": {
-      "maxDuration": 30
-    },
-    "api/list-photos.js": {
-      "maxDuration": 30
-    },
-    "api/photo-download.js": {
+    "api/photos.js": {
       "maxDuration": 300
     },
-    "api/photo-image.js": {
-      "maxDuration": 30
+    "api/forms.js": {
+      "maxDuration": 60
     },
-    "api/pageview.js": {
-      "maxDuration": 30
-    },
-    "api/sign-upload.js": {
-      "maxDuration": 30
+    "api/newsletter.js": {
+      "maxDuration": 60
     },
     "api/list-admins.js": {
       "maxDuration": 60
     },
-    "api/submit-form.js": {
+    "api/pageview.js": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/ai-beta",
+      "destination": "/api/ai?handler=ai-beta"
+    },
+    {
+      "source": "/api/list-photos",
+      "destination": "/api/photos?handler=list-photos"
+    },
+    {
+      "source": "/api/sign-upload",
+      "destination": "/api/photos?handler=sign-upload"
+    },
+    {
+      "source": "/api/delete-photo",
+      "destination": "/api/photos?handler=delete-photo"
+    },
+    {
+      "source": "/api/photo-download",
+      "destination": "/api/photos?handler=photo-download"
+    },
+    {
+      "source": "/api/photo-image",
+      "destination": "/api/photos?handler=photo-image"
+    },
+    {
+      "source": "/api/feedback",
+      "destination": "/api/forms?handler=feedback"
+    },
+    {
+      "source": "/api/submit-form",
+      "destination": "/api/forms?handler=submit-form"
+    },
+    {
+      "source": "/api/publish-news",
+      "destination": "/api/newsletter?handler=publish-news"
+    },
+    {
+      "source": "/api/unsubscribe-news",
+      "destination": "/api/newsletter?handler=unsubscribe-news"
+    }
+  ]
 }
