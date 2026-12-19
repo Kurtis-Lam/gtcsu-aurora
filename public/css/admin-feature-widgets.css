@@ -688,6 +688,66 @@
   min-height: 420px;
 }
 
+.ai-layout.single {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.ai-bar:has(.ai-beta-badge) {
+  gap: 10px;
+}
+
+.ai-bar:has(.ai-beta-badge) .nav-btn {
+  margin-left: auto;
+  width: auto;
+}
+
+.ai-beta-badge {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid var(--amber);
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.ai-beta-note {
+  max-width: 420px;
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ai-beta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.ai-beta-chip {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--aurora-ink);
+  cursor: pointer;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.ai-beta-chip:hover,
+.ai-beta-chip:focus-visible {
+  background: var(--surface-hover);
+  border-color: var(--aurora-teal);
+}
+
 .ai-side,
 .ai-main {
   display: flex;
