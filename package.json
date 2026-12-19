@@ -14,7 +14,8 @@
   "scripts": {
     "extract-watermark": "node scripts/extract-watermark.js",
     "mark-news-sent": "node scripts/mark-news-sent.mjs",
-    "bump": "node scripts/version.js bump"
+    "bump": "node scripts/version.js bump",
+    "sync": "node scripts/version.js sync && python3 scripts/update-csp-hashes.py"
   },
   "allowScripts": {
     "protobufjs@7.6.6": true
