@@ -73,6 +73,9 @@
     "api/ai.js": {
       "maxDuration": 120
     },
+    "api/ai-beta.js": {
+      "maxDuration": 60
+    },
     "api/delete-photo.js": {
       "maxDuration": 30
     },
