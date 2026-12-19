@@ -5,12 +5,12 @@
 <h1 align="center">Aurora — Student Union Website</h1>
 
 <p align="center">
-  <b>English</b> | <a href="README.zh-HK.md">繁體中文</a>
+  <b>English</b>
 </p>
 
 The official website of **Aurora**, the 2026–27 Student Union Cabinet of G.T. (Ellen Yeung) College.
 
-**Current version: v5.15.0**
+**Current version: v5.15.1**
 
 Here you can find out who we are, what we plan to do this year, how the budget is spent, what perks you get, and how to reach us. You can also read announcements, browse event photos and send feedback straight to the Student Union.
 
