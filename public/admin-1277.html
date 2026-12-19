@@ -128,13 +128,24 @@
 
         <nav class="nav">
           <button class="nav-btn sm" id="global-search-btn" type="button">Search (Ctrl+K)</button>
+
+          <div class="nav-label">Aurora AI</div>
           <button class="tab-btn" id="tab-ai-btn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               <path d="M12 7v6M9 10h6" />
             </svg>
-            <span>AI Assistant</span>
+            <span>Aurora AI (Admin)</span>
+          </button>
+          <button class="tab-btn" id="tab-ai-beta-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M9 3h6" />
+              <path d="M10 3v6L5 18a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3" />
+              <path d="M8.5 14h7" />
+            </svg>
+            <span>Aurora AI (Beta)</span>
           </button>
 
           <div class="nav-label">Overview</div>
@@ -271,8 +282,37 @@
                 <div id="ai-mentions" class="ai-mention-menu hidden" role="listbox" aria-label="Mention someone"></div>
                 <div class="ai-input-wrap">
                   <textarea id="ai-input" rows="1" maxlength="4000" aria-label="Message"
-                    placeholder="Message Aurora AI. Type @ to mention someone"></textarea>
+                    placeholder="Message Aurora AI (Admin). Type @ to mention someone"></textarea>
                   <button class="ai-send" id="ai-send" type="submit" aria-label="Send message" title="Send" disabled>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                      stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 19V5" />
+                      <path d="M5 12l7-7 7 7" />
+                    </svg>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================  Aurora AI (Beta)  ================ -->
+        <section id="ai-beta-section" class="view hidden">
+          <div class="ai-layout single">
+            <div class="ai-main">
+              <div class="ai-bar">
+                <h2 class="ai-title">Aurora AI (Beta)</h2>
+                <span class="ai-beta-badge">Testing only</span>
+                <button class="nav-btn sm" id="ai-beta-clear" type="button" disabled>Clear chat</button>
+              </div>
+              <div id="ai-beta-log" class="ai-log" aria-live="polite"></div>
+              <p id="ai-beta-error" class="ai-error hidden" role="alert"></p>
+              <form id="ai-beta-form" class="ai-form">
+                <div class="ai-input-wrap">
+                  <textarea id="ai-beta-input" rows="1" maxlength="1000" aria-label="Message"
+                    placeholder="Ask Aurora AI (Beta) as a student would"></textarea>
+                  <button class="ai-send" id="ai-beta-send" type="submit" aria-label="Send message" title="Send"
+                    disabled>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
                       stroke-linejoin="round" aria-hidden="true">
                       <path d="M12 19V5" />
