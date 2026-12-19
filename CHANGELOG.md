@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.16.0] - 2026-12-19
+
+### Added
+- Aurora AI (Beta) now renders rich Markdown formatting in assistant replies, including bullet and numbered lists (with nesting), tables with column alignment and horizontal scrolling, clickable Markdown and plain links, clickable email addresses, headings, blockquotes, inline code, fenced code blocks, bold, italic, and strikethrough text.
+
+### Changed
+- Updated the Aurora AI (Beta) system prompt and winter-welfare fallback to use structured Markdown (lists, tables, headings, inline code, and links) when it improves clarity.
+
 ## [5.15.1] - 2026-12-19
 
 ### Added
