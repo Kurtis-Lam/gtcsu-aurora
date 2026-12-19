@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: release
@@ -24,25 +23,17 @@ jobs:
         with:
           node-version: 24
 
-      - name: Sync version files and CSP hashes
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify generated version files and CSP hashes
         run: |
           set -euo pipefail
           node scripts/version.js sync
           python3 scripts/update-csp-hashes.py
-          if git diff --quiet; then
-            echo "Version files and CSP hashes already in sync"
-            exit 0
+          if ! git diff --quiet -- public/js/info.js README.md vercel.json firebase.json; then
+            echo "::error::Generated version files or CSP hashes are out of date. Run 'npm run sync' locally, review the changes, commit them, and push again."
+            git --no-pager diff -- public/js/info.js README.md vercel.json firebase.json
+            exit 1
           fi
-          version=$(tr -d '[:space:]' < VERSION.txt)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/js/info.js README.md vercel.json firebase.json
-          git commit -m "Sync version files and CSP hashes for v${version}"
-          git pull --rebase origin main
-          git push
-          gh workflow run deploy.yml --ref main
+          echo "Generated version files and CSP hashes are up to date."
 
       - name: Create release for a new version
         env:
