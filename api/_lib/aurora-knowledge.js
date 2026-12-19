@@ -146,3 +146,33 @@ The Treasurer and the President personally check every expenditure before it goe
 - Most records are kept for 12 months (feedback, form responses and uploads after the form closes, download records, analytics, logs). Students can ask for earlier deletion or access to their data by emailing ${CONTACT_EMAIL} from their school email.
 - The full statement is at ${SITE_URL}/disclaimer.
 `.trim();
+
+const KNOWLEDGE_RULES = [
+    { section: 'STUDENT UNION MEMBERS', pattern: /\b(member|cabinet|president|vice[- ]?president|secretary|treasurer|director|officer|who is|who are|instagram)\b|成員|內閣|主席|副主席|司庫|幹事|負責人|主任|社員/i },
+    { section: 'SIGNING IN', pattern: /\b(sign[ -]?in|sign[ -]?out|log[ -]?in|account|google|school email|gtcollege)\b|登入|登出|帳戶|學校電郵|校園帳戶/i },
+    { section: 'LATEST NEWS', pattern: /\b(news|announcement|announcements|latest|recent|update|updates|today|tomorrow|this week|date|time|venue|when|where)\b|最新消息|公告|更新|日期|時間|地點|幾時|何時/i },
+    { section: 'FORMS', pattern: /\b(form|forms|sign[ -]?up|registration|register|survey|deadline|response|submit|application|enrol|join|participate|take part)\b|表格|報名|登記|截止|提交|問卷/i },
+    { section: 'PHOTO GALLERY', pattern: /\b(photo|photos|picture|pictures|gallery|download|watermark)\b|相片|照片|相簿|下載|水印/i },
+    { section: 'FEEDBACK', pattern: /\b(feedback|suggestion|complaint|wishing tree)\b|意見|建議|投訴|許願樹/i },
+    { section: 'ACTIVITIES 2026-27', pattern: /\b(activity|activities|event|events|competition|contest|festival|workshop|game|movie night|singing|dancing|happening|what's on|things to do)\b|活動|比賽|競賽|節日|工作坊|遊戲/i },
+    { section: 'SCHEDULE 2026-27', pattern: /\b(schedule|calendar|month|planned|upcoming|when|date|time|january|february|march|april|may|june|july|august|september|october|november|december)\b|時間表|日程|月|何時|幾時|日期/i },
+    { section: 'WELFARE', pattern: /\b(welfare|discount|discounts|promo code|promo codes|benefit|benefits|winter|cold|heat pack|heat packs|hot drink|hot drinks|umbrella|student offer|student offers)\b|福利|優惠|折扣|冬天|冬季|寒冷|暖包|熱飲|熱飲派發|雨傘/i },
+    { section: 'FINANCIAL PLAN', pattern: /\b(financial|finance|budget|spending|expenditure|cost|fund)\b|財政|財務|預算|開支|支出/i },
+    { section: 'PRIVACY AND DATA', pattern: /\b(privacy|personal data|data collection|delete my data|records|retention|stored|storage)\b|私隱|個人資料|資料收集|刪除資料|紀錄|保存/i }
+];
+
+/** Return only the public knowledge sections relevant to the current conversation. */
+export function knowledgeForQuery(query) {
+    const selected = new Set(['ABOUT AURORA', 'WEBSITE PAGES']);
+    const value = String(query || '');
+    for (const rule of KNOWLEDGE_RULES) {
+        if (rule.pattern.test(value)) selected.add(rule.section);
+    }
+
+    const blocks = SITE_KNOWLEDGE.split(/(?=^=== )/m).map((part) => part.trim()).filter(Boolean);
+    return blocks.filter((block) => {
+        const heading = block.match(/^=== ([^\n]+)/)?.[1] || '';
+        return [...selected].some((name) => heading.startsWith(name));
+    }).join('\n\n');
+}
+
