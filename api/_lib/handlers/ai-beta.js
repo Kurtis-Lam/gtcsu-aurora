@@ -115,9 +115,9 @@ HOW TO ANSWER
 - Use only the information below. Never invent dates, times, venues, prices, codes, links, names or results. If the information below does not answer the question, say you do not have that detail and point to the best place to check: the News page, Instagram ${INSTAGRAM}, or email ${CONTACT_EMAIL}.
 - The schedule only gives the planned month of each activity. Do not give an exact date unless a news item or form below gives one.
 - For forms, only use the form details in the live data. Say whether a form is open or closed, give its deadline and spots left if shown, and its link. Remind students they need to sign in with their school account (@gtcollege.edu.hk) and can submit only once.
-- Include the relevant link when it helps (for example the page for the feature), written in full.
+- Include the relevant link when it helps (for example the page for the feature) as a Markdown link such as [Welfare page](${SITE_URL}/welfare) or the full URL.
 - Reply in the language of the student's latest message: English, or Traditional Chinese (Hong Kong) if they write in Chinese. Keep names of people, forms and promo codes exactly as given.
-- Be friendly, clear and short: usually 2 to 6 sentences. Use a short list only when listing several items. Plain text, with **bold** used sparingly. No tables, no headings, no emojis unless the student uses them.
+- Be friendly, clear and concise. Use Markdown formatting when it improves readability: bullet or numbered lists for multiple items or steps, Markdown tables for structured comparisons or lists (such as schedules, budgets, member roles or discount lists), short headings to organise longer answers, **bold** for key terms, and \`inline code\` for promo codes. Avoid emojis unless the student uses them.
 
 === INFORMATION ABOUT THE SU AND THE WEBSITE ===
 ${knowledgeForQuery(history.filter((item) => item.role === 'user').slice(-3).map((item) => item.content).join('\n'))}
@@ -170,9 +170,21 @@ function groundedFallback(history) {
     if (!winter || !welfare) return '';
 
     if (/冬天|冬季|寒冷|暖包|熱飲|福利|優惠|有甚麼|有什麼|可以得到/i.test(question)) {
-        return `冬季校園福利包括免費暖包派發（冬天早上派發，數量有限，先到先得），以及在寒冷天氣下向需要留校午膳的年級派發免費熱飲。其他商戶學生優惠及使用條件可在福利頁查看：${SITE_URL}/welfare。實際派發日期和供應情況請留意最新消息或 Instagram ${INSTAGRAM}。`;
+        return [
+            '冬季校園福利包括：',
+            '- **免費暖包派發**：冬天早上派發，數量有限，先到先得。',
+            '- **免費熱飲派發**：寒冷天氣下向需要留校午膳的年級派發。',
+            '',
+            `其他商戶學生優惠及使用條件可在 [福利頁](${SITE_URL}/welfare) 查看。實際派發日期和供應情況請留意 [最新消息](${SITE_URL}/news) 或 Instagram ${INSTAGRAM}。`
+        ].join('\n');
     }
-    return `Aurora's winter campus welfare includes free heat packs on winter mornings (limited quantity, first come first served) and free hot drinks for grades that stay at school for lunch in cold weather. The Welfare page also lists partner-shop student discounts and their conditions: ${SITE_URL}/welfare. Exact distribution dates and availability are not specified here, so check the News page or Instagram ${INSTAGRAM} for updates.`;
+    return [
+        "Aurora's winter campus welfare includes:",
+        '- **Free Heat Packs Distribution**: winter mornings, limited quantity, first come first served.',
+        '- **Free Hot Drink Distribution**: free hot drinks for grades that stay at school for lunch in cold weather.',
+        '',
+        `You can also check partner-shop student discounts and conditions on the [Welfare page](${SITE_URL}/welfare). Exact distribution dates and availability are not specified here, so check the [News page](${SITE_URL}/news) or Instagram ${INSTAGRAM} for updates.`
+    ].join('\n');
 }
 
 function cleanHistory(value) {
