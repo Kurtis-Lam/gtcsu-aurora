@@ -38,7 +38,7 @@ jobs:
           version=$(tr -d '[:space:]' < VERSION.txt)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/js/info.js README.md README.zh-HK.md vercel.json firebase.json
+          git add public/js/info.js README.md vercel.json firebase.json
           git commit -m "Sync version files and CSP hashes for v${version}"
           git pull --rebase origin main
           git push

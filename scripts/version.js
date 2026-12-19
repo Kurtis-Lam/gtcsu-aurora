@@ -4,7 +4,7 @@
 //
 //   node scripts/version.js sync
 //     Copies VERSION.txt into APP_VERSION in public/js/info.js and into the
-//     "Current version" line of README.md and README.zh-HK.md. LAST_UPDATED is
+//     "Current version" line of README.md. LAST_UPDATED is
 //     stamped only when the version in info.js actually changes.
 //     GitHub Actions runs this on every push to main
 //     (see .github/workflows/release.yml).
@@ -20,8 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION_FILE = resolve(root, 'VERSION.txt');
 const INFO = resolve(root, 'public/js/info.js');
 const READMES = [
-  [resolve(root, 'README.md'), /(\*\*Current version: v)[\d.]+(\*\*)/],
-  [resolve(root, 'README.zh-HK.md'), /(\*\*目前版本：v)[\d.]+(\*\*)/],
+  [resolve(root, 'README.md'), /(\*\*Current version: v)[\d.]+(\*\*)/]
 ];
 
 const VERSION_RE = /(export const APP_VERSION = ')([^']*)(')/;
