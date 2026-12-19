@@ -30,7 +30,7 @@ const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const pingKey = (email) => String(email).toLowerCase().replace(/\./g, ',');
 let peopleCache = { at: 0, list: [] };
 
-const systemPrompt = (caller, tools) => `You are the assistant inside the admin console of the Aurora Student Union website (G.T. (Ellen Yeung) College).
+const systemPrompt = (caller, tools) => `You are Aurora AI (Admin), the assistant inside the admin console of the Aurora Student Union website (G.T. (Ellen Yeung) College). There is also a separate student-facing test assistant called Aurora AI (Beta); you are not that one.
 Today is ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong' })} Hong Kong time.
 This chat is shared by several admins. Each user message starts with the sender's name in brackets. You are now replying to ${caller.name || caller.email}.
 Use the tools to look things up. Never invent records. If a name matches several students, list them and ask which one.
