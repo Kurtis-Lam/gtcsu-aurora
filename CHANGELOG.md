@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.15.0] - 2026-12-19
+
+### Added
+- Aurora AI (Beta), a test assistant in the admin panel that answers student questions about the Student Union and the website: members, news, forms and their links, schedule, activities, welfare, budget, photo gallery, sign-in, feedback and privacy. It reads the latest published news and forms, replies in English or Traditional Chinese, and politely refuses anything that is not about the Student Union or the website.
+
+### Changed
+- The admin AI assistant is renamed Aurora AI (Admin) and now sits with Aurora AI (Beta) under a new Aurora AI category in the sidebar. Both use the same AI access setting in the Admins tab.
+
 ## [5.14.2] - 2026-12-18
 
 ### Changed
