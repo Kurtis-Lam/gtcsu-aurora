@@ -1,12 +1,17 @@
 # Changelog
 
-## [5.15.0] - 2026-12-19
+## [5.15.1] - 2026-12-19
 
 ### Added
-- Aurora AI (Beta), a test assistant in the admin panel that answers student questions about the Student Union and the website: members, news, forms and their links, schedule, activities, welfare, budget, photo gallery, sign-in, feedback and privacy. It reads the latest published news and forms, replies in English or Traditional Chinese, and politely refuses anything that is not about the Student Union or the website.
+- Aurora AI (Beta) now provides a grounded fallback for common winter-welfare questions if the language model returns no usable text.
 
 ### Changed
+- Aurora AI (Beta) now loads only the knowledge sections relevant to the conversation and fetches published news or forms only when the question needs live data, keeping prompts smaller and reducing unnecessary database reads.
+- Its scope includes closely related student-life questions that help students understand or use an Aurora service or activity, while retaining the existing privacy and internal-administration boundaries.
 - The admin AI assistant is renamed Aurora AI (Admin) and now sits with Aurora AI (Beta) under a new Aurora AI category in the sidebar. Both use the same AI access setting in the Admins tab.
+
+### Fixed
+- The beta assistant now accepts text-block model responses, retries empty completions with a larger output budget, and reports a retryable error instead of treating an empty response as a successful answer.
 
 ## [5.14.2] - 2026-12-18
 
