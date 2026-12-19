@@ -1,4 +1,5 @@
 import { apiFetch } from './api-config.js';
+import { renderMarkdown } from './ai-markdown.js';
 
 const $ = (id) => document.getElementById(id);
 const AURORA_LOGO = 'assets/aurora-logo.png';
@@ -43,13 +44,9 @@ function avatarNode(name, photo) {
     return node;
 }
 
-function bodyNode(content) {
-    const node = make('div', 'ai-text');
-    String(content).split(/\*\*([^*\n]+)\*\*/).forEach((part, index) => {
-        if (index % 2) node.append(make('strong', '', part));
-        else if (part) node.append(part);
-    });
-    return node;
+function bodyNode(content, assistant) {
+    if (assistant) return renderMarkdown(content);
+    return make('div', 'ai-text', String(content));
 }
 
 function messageNode(item) {
@@ -61,7 +58,7 @@ function messageNode(item) {
         head.append(make('strong', '', 'Aurora AI (Beta)'), make('span', '', clock(item.at)));
         bubble.append(head);
     }
-    bubble.append(bodyNode(item.text));
+    bubble.append(bodyNode(item.text, assistant));
     if (assistant && item.ms) bubble.append(make('footer', 'ai-stats', `Took ${duration(item.ms)}`));
     if (!assistant) bubble.append(make('time', 'ai-time', clock(item.at)));
     node.append(avatarNode(assistant ? 'Aurora AI' : (auth?.currentUser?.displayName || 'You'), assistant ? AURORA_LOGO : auth?.currentUser?.photoURL || ''), bubble);
