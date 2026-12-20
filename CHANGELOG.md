@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.16.1] - 2026-12-20
+
+### Fixed
+- Fixed a `ReferenceError: adminAccess is not defined` in the admin photo gallery module that blocked folder and photo context menus and setting folder thumbnails by using the injected `can` permission helper.
+
 ## [5.16.0] - 2026-12-19
 
 ### Added
