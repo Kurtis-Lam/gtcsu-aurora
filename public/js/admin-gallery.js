@@ -420,7 +420,7 @@ function handleFolderContextMenu(e) {
   if (!node) return;
   const id = node.dataset.folderId;
   if (id === UNSORTED) { e.preventDefault(); return; }
-  if (markedFolderIds.size > 1 && markedFolderIds.has(id) && adminAccess.hasPerm('photos.delete')) {
+  if (markedFolderIds.size > 1 && markedFolderIds.has(id) && can('photos.delete')) {
     openContextMenu(e, node, [
       { label: `Delete ${markedFolderIds.size} folders`, danger: true, run: () => deleteFolders([...markedFolderIds]) },
       { label: 'Clear selection', run: () => clearFolderMarks() }
@@ -428,14 +428,14 @@ function handleFolderContextMenu(e) {
     return;
   }
   const isTopLevel = !node.dataset.parentId;
-  const canEdit = adminAccess.hasPerm('photos.edit');
+  const canEdit = can('photos.edit');
   const folderItems = [
     ...(isTopLevel && canEdit ? [
       { label: 'Move up', run: () => moveFolderBy(id, -1) },
       { label: 'Move down', run: () => moveFolderBy(id, 1) }
     ] : []),
     ...(canEdit ? [{ label: 'Rename', run: () => renameFolder(id) }] : []),
-    ...(adminAccess.hasPerm('photos.delete') ? [{ label: 'Delete', danger: true, run: () => deleteFolder(id) }] : [])
+    ...(can('photos.delete') ? [{ label: 'Delete', danger: true, run: () => deleteFolder(id) }] : [])
   ];
   if (!folderItems.length) return;
   openContextMenu(e, node, folderItems);
@@ -1035,7 +1035,7 @@ document.addEventListener('keydown', (e) => {
 
 photosGridAdminEl.addEventListener('click', (e) => {
   const star = e.target.closest('[data-star-id]');
-  if (star) { if (adminAccess.hasPerm('photos.edit')) toggleFolderThumbnail(star.dataset.starId); return; }
+  if (star) { if (can('photos.edit')) toggleFolderThumbnail(star.dataset.starId); return; }
   const card = e.target.closest('.photo-admin-card');
   if (!card) return;
   const picking = e.target.closest('[data-select-id]') || e.shiftKey || e.metaKey || e.ctrlKey;
@@ -1055,12 +1055,12 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
   const photo = allImages.find(x => x.id === id);
   const owner = photo && allFolders.find(f => f.id === photo.folderId);
   const items = [];
-  if (adminAccess.hasPerm('photos.edit')) {
+  if (can('photos.edit')) {
     const moving = selectedPhotoIds.has(id) ? [...selectedPhotoIds] : [id];
     items.push({ label: moving.length > 1 ? `Move ${moving.length} photos to…` : 'Move to…', run: () => chooseMoveTarget(moving) });
     items.push({ label: 'Rename', run: () => renamePhoto(id) });
   }
-  if (owner && photo.publicId && adminAccess.hasPerm('photos.edit')) {
+  if (owner && photo.publicId && can('photos.edit')) {
     items.push({
       label: owner.thumbImageId === id ? 'Remove as folder thumbnail' : 'Use as folder thumbnail',
       run: () => toggleFolderThumbnail(id, owner.id)
@@ -1073,7 +1073,7 @@ photosGridAdminEl.addEventListener('contextmenu', (e) => {
       });
     }
   }
-  if (adminAccess.hasPerm('photos.delete')) items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
+  if (can('photos.delete')) items.push({ label: 'Delete', danger: true, run: () => deletePhoto(id) });
   if (!items.length) return;
   openContextMenu(e, card, items);
 });
