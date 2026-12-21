@@ -404,6 +404,12 @@ function messageNode(item) {
     if (assistant) head.append(make('strong', '', item.byName), make('span', '', item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt)));
     else if (!mine) head.append(make('strong', '', item.byName));
     if (head.childElementCount) bubble.append(head);
+    if (assistant && (item.startMs || item.ms)) {
+        const steps = make('div', 'ai-steps');
+        if (item.startMs) steps.append(make('div', 'ai-step-done', `Started chat in ${duration(item.startMs)}`));
+        if (item.ms) steps.append(make('div', 'ai-step-done', `Thought for ${duration(item.ms)}`));
+        bubble.append(steps);
+    }
     bubble.append(bodyNode(item.text, item.role === 'user' ? (item.mentions || []) : []));
     (item.changes || []).forEach((change) => bubble.append(changeChip(change)));
     if ((item.reactions || []).length) bubble.append(reactionsNode(item, mine));
@@ -423,14 +429,23 @@ function thinkingNode() {
     const bubble = make('div', 'ai-bubble');
     const head = make('header');
     head.append(make('strong', '', 'Aurora AI'));
-    const line = make('div', 'ai-think');
+    const steps = make('div', 'ai-steps');
     const spinner = make('span', 'ai-spinner');
     spinner.setAttribute('aria-hidden', 'true');
     const dots = make('span', 'ai-dots');
     dots.setAttribute('aria-hidden', 'true');
     dots.append(make('i'), make('i'), make('i'));
-    line.append(spinner, make('span', 'ai-think-label', sending.phase === 'starting' ? 'Starting chat…' : 'Thinking…'), make('span', 'ai-think-time', duration(Date.now() - sending.at)), dots);
-    bubble.append(head, line);
+    if (sending.phase === 'starting') {
+        const startLine = make('div', 'ai-think');
+        startLine.append(spinner, make('span', 'ai-think-label', 'Starting chat…'), make('span', 'ai-think-time', duration(Date.now() - sending.startAt)), dots);
+        steps.append(startLine);
+    } else {
+        steps.append(make('div', 'ai-step-done', `Started chat in ${duration(sending.startMs)}`));
+        const thinkLine = make('div', 'ai-think');
+        thinkLine.append(spinner, make('span', 'ai-think-label', 'Thinking…'), make('span', 'ai-think-time', duration(Date.now() - sending.thinkAt)), dots);
+        steps.append(thinkLine);
+    }
+    bubble.append(head, steps);
     node.append(avatarNode('Aurora AI', AURORA_LOGO), bubble);
     return node;
 }
@@ -439,7 +454,10 @@ function startTicker() {
     clearInterval(ticker);
     ticker = setInterval(() => {
         const label = document.querySelector('#ai-log .ai-think-time');
-        if (label && sending) label.textContent = duration(Date.now() - sending.at);
+        if (label && sending) {
+            const since = sending.phase === 'starting' ? sending.startAt : sending.thinkAt;
+            label.textContent = duration(Date.now() - since);
+        }
     }, 100);
 }
 
@@ -596,8 +614,9 @@ async function send() {
     if (!text || sending) return;
     const mentions = [...pending].filter(([, name]) => text.includes(`@${name}`)).map(([email, name]) => ({ email, name }));
     const quiet = mentions.length > 0 && !AI_MENTION.test(text);
+    const now = Date.now();
     const request = {
-        chatId: activeId, text, at: Date.now(), mentions, quiet,
+        chatId: activeId, text, at: now, startAt: now, startMs: 0, thinkAt: now, mentions, quiet,
         phase: 'starting', requestId: newRequestId(), controller: new AbortController(), stopped: false
     };
     sending = request;
@@ -624,10 +643,12 @@ async function send() {
             });
             loadChats(true).catch(() => { });
         }
+        request.startMs = Math.max(1, Date.now() - request.startAt);
+        request.thinkAt = Date.now();
         request.phase = 'thinking';
         renderChats();
         renderMessages();
-        await call('', { action: 'reply', chatId: started.chatId, messageId: started.messageId, requestId: request.requestId }, request.controller.signal);
+        await call('', { action: 'reply', chatId: started.chatId, messageId: started.messageId, requestId: request.requestId, startMs: request.startMs }, request.controller.signal);
     } catch (error) {
         if (!request.stopped) {
             if (!started) {
