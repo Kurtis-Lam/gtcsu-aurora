@@ -298,12 +298,15 @@
 
         <!-- ================  Aurora AI (Beta)  ================ -->
         <section id="ai-beta-section" class="view hidden">
-          <div class="ai-layout single">
+          <div class="ai-layout">
+            <aside class="ai-side">
+              <button class="nav-btn sm" id="ai-beta-new" type="button">New chat</button>
+              <div id="ai-beta-chat-list" class="ai-chat-list"></div>
+            </aside>
             <div class="ai-main">
               <div class="ai-bar">
-                <h2 class="ai-title">Aurora AI (Beta)</h2>
+                <h2 id="ai-beta-title" class="ai-title">New chat</h2>
                 <span class="ai-beta-badge">Testing only</span>
-                <button class="nav-btn sm" id="ai-beta-clear" type="button" disabled>Clear chat</button>
               </div>
               <div id="ai-beta-log" class="ai-log" aria-live="polite"></div>
               <p id="ai-beta-error" class="ai-error hidden" role="alert"></p>
