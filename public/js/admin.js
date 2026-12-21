@@ -16,7 +16,7 @@ import { initAdminNews } from './admin-news.js';
 import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
 import { showAdminAi, resetAdminAi, preloadAdminAi } from './admin-ai.js';
-import { showAdminAiBeta, resetAdminAiBeta } from './admin-ai-beta.js';
+import { showAdminAiBeta, resetAdminAiBeta, preloadAdminAiBeta } from './admin-ai-beta.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { readAccess } from './admin-panels.js';
@@ -666,6 +666,6 @@ initAdminAuth({
   adminAnalytics, clearPhotoCaches, clearGalleryCache: adminGallery.clearCache,
   forgetStudentRosterCache, clearAdminStatusHistory,
   resetFirstLoads, getFirstLoads: () => firstLoads,
-  loadAdminFeedbacks, preloadAdminAi, loadStudentRoster,
+  loadAdminFeedbacks, preloadAdminAi, preloadAdminAiBeta, loadStudentRoster,
   startHktClock, uiError, uiAlert
 });
