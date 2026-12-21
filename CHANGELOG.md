@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.17.0] - 2026-12-21
+
+### Added
+- Aurora AI (Beta) now uses the same saved-chat interface as Aurora AI (Admin), with a chat sidebar, New chat button, automatic chat titles, persistent chat history stored in `aiBetaChats`, session caching, preloading on admin sign-in, polling, and server-aware stop handling.
+- Assistant replies in Aurora AI (Beta) now also show token speed alongside generation time while keeping rich Markdown rendering, student-facing knowledge lookup, and suggestion chips on the welcome screen.
+
 ## [5.16.1] - 2026-12-20
 
 ### Fixed
