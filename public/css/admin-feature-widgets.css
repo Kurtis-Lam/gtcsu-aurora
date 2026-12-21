@@ -1299,6 +1299,19 @@
   position: relative;
 }
 
+.ai-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.ai-step-done {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .ai-think {
   display: flex;
   align-items: center;
