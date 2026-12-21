@@ -12,7 +12,7 @@ export function initAdminAuth({
   adminAnalytics, clearPhotoCaches, clearGalleryCache,
   forgetStudentRosterCache, clearAdminStatusHistory,
   resetFirstLoads, getFirstLoads,
-  loadAdminFeedbacks, preloadAdminAi, loadStudentRoster,
+  loadAdminFeedbacks, preloadAdminAi, preloadAdminAiBeta, loadStudentRoster,
   startHktClock, uiError, uiAlert
 }) {
   const $ = id => document.getElementById(id);
@@ -127,7 +127,10 @@ export function initAdminAuth({
     const loads = getFirstLoads();
     if (access.hasPanel('analytics')) adminAnalytics.load(); else loads.analytics.resolve();
     if (access.hasPanel('feedback')) loadAdminFeedbacks(); else loads.feedback.resolve();
-    if (access.hasPanel('ai')) preloadAdminAi({ auth });
+    if (access.hasPanel('ai')) {
+      preloadAdminAi({ auth });
+      preloadAdminAiBeta({ auth });
+    }
     if (['students', 'downloads', 'forms', 'feedback'].some(key => access.hasPanel(key))) {
       loadStudentRoster().catch(() => { });
     }
