@@ -1,12 +1,15 @@
+import crypto from 'node:crypto';
+import { FieldValue } from 'firebase-admin/firestore';
 import { body } from '../http.js';
 import { route } from '../route.js';
-import { verifiedAdmin, hasPanel } from '../auth.js';
+import { verifiedAdmin, hasPanel, isAdministrator } from '../auth.js';
 import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { aiModel } from '../ai-model.js';
 import { knowledgeForQuery, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
 
+const CHATS = 'aiBetaChats';
 const MAX_TURNS = 12;
 const MAX_MESSAGE = 1000;
 const LIVE_CACHE_MS = 60 * 1000;
@@ -14,12 +17,28 @@ const NEWS_LIMIT = 8;
 const FORM_LIMIT = 16;
 const LIVE_CONTEXT_MAX = 10000;
 const DEADLINE_MS = 60 * 1000;
+const TITLE_TIMEOUT_MS = 12 * 1000;
+const START_TITLE_TIMEOUT_MS = 8 * 1000;
+const STOP_POLL_MS = 1500;
+const PRELOAD_CHATS = 6;
+const PRELOAD_MESSAGES = 40;
 const FORM_ID = /^[a-z0-9]{12}$/;
+const CHAT_ID = /^[A-Za-z0-9]{20}$/;
+const MESSAGE_ID = /^[A-Za-z0-9]{20}$/;
+const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const liveCache = new Map();
 
 const hkt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', dateStyle: 'medium', timeStyle: 'short' }) + ' HKT';
 const clip = (value, max) => String(value ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
 const millis = (value) => value?.toMillis?.() || 0;
+const rows = (snapshot) => snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+
+class Reject extends Error {
+    constructor(status, message) {
+        super(message);
+        this.status = status;
+    }
+}
 
 // Only what any signed-in student can already see on the website: published news
 // and published or closed forms. Fetch live collections only when the question
@@ -139,7 +158,10 @@ function extractReplyContent(message) {
 }
 
 async function complete(key, messages, signal) {
+    let genMs = 0;
+    let tokens = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
+        const startedAt = Date.now();
         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora AI Beta' },
@@ -148,10 +170,12 @@ async function complete(key, messages, signal) {
         });
         const data = await response.json().catch(() => ({}));
         const message = data.choices?.[0]?.message;
+        genMs += Date.now() - startedAt;
+        tokens += Number(data.usage?.completion_tokens) || 0;
         if (!response.ok || !message) throw new Error(`OpenRouter ${response.status}: ${data.error?.message || 'empty reply'}`);
 
         const reply = extractReplyContent(message);
-        if (reply) return reply;
+        if (reply) return { reply, ms: genMs, tokens };
 
         console.warn('ai-beta empty model reply:', JSON.stringify({
             model: data.model || aiModel(),
@@ -160,7 +184,30 @@ async function complete(key, messages, signal) {
             hasReasoning: Boolean(message.reasoning || message.reasoning_details)
         }));
     }
-    return '';
+    return { reply: '', ms: genMs, tokens };
+}
+
+async function summarizeTitle(key, items, timeoutMs = TITLE_TIMEOUT_MS) {
+    const transcript = items.slice(-8)
+        .map((item) => `${item.role === 'user' ? 'User' : 'Assistant'}: ${String(item.content).slice(0, 400)}`).join('\n');
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora AI Beta' },
+        body: JSON.stringify({
+            model: aiModel(),
+            messages: [
+                { role: 'system', content: 'Name this chat. Reply with only a short title of at most 6 words that says what the chat is about, in the language the user mostly writes in. No quotes, no markdown, no trailing punctuation.' },
+                { role: 'user', content: transcript }
+            ],
+            max_tokens: 400
+        }),
+        signal: AbortSignal.timeout(timeoutMs)
+    });
+    const data = await response.json().catch(() => ({}));
+    const message = data.choices?.[0]?.message;
+    if (!response.ok || !message) throw new Error(`OpenRouter ${response.status}: ${data.error?.message || 'empty reply'}`);
+    const line = extractReplyContent(message).split('\n').find((part) => part.trim()) || '';
+    return line.replace(/^[\s"'“”‘’*#]+|[\s"'“”‘’*#.。]+$/g, '').slice(0, 60);
 }
 
 function groundedFallback(history) {
@@ -187,19 +234,150 @@ function groundedFallback(history) {
     ].join('\n');
 }
 
-function cleanHistory(value) {
-    if (!Array.isArray(value)) return null;
-    const turns = value.slice(-MAX_TURNS).map((item) => ({
-        role: item?.role === 'assistant' ? 'assistant' : 'user',
-        content: clip(item?.text, MAX_MESSAGE)
-    })).filter((item) => item.content);
-    while (turns.length && turns[0].role !== 'user') turns.shift();
-    if (!turns.length || turns[turns.length - 1].role !== 'user') return null;
-    return turns;
+async function readMessages(chat, since, limit) {
+    const log = chat.collection('messages');
+    const fresh = await log.where('createdAt', '>', since).orderBy('createdAt').limitToLast(limit).get();
+    return rows(fresh).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+async function writeTitle(db, chat, title) {
+    await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(chat);
+        if (snapshot.exists && snapshot.data().titled === false) transaction.update(chat, { title, titled: true });
+    });
+}
+
+async function beginChat({ key, db, chat, existing, caller, payload }) {
+    const message = typeof payload.text === 'string' ? payload.text.trim() : '';
+    if (!message || message.length > MAX_MESSAGE) throw new Reject(400, 'Write a message of up to 1000 characters.');
+    const quota = await takeRateLimit(db, RATE_LIMITS.aiBeta, String(caller.uid));
+    if (!quota.allowed) throw new Reject(429, 'Too many messages. Wait a moment and try again.');
+
+    const name = caller.name || caller.email;
+    const photo = typeof caller.picture === 'string' && caller.picture.startsWith('https://') ? caller.picture.slice(0, 500) : '';
+    const now = Date.now();
+    await chat.set({
+        updatedAt: now,
+        turns: FieldValue.increment(1),
+        ...(!existing && { title: message.slice(0, 80), titled: false, createdByName: name, createdByEmail: caller.email })
+    }, { merge: true });
+    const sent = await chat.collection('messages').add({
+        role: 'user', text: message, byName: name, byEmail: caller.email, byPhoto: photo, createdAt: now
+    });
+
+    let title = existing ? existing.data().title : message.slice(0, 80);
+    if (!existing) {
+        const named = await summarizeTitle(key, [{ role: 'user', content: message }], START_TITLE_TIMEOUT_MS).catch((err) => {
+            console.error('ai-beta title error:', err.message);
+            return '';
+        });
+        if (named) {
+            await writeTitle(db, chat, named);
+            title = named;
+        }
+    }
+    return { chatId: chat.id, messageId: sent.id, title };
+}
+
+async function loadAnswerContext({ db, chat, caller, payload }) {
+    const requestId = String(payload.requestId || '');
+    const messageId = String(payload.messageId || '');
+    if (!REQUEST_ID.test(requestId) || !MESSAGE_ID.test(messageId)) throw new Reject(400, 'Unknown message.');
+
+    const log = chat.collection('messages');
+    const sentRef = log.doc(messageId);
+    const claimed = await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(sentRef);
+        if (!snapshot.exists) return { missing: true };
+        const data = snapshot.data();
+        if (data.role !== 'user' || data.byEmail !== caller.email || data.answerStarted === true) return { taken: true };
+        transaction.update(sentRef, { answerStarted: true });
+        return { data };
+    });
+    if (claimed.missing) throw new Reject(404, 'This message was deleted.');
+    if (claimed.taken) throw new Reject(409, 'This message was already answered.');
+
+    const past = rows(await log.orderBy('createdAt', 'desc').limit(MAX_TURNS).get()).reverse();
+    const history = past
+        .map((item) => ({
+            role: item.role === 'assistant' ? 'assistant' : 'user',
+            content: clip(item.text, item.role === 'assistant' ? 4000 : MAX_MESSAGE)
+        }))
+        .filter((item) => item.content);
+    while (history.length && history[0].role !== 'user') history.shift();
+
+    return { requestId, log, name: caller.name || caller.email, history };
+}
+
+async function answerMessage({ key, db, chat, caller, payload }) {
+    const { requestId, log, name, history } = await loadAnswerContext({ db, chat, caller, payload });
+    const stopper = new AbortController();
+    let stopped = false;
+    let checking = false;
+    const watcher = setInterval(async () => {
+        if (checking || stopped) return;
+        checking = true;
+        try {
+            if ((await chat.get()).data()?.stopId === requestId) {
+                stopped = true;
+                stopper.abort();
+            }
+        } catch (err) {
+            console.error('ai-beta stop check error:', err.message);
+        } finally {
+            checking = false;
+        }
+    }, STOP_POLL_MS);
+
+    const signal = AbortSignal.any([AbortSignal.timeout(DEADLINE_MS), stopper.signal]);
+    const began = Date.now();
+    let answer;
+    try {
+        const conversationQuery = history.filter((item) => item.role === 'user').slice(-3).map((item) => item.content).join('\n');
+        const live = await liveContext(db, conversationQuery).catch((err) => {
+            console.error('ai-beta live data error:', err.message);
+            return 'Live news and form data could not be read just now. Say so if a question needs it.';
+        });
+        const result = await complete(key, [{ role: 'system', content: systemPrompt(live, history) }, ...history], signal);
+        const finalReply = result.reply || groundedFallback(history);
+        if (!finalReply) {
+            answer = { text: 'Aurora AI received an empty response. Please try sending your message again.', failed: true };
+        } else {
+            const estimated = !result.tokens && Boolean(finalReply);
+            const counted = result.tokens || Math.ceil(finalReply.length / 4);
+            const tps = result.ms > 0 && counted ? Math.round((counted / (result.ms / 1000)) * 10) / 10 : 0;
+            answer = { text: finalReply, ms: Date.now() - began, tokens: counted, tps, ...(estimated && { estimated }) };
+        }
+    } catch (err) {
+        if (stopped) {
+            answer = { text: 'Stopped.', stopped: true, ms: Date.now() - began };
+        } else {
+            console.error('ai-beta model error:', err.message);
+            answer = { text: 'Aurora AI (Beta) did not answer. Send your message again.', failed: true };
+        }
+    } finally {
+        clearInterval(watcher);
+    }
+
+    if (stopped) await chat.update({ stopId: FieldValue.delete() }).catch(() => { });
+    const latest = await chat.get();
+    if (!latest.exists) return { chatId: chat.id, replied: false };
+
+    if (!answer.failed && !answer.stopped && latest.data().titled === false) {
+        const title = await summarizeTitle(key, [...history, { role: 'assistant', content: answer.text }]).catch((err) => {
+            console.error('ai-beta title error:', err.message);
+            return '';
+        });
+        if (title) await writeTitle(db, chat, title);
+    }
+    const { failed, ...stored } = answer;
+    await log.add({ role: 'assistant', byName: 'Aurora AI (Beta)', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...stored });
+    await chat.set({ updatedAt: Date.now() }, { merge: true });
+    return { chatId: chat.id, replied: Boolean(answer.text) };
 }
 
 export default route({
-    methods: ['POST'],
+    methods: ['GET', 'POST'],
     appCheck: true,
     auth: { resolve: ({ token }) => verifiedAdmin(token), error: 'You do not have access to Aurora AI (Beta).' }
 }, async function handler(req, res, { requireAuth }) {
@@ -207,25 +385,66 @@ export default route({
         const caller = await requireAuth();
         if (!caller) return;
         if (!hasPanel(caller, 'ai')) return res.status(403).json({ error: 'You do not have access to Aurora AI (Beta).' });
-        const history = cleanHistory(body(req).messages);
-        if (!history) return res.status(400).json({ error: 'Write a message of up to 1000 characters.' });
+        const { db } = getServices();
+        const chats = db.collection(CHATS);
+
+        if (req.method === 'GET') {
+            const since = Math.max(0, Number(req.query?.since) || 0);
+            const chatId = String(req.query?.chat || '');
+            if (req.query?.preload) {
+                const snapshot = await chats.orderBy('updatedAt', 'desc').limit(50).get();
+                const list = rows(snapshot);
+                const entries = await Promise.all(list.slice(0, PRELOAD_CHATS).map(async (chat) =>
+                    [chat.id, await readMessages(chats.doc(chat.id), 0, PRELOAD_MESSAGES)]));
+                return res.status(200).json({ chats: list, messages: Object.fromEntries(entries), limit: PRELOAD_MESSAGES });
+            }
+            if (!chatId) {
+                const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(50).get();
+                return res.status(200).json({ chats: rows(snapshot) });
+            }
+            if (!CHAT_ID.test(chatId)) return res.status(400).json({ error: 'Unknown chat.' });
+            return res.status(200).json({ messages: await readMessages(chats.doc(chatId), since, 200) });
+        }
+
+        const payload = body(req);
+        const chatId = String(payload.chatId || '');
+        if (chatId && !CHAT_ID.test(chatId)) return res.status(400).json({ error: 'Unknown chat.' });
+        const chat = chatId ? chats.doc(chatId) : chats.doc();
+        const existing = chatId ? await chat.get() : null;
+        if (existing && !existing.exists) return res.status(404).json({ error: 'This chat was deleted.' });
+
+        if (payload.action === 'delete') {
+            if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
+            if (existing.data().createdByEmail !== caller.email && !isAdministrator(caller)) {
+                return res.status(403).json({ error: 'Only the person who started this chat or an administrator can delete it.' });
+            }
+            await db.recursiveDelete(chat);
+            return res.status(200).json({ ok: true });
+        }
+
+        if (payload.action === 'stop') {
+            const requestId = String(payload.requestId || '');
+            if (!existing || !REQUEST_ID.test(requestId)) return res.status(400).json({ error: 'Unknown request.' });
+            await chat.update({ stopId: requestId });
+            return res.status(200).json({ ok: true });
+        }
+
         const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, '');
         if (!key) return res.status(503).json({ error: 'OPENROUTER_API_KEY is not set on the server.' });
-        const { db } = getServices();
-        const quota = await takeRateLimit(db, RATE_LIMITS.aiBeta, String(caller.uid));
-        if (!quota.allowed) return res.status(429).json({ error: 'Too many messages. Wait a moment and try again.' });
 
-        const conversationQuery = history.filter((item) => item.role === 'user').slice(-3).map((item) => item.content).join('\n');
-        const live = await liveContext(db, conversationQuery).catch((err) => {
-            console.error('ai-beta live data error:', err.message);
-            return 'Live news and form data could not be read just now. Say so if a question needs it.';
-        });
-        const started = Date.now();
-        const reply = await complete(key, [{ role: 'system', content: systemPrompt(live, history) }, ...history], AbortSignal.timeout(DEADLINE_MS));
-        const finalReply = reply || groundedFallback(history);
-        if (!finalReply) return res.status(502).json({ error: 'Aurora AI received an empty response. Please try sending your message again.' });
-        return res.status(200).json({ reply: finalReply, ms: Date.now() - started });
+        if (payload.action === 'reply') {
+            if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
+            return res.status(200).json(await answerMessage({ key, db, chat, caller, payload }));
+        }
+
+        const begun = await beginChat({ key, db, chat, existing, caller, payload });
+        if (payload.action === 'start') return res.status(200).json(begun);
+        return res.status(200).json(await answerMessage({
+            key, db, chat: chats.doc(begun.chatId), caller,
+            payload: { messageId: begun.messageId, requestId: crypto.randomUUID() }
+        }));
     } catch (err) {
+        if (err instanceof Reject) return res.status(err.status).json({ error: err.message });
         console.error('ai-beta error:', err?.code || '', err.message);
         if (isQuotaError(err) || err?.code === 'FIRESTORE_TIMEOUT') return sendQuotaUnavailable(res, 'Aurora AI (Beta) is unavailable.');
         return res.status(500).json({ error: 'Aurora AI (Beta) did not answer. Send your message again.' });
