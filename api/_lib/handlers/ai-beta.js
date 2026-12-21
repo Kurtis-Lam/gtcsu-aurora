@@ -282,6 +282,8 @@ async function beginChat({ key, db, chat, existing, caller, payload }) {
 async function loadAnswerContext({ db, chat, caller, payload }) {
     const requestId = String(payload.requestId || '');
     const messageId = String(payload.messageId || '');
+    const rawStartMs = Number(payload.startMs);
+    const startMs = Number.isFinite(rawStartMs) && rawStartMs > 0 ? Math.min(Math.round(rawStartMs), 600000) : 0;
     if (!REQUEST_ID.test(requestId) || !MESSAGE_ID.test(messageId)) throw new Reject(400, 'Unknown message.');
 
     const log = chat.collection('messages');
@@ -306,11 +308,11 @@ async function loadAnswerContext({ db, chat, caller, payload }) {
         .filter((item) => item.content);
     while (history.length && history[0].role !== 'user') history.shift();
 
-    return { requestId, log, name: caller.name || caller.email, history };
+    return { requestId, startMs, log, name: caller.name || caller.email, history };
 }
 
 async function answerMessage({ key, db, chat, caller, payload }) {
-    const { requestId, log, name, history } = await loadAnswerContext({ db, chat, caller, payload });
+    const { requestId, startMs, log, name, history } = await loadAnswerContext({ db, chat, caller, payload });
     const stopper = new AbortController();
     let stopped = false;
     let checking = false;
@@ -371,7 +373,7 @@ async function answerMessage({ key, db, chat, caller, payload }) {
         if (title) await writeTitle(db, chat, title);
     }
     const { failed, ...stored } = answer;
-    await log.add({ role: 'assistant', byName: 'Aurora AI (Beta)', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...stored });
+    await log.add({ role: 'assistant', byName: 'Aurora AI (Beta)', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...(startMs && { startMs }), ...stored });
     await chat.set({ updatedAt: Date.now() }, { merge: true });
     return { chatId: chat.id, replied: Boolean(answer.text) };
 }
