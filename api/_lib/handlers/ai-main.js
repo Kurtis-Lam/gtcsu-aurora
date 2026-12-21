@@ -244,6 +244,8 @@ async function beginChat({ key, db, chat, existing, caller, payload }) {
 async function loadAnswerContext({ db, chat, caller, payload }) {
     const requestId = String(payload.requestId || '');
     const messageId = String(payload.messageId || '');
+    const rawStartMs = Number(payload.startMs);
+    const startMs = Number.isFinite(rawStartMs) && rawStartMs > 0 ? Math.min(Math.round(rawStartMs), 600000) : 0;
     if (!REQUEST_ID.test(requestId) || !MESSAGE_ID.test(messageId)) throw new Reject(400, 'Unknown message.');
 
     const log = chat.collection('messages');
@@ -268,7 +270,7 @@ async function loadAnswerContext({ db, chat, caller, payload }) {
         ? { role: 'user', content: `[${item.byName}] ${item.text}` }
         : { role: 'assistant', content: item.text }));
 
-    return { requestId, messageId, log, sentRef, sent, name, mentionsAi, quiet, history };
+    return { requestId, messageId, startMs, log, sentRef, sent, name, mentionsAi, quiet, history };
 }
 
 // Step 2b: run the AI response while polling Firestore for a stop request.
@@ -327,7 +329,7 @@ async function runAnswerAgent({ key, db, chat, caller, context }) {
 
 // Step 2c: persist the reaction/reply and update the chat after the agent finishes.
 async function storeAnswer({ key, db, chat, caller, context, result }) {
-    const { log, sentRef, name, history } = context;
+    const { log, sentRef, name, history, startMs } = context;
     const { answer } = result;
     const latest = await chat.get();
     if (!latest.exists) return { chatId: chat.id, replied: false };
@@ -347,7 +349,7 @@ async function storeAnswer({ key, db, chat, caller, context, result }) {
             if (title) await writeTitle(db, chat, title);
         }
         const { failed, silent, reaction, ...stored } = answer;
-        await log.add({ role: 'assistant', byName: 'Aurora AI', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...stored });
+        await log.add({ role: 'assistant', byName: 'Aurora AI', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...(startMs && { startMs }), ...stored });
     }
     await chat.set({ updatedAt: Date.now() }, { merge: true });
     return { chatId: chat.id, replied: Boolean(!answer.silent && answer.text) };
