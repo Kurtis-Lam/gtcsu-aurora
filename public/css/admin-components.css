@@ -275,7 +275,6 @@
   background: var(--card-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  backdrop-filter: blur(14px);
   box-shadow: var(--shadow);
 }
 
