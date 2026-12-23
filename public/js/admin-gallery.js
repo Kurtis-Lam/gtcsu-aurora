@@ -288,10 +288,13 @@ function renderFolderTree() {
   const activeRootId = folderTrail(selectedFolderId)[0]?.id;
   const roots = childrenOf(null);
   const rootNodes = roots.map(folder => `
-      <div class="folder-node ${activeRootId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="">
+      <div class="folder-node ${activeRootId === folder.id ? 'active' : ''}${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="" title="${escapeHtml(folder.nameZh ? `${folder.name} (${folder.nameZh})` : folder.name)}">
         <span class="folder-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
         <span class="folder-thumb">${folderThumbHtml(folder) || FOLDER_ICON}</span>
-        <span class="folder-name">${escapeHtml(folder.name)}</span>
+        <span class="folder-names">
+          <span class="folder-name">${escapeHtml(folder.name)}</span>
+          ${folder.nameZh ? `<span class="folder-name-zh">${escapeHtml(folder.nameZh)}</span>` : ''}
+        </span>
         <span class="folder-count">${totalPhotoCount(folder.id)}</span>
       </div>`).join('');
 
@@ -306,7 +309,13 @@ function renderFolderTree() {
   renderFolderSelectionBar();
 
   const activeFolder = allFolders.find(f => f.id === selectedFolderId);
-  currentFolderTitleEl.textContent = activeFolder ? activeFolder.name : (selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos');
+  if (activeFolder) {
+    currentFolderTitleEl.textContent = activeFolder.nameZh
+      ? `${activeFolder.name} · ${activeFolder.nameZh}`
+      : activeFolder.name;
+  } else {
+    currentFolderTitleEl.textContent = selectedFolderId === UNSORTED ? 'Unsorted' : 'Photos';
+  }
   newSubfolderBtn.classList.toggle('hidden', !activeFolder);
   massRenameBtn.classList.toggle('hidden', !activeFolder);
   massRenameBtn.disabled = uploadsRunning;
@@ -341,19 +350,21 @@ function renderSubfolderBrowser() {
   folderCrumbsEl.innerHTML = trail.length < 2 ? '' : `
     <button type="button" class="nav-btn sm" data-open-folder="${escapeHtml(trail[trail.length - 2].id)}">← Back</button>
     <ol>${trail.map(f => (f === current
-    ? `<li aria-current="page">${escapeHtml(f.name)}</li>`
-    : `<li><button type="button" data-open-folder="${escapeHtml(f.id)}">${escapeHtml(f.name)}</button></li>`)).join('')}</ol>`;
+    ? `<li aria-current="page" title="${escapeHtml(f.nameZh ? `${f.name} (${f.nameZh})` : f.name)}">${escapeHtml(f.name)}</li>`
+    : `<li><button type="button" data-open-folder="${escapeHtml(f.id)}" title="${escapeHtml(f.nameZh ? `${f.name} (${f.nameZh})` : f.name)}">${escapeHtml(f.name)}</button></li>`)).join('')}</ol>`;
 
   const subfolders = current ? childrenOf(current.id) : [];
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   subfolderGridEl.classList.toggle('hidden', !subfolders.length);
   subfolderGridEl.innerHTML = subfolders.map(folder => {
     const nested = childrenOf(folder.id).length;
+    const tip = folder.nameZh ? `${folder.name} (${folder.nameZh})` : folder.name;
     return `
-    <button type="button" class="subfolder-card${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId)}" title="${escapeHtml(folder.name)}">
+    <button type="button" class="subfolder-card${markedFolderIds.has(folder.id) ? ' marked' : ''}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(folder.parentId)}" title="${escapeHtml(tip)}">
       <span class="subfolder-thumb">${folderThumbHtml(folder) || FOLDER_ICON}</span>
       <span class="subfolder-text">
         <span class="subfolder-name">${escapeHtml(folder.name)}</span>
+        ${folder.nameZh ? `<span class="subfolder-name-zh">${escapeHtml(folder.nameZh)}</span>` : ''}
         <span class="subfolder-meta">${plural(totalPhotoCount(folder.id), 'photo')}${nested ? `, ${plural(nested, 'folder')}` : ''}</span>
       </span>
     </button>`;
@@ -641,18 +652,91 @@ async function cleanFolderName(raw, parentId, ignoreId) {
   return name;
 }
 
+async function cleanFolderNameZh(raw) {
+  const nameZh = String(raw ?? '').trim();
+  if (!nameZh) return '';
+  if (nameZh.includes('/')) { await uiAlert('Chinese folder names cannot contain "/".', { title: 'Invalid name' }); return null; }
+  if (nameZh.length > 80) { await uiAlert('Chinese folder names can be at most 80 characters.', { title: 'Name too long' }); return null; }
+  return nameZh;
+}
+
+function promptFolderNames({ title, message = '', name = '', nameZh = '', okText = 'Save' }) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title);
+    overlay.innerHTML = `
+      <div class="dlg prompt">
+        <div class="dlg-title">${escapeHtml(title)}</div>
+        ${message ? `<div class="dlg-msg">${escapeHtml(message)}</div>` : ''}
+        <div class="dlg-input folder-name-fields">
+          <label class="folder-field-label">
+            <span>English name</span>
+            <input type="text" class="input-text" data-folder-name-en placeholder="e.g. Summer Camp 2026" autocomplete="off" maxlength="80">
+          </label>
+          <label class="folder-field-label">
+            <span>Chinese name <span class="folder-field-opt">(optional)</span></span>
+            <input type="text" class="input-text" data-folder-name-zh placeholder="e.g. 2026 夏令營" autocomplete="off" maxlength="80">
+          </label>
+        </div>
+        <div class="dlg-actions">
+          <button type="button" class="btn btn-ghost" data-folder-cancel>Cancel</button>
+          <button type="button" class="btn btn-publish" data-folder-ok>${escapeHtml(okText)}</button>
+        </div>
+      </div>`;
+    const enInput = overlay.querySelector('[data-folder-name-en]');
+    const zhInput = overlay.querySelector('[data-folder-name-zh]');
+    enInput.value = name;
+    zhInput.value = nameZh;
+
+    const done = value => {
+      document.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      resolve(value);
+    };
+    const onOk = () => done({ name: enInput.value, nameZh: zhInput.value });
+    const onCancel = () => done(null);
+    const onKey = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      } else if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        onOk();
+      }
+    };
+    overlay.addEventListener('mousedown', e => { if (e.target === overlay) onCancel(); });
+    overlay.querySelector('[data-folder-cancel]').addEventListener('click', onCancel);
+    overlay.querySelector('[data-folder-ok]').addEventListener('click', onOk);
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(overlay);
+    setTimeout(() => enInput.focus(), 30);
+  });
+}
+
 async function createFolder(parentId) {
   if (!can('photos.upload')) return;
-  const raw = await uiPrompt(parentId ? 'Name for the new subfolder:' : 'Name for the new folder:', { title: parentId ? 'New subfolder' : 'New folder', placeholder: 'e.g. Summer Camp 2026', okText: 'Create' });
-  const name = await cleanFolderName(raw, parentId);
+  const result = await promptFolderNames({
+    title: parentId ? 'New subfolder' : 'New folder',
+    message: parentId ? 'Enter English and optional Chinese names for the new subfolder:' : 'Enter English and optional Chinese names for the new folder:',
+    okText: 'Create'
+  });
+  if (!result) return;
+  const name = await cleanFolderName(result.name, parentId);
   if (!name) return;
+  const nameZh = await cleanFolderNameZh(result.nameZh);
+  if (nameZh === null) return;
   const parent = allFolders.find(f => f.id === parentId);
   const path = parent ? `${parent.path}/${name}` : name;
 
   // Show it right away; the write happens in the background.
   const ref = doc(collection(db, "galleryFolders"));
   const order = nextFolderOrder(parentId || null);
-  const folder = { id: ref.id, name, parentId: parentId || null, path };
+  const folder = { id: ref.id, name, ...(nameZh ? { nameZh } : {}), parentId: parentId || null, path };
   if (order !== null) folder.order = order;
   const previousSelection = selectedFolderId;
   allFolders.push(folder);
@@ -661,10 +745,11 @@ async function createFolder(parentId) {
   folderTreeEl.querySelector(`[data-folder-id="${CSS.escape(folder.id)}"]`)?.scrollIntoView({ block: 'nearest' });
   try {
     const batch = writeBatch(db);
-    batch.set(ref, { name, parentId: parentId || null, path, ...(order !== null ? { order } : {}), createdAt: serverTimestamp() });
+    batch.set(ref, { name, ...(nameZh ? { nameZh } : {}), parentId: parentId || null, path, ...(order !== null ? { order } : {}), createdAt: serverTimestamp() });
     addAdminLog(batch, 'photoAdminLogs', 'folder.create', path, {
       folderId: ref.id,
       folderName: name,
+      ...(nameZh ? { folderNameZh: nameZh } : {}),
       parentPath: parent ? parent.path : undefined
     });
     await batch.commit();
@@ -680,31 +765,47 @@ async function createFolder(parentId) {
 async function renameFolder(folderId) {
   const folder = allFolders.find(f => f.id === folderId);
   if (!folder) return;
-  const raw = await uiPrompt('New name for this folder:', { title: 'Rename folder', defaultValue: folder.name, okText: 'Rename' });
-  if (raw === null) return;
-  const name = await cleanFolderName(raw, folder.parentId, folder.id);
-  if (!name || name === folder.name) return;
+  const result = await promptFolderNames({
+    title: 'Rename folder',
+    message: 'Update the English and optional Chinese names for this folder:',
+    name: folder.name,
+    nameZh: folder.nameZh || '',
+    okText: 'Rename'
+  });
+  if (!result) return;
+  const name = await cleanFolderName(result.name, folder.parentId, folder.id);
+  if (!name) return;
+  const nameZh = await cleanFolderNameZh(result.nameZh);
+  if (nameZh === null) return;
+  const oldNameZh = folder.nameZh || '';
+  const nameChanged = name !== folder.name;
+  const zhChanged = nameZh !== oldNameZh;
+  if (!nameChanged && !zhChanged) return;
 
   const parent = allFolders.find(f => f.id === folder.parentId);
   const oldPath = folder.path;
   const newPath = parent ? `${parent.path}/${name}` : name;
-  const affectedIds = new Set([folder.id, ...descendantIds(folder.id)]);
+  const affectedIds = nameChanged ? new Set([folder.id, ...descendantIds(folder.id)]) : new Set([folder.id]);
   const repath = p => newPath + String(p).slice(oldPath.length);
 
-  // Subfolders and photos store the full path, so they all need the new one.
+  // Subfolders and photos store the full path, so they only need updating when the English name changes.
   const writes = [];
   allFolders.forEach(f => {
     if (!affectedIds.has(f.id)) return;
-    const fields = f.id === folder.id ? { name, path: newPath } : { path: repath(f.path) };
+    const fields = f.id === folder.id
+      ? { ...(nameChanged ? { name, path: newPath } : {}), ...(zhChanged ? { nameZh } : {}) }
+      : { path: repath(f.path) };
     Object.assign(f, fields);
     writes.push({ ref: doc(db, "galleryFolders", f.id), fields });
   });
-  allImages.forEach(img => {
-    if (!affectedIds.has(img.folderId)) return;
-    const folderPath = allFolders.find(f => f.id === img.folderId).path;
-    img.folderPath = folderPath;
-    writes.push({ ref: doc(db, "galleryImages", img.id), fields: { folderPath, updatedAt: serverTimestamp() } });
-  });
+  if (nameChanged) {
+    allImages.forEach(img => {
+      if (!affectedIds.has(img.folderId)) return;
+      const folderPath = allFolders.find(f => f.id === img.folderId).path;
+      img.folderPath = folderPath;
+      writes.push({ ref: doc(db, "galleryImages", img.id), fields: { folderPath, updatedAt: serverTimestamp() } });
+    });
+  }
   refreshPhotosUi();
 
   try {
@@ -718,8 +819,9 @@ async function renameFolder(folderId) {
           folderId: folder.id,
           oldPath,
           newPath,
-          subfolders: affectedIds.size - 1,
-          photos: allImages.filter(img => affectedIds.has(img.folderId)).length
+          ...(zhChanged ? { oldNameZh, newNameZh: nameZh } : {}),
+          subfolders: nameChanged ? affectedIds.size - 1 : 0,
+          photos: nameChanged ? allImages.filter(img => affectedIds.has(img.folderId)).length : 0
         });
       }
       await batch.commit();
@@ -1142,9 +1244,13 @@ function chooseMoveTarget(imageIds) {
   const rows = [];
   const walk = (parentId, depth) => childrenOf(parentId).forEach(folder => {
     const here = folder.id === selectedFolderId;
-    rows.push(`<button type="button" class="move-option" style="--depth:${depth}" data-move-to="${escapeHtml(folder.id)}" data-path="${escapeHtml(folder.path.toLowerCase())}"${here ? ' disabled' : ''}>
+    const searchKey = [folder.path, folder.nameZh || ''].join(' ').toLowerCase();
+    rows.push(`<button type="button" class="move-option" style="--depth:${depth}" data-move-to="${escapeHtml(folder.id)}" data-path="${escapeHtml(searchKey)}"${here ? ' disabled' : ''}>
       <span class="folder-thumb">${folderThumbHtml(folder) || FOLDER_ICON}</span>
-      <span class="folder-name">${escapeHtml(folder.name)}</span>${here ? '<span class="move-here">Current folder</span>' : ''}
+      <span class="folder-names">
+        <span class="folder-name">${escapeHtml(folder.name)}</span>
+        ${folder.nameZh ? `<span class="folder-name-zh">${escapeHtml(folder.nameZh)}</span>` : ''}
+      </span>${here ? '<span class="move-here">Current folder</span>' : ''}
     </button>`);
     walk(folder.id, depth + 1);
   });
