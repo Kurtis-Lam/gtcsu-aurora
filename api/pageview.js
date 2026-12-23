@@ -6,6 +6,7 @@ import { route } from './_lib/route.js';
 import { verifySchoolUser, verifiedAdmin } from './_lib/auth.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
 import { logInfo, logWarn } from './_lib/logger.js';
+import { recordSystemEvent, recordVitalsSample } from './_lib/telemetry-store.js';
 
 const VALID_ROUTES = new Set([
   '/', '/aboutus', '/news', '/activities', '/financial', '/schedule',
@@ -105,7 +106,7 @@ async function recordClientTelemetry(req, res, payload) {
   if (payload.action === 'client_error') {
     const message = String(payload.message || '').trim().slice(0, 300);
     if (!message) return res.status(400).json({ error: 'Missing error message.' });
-    logWarn('client.error', {
+    const entry = {
       path,
       kind: String(payload.kind || 'error').slice(0, 32),
       message,
@@ -113,7 +114,9 @@ async function recordClientTelemetry(req, res, payload) {
       line: Number.isFinite(Number(payload.line)) ? Number(payload.line) : undefined,
       col: Number.isFinite(Number(payload.col)) ? Number(payload.col) : undefined,
       version: String(payload.version || '').slice(0, 24)
-    });
+    };
+    logWarn('client.error', entry);
+    recordSystemEvent({ level: 'error', event: 'client.error', ...entry });
     return res.status(200).json({ ok: true });
   }
 
@@ -122,16 +125,20 @@ async function recordClientTelemetry(req, res, payload) {
     return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 1000) / 1000 : undefined;
   };
   const metrics = payload.metrics && typeof payload.metrics === 'object' ? payload.metrics : {};
-  logInfo('client.vitals', {
-    path,
-    version: String(payload.version || '').slice(0, 24),
+  const cleaned = {
     lcp: metricNum(metrics.lcp, 120000),
     fcp: metricNum(metrics.fcp, 120000),
     cls: metricNum(metrics.cls, 100),
     inp: metricNum(metrics.inp, 60000),
     ttfb: metricNum(metrics.ttfb, 120000),
     domLoaded: metricNum(metrics.domLoaded, 120000)
+  };
+  logInfo('client.vitals', {
+    path,
+    version: String(payload.version || '').slice(0, 24),
+    ...cleaned
   });
+  recordVitalsSample(path, cleaned);
   return res.status(200).json({ ok: true });
 }
 
