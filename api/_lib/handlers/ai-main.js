@@ -7,7 +7,7 @@ import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { toolsFor } from '../ai-tools.js';
-import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage } from '../ai-model.js';
+import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 
@@ -86,6 +86,8 @@ async function runAgent({ key, db, caller, chat, requestAt, history, mustReply, 
     const tools = toolsFor(caller);
     const messages = [{ role: 'system', content: systemPrompt(caller, tools) }, ...history];
     const startedAt = Date.now();
+    const steps = [];
+    const reasoningParts = [];
     let genMs = 0;
     let tokens = 0;
     let nudged = false;
@@ -93,18 +95,30 @@ async function runAgent({ key, db, caller, chat, requestAt, history, mustReply, 
         const estimated = !tokens && Boolean(text);
         const counted = tokens || Math.ceil(text.length / 4);
         const tps = genMs > 0 && counted ? Math.round((counted / (genMs / 1000)) * 10) / 10 : 0;
-        return { text, changes, reaction, silent, ms: Date.now() - startedAt, tokens: counted, tps, ...(estimated && { estimated }) };
+        const reasoning = reasoningParts.join('\n\n').slice(0, 2400);
+        return {
+            text, changes, reaction, silent,
+            ms: Date.now() - startedAt,
+            tokens: counted, tps,
+            ...(estimated && { estimated }),
+            ...(steps.length && { steps }),
+            ...(reasoning && { reasoning })
+        };
     };
     for (let round = 0; round < MAX_ROUNDS; round++) {
         const result = await complete(key, messages, tools, signal);
         const { message } = result;
         genMs += result.ms;
         tokens += result.tokens;
+        const roundReasoning = extractReasoningText(message, 1200);
+        if (roundReasoning) reasoningParts.push(roundReasoning);
         if (!message.tool_calls?.length) {
+            steps.push({ label: 'Generated reply', ms: result.ms });
             if (!String(message.content || '').trim()) return finish('No answer was returned.');
             const parsed = parseReply(message.content);
             if (mustReply && !parsed.text && !nudged) {
                 nudged = true;
+                steps.push({ label: 'Retried for direct mention' });
                 messages.push({ role: 'assistant', content: message.content });
                 messages.push({ role: 'system', content: 'You were mentioned directly. Write a text reply now.' });
                 continue;
@@ -115,8 +129,11 @@ async function runAgent({ key, db, caller, chat, requestAt, history, mustReply, 
         messages.push(message);
         for (const call of message.tool_calls) {
             signal.throwIfAborted();
-            const item = tools.find((entry) => entry.name === call.function?.name);
+            const toolName = call.function?.name || 'unknown_tool';
+            const item = tools.find((entry) => entry.name === toolName);
+            const toolStart = Date.now();
             let toolResult;
+            let toolFailed = false;
             try {
                 if (!item) throw new Error('Tool not available.');
                 toolResult = await item.run({ db, caller, chat, requestAt }, JSON.parse(call.function.arguments || '{}'));
@@ -126,9 +143,15 @@ async function runAgent({ key, db, caller, chat, requestAt, history, mustReply, 
                     delete toolResult.change;
                 }
             } catch (err) {
-                console.error('ai tool error:', call.function?.name, err.message);
+                toolFailed = true;
+                console.error('ai tool error:', toolName, err.message);
                 toolResult = { error: 'The tool failed.' };
             }
+            steps.push({
+                label: `Used ${toolName}`,
+                ...(toolFailed && { detail: 'failed' }),
+                ms: Math.max(1, Date.now() - toolStart)
+            });
             messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(toolResult).slice(0, 40000) });
         }
     }
