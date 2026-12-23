@@ -870,6 +870,8 @@
       fbSigninRow.style.display = signedInUser ? 'none' : 'block';
       validateForm();
     }
+    // Avoid flashing the sign-in button for returning signed-in visitors while Firebase loads.
+    if (AuroraAuth.authHint() === true) fbSigninRow.style.display = 'none';
     $('fb-signin-btn')?.addEventListener('click', () => AuroraAuth.signIn());
     AuroraAuth.onChange((user) => {
       signedInUser = user;
