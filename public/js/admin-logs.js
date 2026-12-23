@@ -128,6 +128,9 @@ function photoLogSentence(row) {
       return `${who} created folder ${bold(row.target || d.folderName || '—')}${d.parentPath ? ` inside ${bold(d.parentPath)}` : ''}`;
     case 'folder.rename': {
       const extra = Number(d.subfolders) || Number(d.photos) ? ` (also updated ${plural(Number(d.subfolders) || 0, 'subfolder')} and ${plural(Number(d.photos) || 0, 'photo')})` : '';
+      if (d.oldPath === d.newPath && (d.oldNameZh !== undefined || d.newNameZh !== undefined)) {
+        return `${who} updated Chinese name for folder ${bold(d.newPath || row.target || '—')} from ${bold(d.oldNameZh || '—')} to ${bold(d.newNameZh || '—')}`;
+      }
       return `${who} renamed folder ${bold(d.oldPath || '—')} to ${bold(d.newPath || row.target || '—')}${extra}`;
     }
     case 'folder.delete':
