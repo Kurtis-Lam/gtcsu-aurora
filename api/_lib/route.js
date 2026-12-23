@@ -1,6 +1,7 @@
 import { guard, bearerToken } from './http.js';
 import { verifyRequestAppCheck } from './app-check.js';
 import { logError, logInfo, logWarn, newRequestId } from './logger.js';
+import { recordSystemEvent } from './telemetry-store.js';
 
 /**
  * Wrap a Vercel API handler with the shared method/CORS, structured request logging,
@@ -22,8 +23,10 @@ export function route({ methods = ['GET', 'POST'], appCheck = false, auth = null
       const status = res.statusCode || 200;
       const durationMs = Date.now() - startedAt;
       const fields = { requestId, method: req.method, path, status, durationMs };
-      if (status >= 500) logError('api.request', fields);
-      else if (status >= 400) logWarn('api.request', fields);
+      if (status >= 500) {
+        logError('api.request', fields);
+        recordSystemEvent({ level: 'error', event: 'api.request', ...fields, message: `${req.method} ${path} returned HTTP ${status}` });
+      } else if (status >= 400) logWarn('api.request', fields);
       else logInfo('api.request', fields);
     };
     if (typeof res.once === 'function') res.once('finish', logFinish);
@@ -49,6 +52,7 @@ export function route({ methods = ['GET', 'POST'], appCheck = false, auth = null
       return await handler(req, res, { token, requireAuth, requestId });
     } catch (err) {
       logError('api.unhandled', { requestId, method: req.method, path, error: err });
+      recordSystemEvent({ level: 'error', event: 'api.unhandled', requestId, path, message: err?.message || 'Unhandled error' });
       if (!res.headersSent) {
         res.status(500).json({ error: 'Internal server error.', requestId });
       }
