@@ -152,7 +152,7 @@ function welcomeNode() {
     const node = make('div', 'ai-welcome');
     node.append(avatarNode('Aurora AI', AURORA_LOGO), make('h3', '', 'Aurora AI (Beta)'));
     node.firstChild.classList.add('large');
-    node.append(make('p', 'ai-beta-note', 'Ask about the Student Union, student welfare, activities or this website. It can also help with closely related student-life questions.'));
+    node.append(make('p', 'ai-beta-note', 'Ask about Aurora (the Student Union), activities, welfare or how to use this website.'));
     const chips = make('div', 'ai-beta-chips');
     SUGGESTIONS.forEach((text) => {
         const chip = make('button', 'ai-beta-chip', text);
