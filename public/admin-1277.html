@@ -526,6 +526,57 @@
             <h3 class="chart-title">Recent status changes</h3>
             <ul class="st-events" id="st-events"></ul>
           </div>
+
+          <div class="chart-card st-block">
+            <div class="chart-header">
+              <h3 class="chart-title">Performance (Core Web Vitals)</h3>
+              <button class="nav-btn sm" id="st-logs-refresh" type="button">Refresh logs</button>
+            </div>
+            <p class="chart-sub" id="st-vitals-note">Average browser load timings per page (ms, CLS is unitless).</p>
+            <div class="audit-table-wrap">
+              <table class="audit-table st-table">
+                <thead>
+                  <tr>
+                    <th>Page</th>
+                    <th>Samples</th>
+                    <th>LCP</th>
+                    <th>FCP</th>
+                    <th>CLS</th>
+                    <th>INP</th>
+                    <th>TTFB</th>
+                  </tr>
+                </thead>
+                <tbody id="st-vitals-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="chart-card st-block">
+            <div class="chart-header">
+              <h3 class="chart-title">Errors &amp; Server Logs</h3>
+              <div class="destination-filter-bar" id="st-log-filter" role="group" aria-label="Log filter">
+                <button class="dest-btn active" data-log-filter="all" type="button">All</button>
+                <button class="dest-btn" data-log-filter="client" type="button">Client errors</button>
+                <button class="dest-btn" data-log-filter="server" type="button">Server errors</button>
+                <button class="dest-btn" data-log-filter="live" type="button">Live instance</button>
+              </div>
+            </div>
+            <p class="chart-sub" id="st-logs-note">Recent saved errors and live structured logs from the API server.</p>
+            <div class="audit-table-wrap">
+              <table class="audit-table st-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Level</th>
+                    <th>Event</th>
+                    <th>Path</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="st-logs-body"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ================  Feedback Inbox  ================ -->
