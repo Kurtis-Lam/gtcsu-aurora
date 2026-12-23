@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.18.1] - 2026-12-23
+
+### Fixed
+- Fixed broken layout and unstyled navbar/background on `public/404.html` by adding `<base href="/">` (so nested unknown paths resolve shared components and assets from root) along with the shared navbar, mobile drawer, and fixed background video styles.
+
 ## [5.18.0] - 2026-12-23
 
 ### Added
