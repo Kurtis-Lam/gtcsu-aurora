@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Syntax, tests & audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validate JSON configs
+        run: |
+          node -e "for (const f of ['package.json','firebase.json','vercel.json','firestore.indexes.json']) JSON.parse(require('fs').readFileSync(f,'utf8'));"
+
+      - name: Check JS syntax
+        run: |
+          find api public/js scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Dependency audit (high+)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
