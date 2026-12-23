@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.20.0] - 2026-12-23
+
+### Added
+- **Step-by-step thinking** timeline for both **Aurora AI (Admin)** and **Aurora AI (Beta)**: the `Thought for X.Xs` line is now a collapsible `<details>` toggle (`public/js/admin-ai.js`, `public/js/admin-ai-beta.js`, `public/css/admin-feature-widgets.css`) that displays persisted execution steps and any model reasoning returned by OpenRouter.
+- Added `extractReasoningText()` to `api/_lib/ai-model.js` (with unit tests in `tests/ai-model.test.mjs`) to capture `reasoning` / `reasoning_details` safely, capped for Firestore storage.
+- `api/_lib/handlers/ai-main.js` now saves each tool call step (with timing and failure status), reply generation step, and optional model reasoning; `api/_lib/handlers/ai-beta.js` now saves scope checks, matched knowledge-base sections, live news/form lookup status, reply generation timing, and any returned model reasoning.
+
 ## [5.19.1] - 2026-12-23
 
 ### Changed
