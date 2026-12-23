@@ -47,12 +47,50 @@
   border-color: rgba(47, 230, 184, 0.32);
 }
 
-.folder-name {
+.folder-names {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   flex: 1;
+  min-width: 0;
+}
+
+.folder-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.folder-name-zh {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.folder-name-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.folder-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.folder-field-opt {
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .folder-grip {
@@ -248,6 +286,15 @@
   font-size: 0.86rem;
   font-weight: 700;
   color: #fff;
+}
+
+.subfolder-name-zh {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .subfolder-meta {
