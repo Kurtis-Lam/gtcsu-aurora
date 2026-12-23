@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.18.0] - 2026-12-23
+
+### Added
+- Real bilingual 404 page (`public/404.html`) served with HTTP 404 on Firebase Hosting after removing the catch-all rewrite to `index.html`.
+- SEO and social metadata: `public/robots.txt`, `public/sitemap.xml`, Open Graph / Twitter Card tags, and JSON-LD `Organization` structured data on `public/index.html`.
+- Bilingual cookie and storage consent banner (`public/js/consent.js`) allowing visitors to choose "Essential only" or "Accept all", respected by `public/js/analytics.js` and performance telemetry.
+- Client-side Core Web Vitals performance monitoring (LCP, FCP, CLS, INP, TTFB) and global client error tracking (`public/js/telemetry.js`), ingested by `api/pageview.js` with in-memory rate limiting and structured server logs.
+- Structured JSON server logging (`api/_lib/logger.js`) with per-request `X-Request-Id` headers, request duration/status logging, and unhandled-error logging in `api/_lib/route.js`.
+- AI availability fallback and input token-budget trimming (`api/_lib/ai-model.js`, wired into `ai-beta.js` and `ai-main.js`) so Aurora AI handles context-window limits gracefully and returns a clear unavailable message when the model API is down or unconfigured.
+- Public `/api/health` rewrite in `vercel.json` and a scheduled GitHub Actions uptime monitor (`.github/workflows/uptime.yml`) checking both Firebase Hosting and Vercel API health every 30 minutes.
+- Static image optimization script (`scripts/optimize-images.mjs` / `npm run optimize-images` using `sharp`), unit tests (`tests/ai-model.test.mjs`, `tests/logger.test.mjs` / `npm test`), and a CI verification workflow (`.github/workflows/ci.yml`).
+
 ## [5.17.2] - 2026-12-23
 
 ### Fixed
