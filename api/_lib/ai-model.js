@@ -75,6 +75,26 @@ export function hasChineseText(text) {
   return /[\u4e00-\u9fff]/.test(String(text || ''));
 }
 
+/**
+ * Extract plain reasoning text from an OpenRouter assistant message when a model
+ * provides `reasoning` or `reasoning_details`. Clipped for safe Firestore storage.
+ */
+export function extractReasoningText(message, maxChars = 2400) {
+  if (!message || typeof message !== 'object') return '';
+  let text = '';
+  if (typeof message.reasoning === 'string') {
+    text = message.reasoning.trim();
+  } else if (Array.isArray(message.reasoning_details)) {
+    text = message.reasoning_details
+      .map((part) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+  }
+  if (!text) return '';
+  return text.length > maxChars ? `${text.slice(0, maxChars).trimEnd()}…` : text;
+}
+
 export function aiUnavailableMessage({ beta = false, zh = false } = {}) {
   if (beta) {
     return zh
