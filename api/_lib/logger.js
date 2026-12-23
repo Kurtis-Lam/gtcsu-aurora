@@ -25,6 +25,9 @@ function sanitizeValue(value, depth = 0) {
   return String(value);
 }
 
+const MAX_RECENT = 150;
+const recentLogs = [];
+
 function emit(level, event, fields = {}) {
   const entry = {
     ts: new Date().toISOString(),
@@ -32,11 +35,17 @@ function emit(level, event, fields = {}) {
     event: String(event || 'log'),
     ...sanitizeValue(fields)
   };
+  recentLogs.unshift(entry);
+  if (recentLogs.length > MAX_RECENT) recentLogs.length = MAX_RECENT;
   const line = JSON.stringify(entry);
   if (level === 'error') console.error(line);
   else if (level === 'warn') console.warn(line);
   else console.log(line);
   return entry;
+}
+
+export function getRecentLogs() {
+  return recentLogs.slice();
 }
 
 export function newRequestId() {
