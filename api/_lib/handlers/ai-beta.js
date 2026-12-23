@@ -8,6 +8,7 @@ import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
+import { recordSystemEvent } from '../telemetry-store.js';
 import { knowledgeForQuery, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
 
 const CHATS = 'aiBetaChats';
@@ -359,6 +360,7 @@ async function answerMessage({ key, db, chat, caller, payload }) {
             answer = { text: 'Stopped.', stopped: true, ms: Date.now() - began };
         } else {
             logError('ai-beta.model_error', { error: err });
+            recordSystemEvent({ level: 'error', event: 'ai-beta.model_error', path: '/api/ai-beta', message: err?.message || 'Model error' });
             const lastUserText = history.filter((item) => item.role === 'user').slice(-1)[0]?.content || '';
             const zh = hasChineseText(lastUserText);
             const fallback = groundedFallback(history);
