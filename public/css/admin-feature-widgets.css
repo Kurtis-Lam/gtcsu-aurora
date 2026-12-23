@@ -1312,6 +1312,85 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ai-thinking-details {
+  margin-top: 2px;
+}
+
+.ai-thinking-summary {
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-thinking-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-thinking-summary::before {
+  content: '▸';
+  font-size: 0.7rem;
+  transition: transform 0.15s ease;
+}
+
+.ai-thinking-details[open] > .ai-thinking-summary::before {
+  transform: rotate(90deg);
+}
+
+.ai-thinking-summary:hover {
+  color: var(--text);
+}
+
+.ai-step-list {
+  margin: 6px 0 0 2px;
+  padding: 6px 0 2px 14px;
+  border-left: 2px solid var(--line-strong);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-step-item {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.ai-step-label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.ai-step-detail {
+  color: var(--muted);
+}
+
+.ai-step-time {
+  margin-left: 6px;
+  font-size: 0.72rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-reasoning {
+  margin: 6px 0 0 2px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 0 8px 8px 0;
+  font-family: inherit;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 .ai-think {
   display: flex;
   align-items: center;
