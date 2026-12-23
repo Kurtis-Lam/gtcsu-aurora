@@ -3,6 +3,7 @@ import { body, bearerToken, clientIp } from './_lib/http.js';
 import { route } from './_lib/route.js';
 import { collectStatus } from './_lib/status.js';
 import { isCronRequest, recordSample, readHistory } from './_lib/history.js';
+import { readTelemetryLogs } from './_lib/telemetry-store.js';
 import { purgeExpiredData } from './_lib/retention.js';
 import { verifiedAdmin, isAdministrator, hasPanel } from './_lib/auth.js';
 import { AccessError, accessFromClaims, assertCanBeAdmin, changeAccess, normaliseAccess } from './_lib/admin-claims.js';
@@ -189,10 +190,10 @@ export default route({ methods: ['GET', 'POST'] }, async function handler(req, r
     const caller = await verifiedAdmin(bearerToken(req));
     if (!caller) return res.status(403).json({ error: 'Admins only.' });
 
-    if ((view === 'status' || view === 'history') && !hasPanel(caller, 'status')) {
+    if ((view === 'status' || view === 'history' || view === 'logs') && !hasPanel(caller, 'status')) {
       return res.status(403).json({ error: 'You do not have access to Backend Status.' });
     }
-    if (view !== 'status' && view !== 'history' && !isAdministrator(caller)) {
+    if (view !== 'status' && view !== 'history' && view !== 'logs' && !isAdministrator(caller)) {
       return res.status(403).json({ error: 'Administrators only.' });
     }
 
@@ -212,6 +213,15 @@ export default route({ methods: ['GET', 'POST'] }, async function handler(req, r
         return res.status(429).json({ error: 'Too many history requests. Wait a moment and try again.' });
       }
       return res.status(200).json(await readHistory(Number(req.query?.days)));
+    }
+
+    if (view === 'logs') {
+      const limit = await takeRateLimit(null, RATE_LIMITS.adminStatus, String(caller.uid));
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+        return res.status(429).json({ error: 'Too many log requests. Wait a moment and try again.' });
+      }
+      return res.status(200).json(await readTelemetryLogs());
     }
 
     const { auth, db } = getServices();
