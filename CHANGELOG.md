@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.18.2] - 2026-12-23
+
+### Changed
+- Converted the cookie consent banner (`public/js/consent.js`) into an acknowledgement-only notice ("Got it" / "明白了") with no opt-out button, and restored always-on pageview analytics (`public/js/analytics.js`) and performance telemetry (`public/js/telemetry.js`).
+
 ## [5.18.1] - 2026-12-23
 
 ### Fixed
