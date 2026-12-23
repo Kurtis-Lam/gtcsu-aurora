@@ -2,6 +2,9 @@
 
 ## [5.17.1] - 2026-12-21
 
+### Added
+- Photo gallery folders now support separate English (`name`) and optional Chinese (`nameZh`) names across the public gallery (`photos.html`), the admin photo manager (create/rename dialog, folder tree, heading, subfolder cards, move-folder picker search, and activity log), Firestore update rules, and the admin AI `list_gallery_folders` tool.
+
 ### Changed
 - Both Aurora AI (Admin) and Aurora AI (Beta) now show a two-step progress timeline while replying: `Starting chat…` ticks while the chat/message is created, turns into `Started chat in X.Xs`, then adds a new line `Thinking…` ticking until it turns into `Thought for X.Xs` above the reply.
 - Chat start duration (`startMs`) is now sent to the backend and saved alongside the assistant reply so the step timings remain visible after reloading.
