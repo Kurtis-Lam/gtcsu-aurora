@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>404 — Page Not Found · Aurora</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/assets/aurora-logo.png">
+
+<link rel="preload" href="/panel.html" as="fetch" crossorigin>
+<link rel="preload" href="/assets/aurora-logo.png" as="image">
+<link rel="stylesheet" href="/css/aurora-bg.css">
+<link rel="preload" href="/assets/background_poster.png" as="image" fetchpriority="high">
+<link rel="preload" href="/assets/background.mp4" as="video" type="video/mp4">
+
+<script type="module" src="/js/load-components.js"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --void: #050b12;
+    --ink: #dff6f2;
+    --aurora-teal: #2fe6b8;
+    --aurora-cyan: #7fe9f0;
+    --aurora-violet: #8f8cf0;
+    --line: rgba(127, 233, 240, 0.24);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    min-height: 100%;
+    background: var(--void);
+    color: var(--ink);
+    font-family: 'Manrope', sans-serif;
+  }
+  .page-container {
+    position: relative;
+    z-index: 2;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 110px 20px 60px;
+  }
+  .not-found-card {
+    width: 100%;
+    max-width: 520px;
+    padding: 40px 32px;
+    text-align: center;
+    border-radius: 22px;
+    background: rgba(10, 26, 32, 0.88);
+    border: 1px solid var(--line);
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.48);
+  }
+  .code {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(3.4rem, 10vw, 5.2rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    background: linear-gradient(120deg, var(--aurora-teal), var(--aurora-cyan), var(--aurora-violet));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-family: 'Cinzel', serif;
+    font-size: 1.45rem;
+    font-weight: 500;
+    color: #eafffb;
+    margin-bottom: 12px;
+  }
+  p {
+    font-size: 0.95rem;
+    line-height: 1.65;
+    color: rgba(223, 246, 242, 0.8);
+    margin-bottom: 28px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 22px;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #eafffb;
+    border: 1px solid rgba(127, 233, 240, 0.4);
+    background: rgba(127, 233, 240, 0.08);
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  }
+  .cta:hover {
+    background: rgba(127, 233, 240, 0.18);
+    border-color: rgba(127, 233, 240, 0.8);
+    transform: translateY(-2px);
+  }
+  .cta.primary {
+    background: rgba(46, 230, 184, 0.2);
+    border-color: rgba(46, 230, 184, 0.65);
+  }
+</style>
+</head>
+<body class="is-loaded">
+<div id="background-container"></div>
+<div id="panel-container"></div>
+
+<main class="page-container">
+  <section class="not-found-card" aria-labelledby="err-title">
+    <div class="code" aria-hidden="true">404</div>
+    <h1 id="err-title" class="i18n" data-en="Page Not Found" data-zh="找不到此頁面">Page Not Found</h1>
+    <p class="i18n"
+       data-en="The page you're looking for doesn't exist or may have been moved."
+       data-zh="你要瀏覽的頁面不存在，或可能已經移動。">
+      The page you're looking for doesn't exist or may have been moved.
+    </p>
+    <div class="actions">
+      <a href="/index.html" class="cta primary i18n" data-en="Back to Home" data-zh="返回首頁">Back to Home</a>
+      <a href="/news.html" class="cta i18n" data-en="Latest News" data-zh="最新消息">Latest News</a>
+      <a href="/photos.html" class="cta i18n" data-en="Photos" data-zh="相冊">Photos</a>
+      <a href="/feedbacks.html" class="cta i18n" data-en="Feedbacks" data-zh="意見反饋">Feedbacks</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>
