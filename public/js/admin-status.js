@@ -49,6 +49,9 @@ let checking = false;
 let generation = 0;
 let cloudChart = null;
 let cloudDays = 1;
+let logFilter = 'all';
+let telemetryData = { events: [], vitals: [], liveLogs: [], vitalsUpdatedAt: null };
+let logsLoading = false;
 let state = loadState();
 
 function readStorage(key) {
@@ -573,6 +576,92 @@ async function copyReport() {
   setTimeout(() => { button.textContent = 'Copy report'; }, 1800);
 }
 
+async function loadTelemetryLogs() {
+  if (logsLoading || !context?.auth?.currentUser) return;
+  logsLoading = true;
+  const note = $('st-logs-note');
+  if (note) note.textContent = 'Loading errors and performance metrics…';
+  try {
+    const token = await context.auth.currentUser.getIdToken();
+    const response = await apiFetch(`${API_BASE}/api/list-admins?view=logs`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    telemetryData = {
+      events: Array.isArray(data.events) ? data.events : [],
+      vitals: Array.isArray(data.vitals) ? data.vitals : [],
+      liveLogs: Array.isArray(data.liveLogs) ? data.liveLogs : [],
+      vitalsUpdatedAt: data.vitalsUpdatedAt || null
+    };
+    if (note) note.textContent = `${telemetryData.events.length} saved error event${telemetryData.events.length === 1 ? '' : 's'} · ${telemetryData.liveLogs.length} live instance log${telemetryData.liveLogs.length === 1 ? '' : 's'}.`;
+    const vitalsNote = $('st-vitals-note');
+    if (vitalsNote) {
+      vitalsNote.textContent = telemetryData.vitalsUpdatedAt
+        ? `Average browser load timings per page (updated ${new Date(telemetryData.vitalsUpdatedAt).toLocaleString()}).`
+        : 'Average browser load timings per page (ms, CLS is unitless).';
+    }
+  } catch (err) {
+    if (note) note.textContent = `Could not load logs: ${err?.message || 'failed'}`;
+  } finally {
+    logsLoading = false;
+    renderTelemetry();
+  }
+}
+
+function vitalPill(value, good, warn, unit = 'ms') {
+  if (value === null || value === undefined) return '<span class="muted">—</span>';
+  const state = value <= good ? 'ok' : value <= warn ? 'warn' : 'down';
+  return `<span class="st-pill" data-state="${state}">${escapeHtml(String(value))}${unit}</span>`;
+}
+
+function renderTelemetry() {
+  const vitalsBody = $('st-vitals-body');
+  if (vitalsBody) {
+    const rows = telemetryData.vitals;
+    vitalsBody.innerHTML = rows.length
+      ? rows.map((row) => `
+          <tr>
+            <td><code>${escapeHtml(row.path)}</code></td>
+            <td>${escapeHtml(String(row.samples))}</td>
+            <td>${vitalPill(row.lcp, 2500, 4000, ' ms')}</td>
+            <td>${vitalPill(row.fcp, 1800, 3000, ' ms')}</td>
+            <td>${vitalPill(row.cls, 0.1, 0.25, '')}</td>
+            <td>${vitalPill(row.inp, 200, 500, ' ms')}</td>
+            <td>${vitalPill(row.ttfb, 800, 1800, ' ms')}</td>
+          </tr>`).join('')
+      : '<tr><td colspan="7" style="color:var(--muted);">No Web Vitals recorded yet. Visit any public page and wait a moment for metrics to flush.</td></tr>';
+  }
+
+  const logsBody = $('st-logs-body');
+  if (!logsBody) return;
+  let rows;
+  if (logFilter === 'live') rows = telemetryData.liveLogs;
+  else if (logFilter === 'client') rows = telemetryData.events.filter((e) => e.event === 'client.error');
+  else if (logFilter === 'server') rows = telemetryData.events.filter((e) => e.event !== 'client.error');
+  else rows = telemetryData.events;
+
+  logsBody.innerHTML = rows.length
+    ? rows.slice(0, 80).map((item) => {
+        const level = item.level === 'error' ? 'down' : item.level === 'warn' ? 'warn' : 'ok';
+        const time = item.ts ? new Date(item.ts).toLocaleString() : '—';
+        const detail = item.message
+          || (item.status ? `${item.method || ''} HTTP ${item.status}${item.durationMs !== undefined ? ` (${item.durationMs} ms)` : ''}`.trim() : '')
+          || (item.lcp !== undefined ? `LCP ${item.lcp} ms` : '')
+          || '—';
+        return `
+          <tr>
+            <td style="white-space:nowrap;color:var(--muted);">${escapeHtml(time)}</td>
+            <td><span class="st-pill" data-state="${level}">${escapeHtml((item.level || 'info').toUpperCase())}</span></td>
+            <td><code>${escapeHtml(item.event || 'log')}</code></td>
+            <td>${escapeHtml(item.path || '—')}</td>
+            <td>${escapeHtml(detail)}</td>
+          </tr>`;
+      }).join('')
+    : '<tr><td colspan="5" style="color:var(--muted);">No matching log entries yet.</td></tr>';
+}
+
 function resume() {
   if (!active || document.hidden) return;
   const stale = Date.now() - state.fullAt > FULL_CHECK_EVERY_MS;
@@ -583,9 +672,11 @@ function resume() {
     if ($('st-auto').checked && !document.hidden) {
       void fullCheck();
       void loadCloud();
+      void loadTelemetryLogs();
     }
   }, FULL_CHECK_EVERY_MS);
   void loadCloud();
+  void loadTelemetryLogs();
 }
 
 function pause() {
@@ -596,7 +687,15 @@ function pause() {
 function bind() {
   if (bound) return;
   bound = true;
-  $('st-run').addEventListener('click', () => void fullCheck({ deep: true, routes: true }));
+  $('st-run').addEventListener('click', () => { void fullCheck({ deep: true, routes: true }); void loadTelemetryLogs(); });
+  $('st-logs-refresh')?.addEventListener('click', () => void loadTelemetryLogs());
+  $('st-log-filter')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-log-filter]');
+    if (!button) return;
+    logFilter = button.dataset.logFilter;
+    document.querySelectorAll('#st-log-filter .dest-btn').forEach((btn) => btn.classList.toggle('active', btn === button));
+    renderTelemetry();
+  });
   $('st-range').addEventListener('click', (event) => {
     const button = event.target.closest('[data-days]');
     if (!button) return;
