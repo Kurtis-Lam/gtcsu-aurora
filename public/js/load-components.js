@@ -224,6 +224,7 @@ let authResolved = false;
 // right state immediately while Firebase is still loading. It is only a UI hint:
 // the real answer always comes from onAuthStateChanged.
 const AUTH_HINT_KEY = 'aurora_auth_hint_v1';
+const AUTH_PROFILE_KEY = 'aurora_auth_profile_v1';
 
 function readAuthHint() {
   try {
@@ -236,6 +237,30 @@ function readAuthHint() {
 
 function writeAuthHint(signedIn) {
   try { window.localStorage.setItem(AUTH_HINT_KEY, signedIn ? '1' : '0'); } catch {}
+}
+
+function readAuthProfile() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(AUTH_PROFILE_KEY) || 'null');
+    if (!parsed || typeof parsed !== 'object') return null;
+    const name = typeof parsed.name === 'string' ? parsed.name.trim() : '';
+    const photoURL = typeof parsed.photoURL === 'string' ? parsed.photoURL : '';
+    return name || photoURL ? { name: name || 'Signed in', photoURL } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAuthProfile(user) {
+  try {
+    if (!user) {
+      window.localStorage.removeItem(AUTH_PROFILE_KEY);
+      return;
+    }
+    const name = (user.displayName || user.email || 'Signed in').trim();
+    const photoURL = typeof user.photoURL === 'string' ? user.photoURL : '';
+    window.localStorage.setItem(AUTH_PROFILE_KEY, JSON.stringify({ name, photoURL }));
+  } catch {}
 }
 const authListeners = new Set();
 let newsUnsubscribers = [];
@@ -336,6 +361,7 @@ function startAuthWatch() {
     if (!currentUser || (previousUid && previousUid !== currentUser.uid)) fb.preload.clearPhotoCaches();
     authResolved = true;
     writeAuthHint(!!currentUser);
+    writeAuthProfile(currentUser);
     authListeners.forEach(cb => { try { cb(currentUser); } catch (e) { console.error(e); } });
     updateNavAuthUI(currentUser);
     watchUnreadNews(currentUser);
@@ -383,6 +409,8 @@ export const AuroraAuth = {
     }
   },
   async signOut() {
+    writeAuthHint(false);
+    writeAuthProfile(null);
     const loaded = fb || await loadFirebase();
     return loaded.authApi.signOut(loaded.config.auth);
   },
@@ -402,16 +430,23 @@ function updateNavAuthUI(user) {
   const userBox = document.getElementById('nav-user');
   if (!signinBtn || !userBox) return;
 
-  const pending = !authResolved && readAuthHint() === true;
-  signinBtn.classList.toggle('hidden', !!user || pending);
-  userBox.classList.toggle('hidden', !user);
-  if (!user) return;
+  const hinted = !authResolved && readAuthHint() === true;
+  const cachedProfile = hinted ? readAuthProfile() : null;
+  const showUser = !!user || !!cachedProfile;
+  signinBtn.classList.toggle('hidden', showUser || hinted);
+  userBox.classList.toggle('hidden', !showUser);
+  if (!showUser) return;
 
-  const name = user.displayName || user.email || 'Signed in';
+  const name = user
+    ? (user.displayName || user.email || 'Signed in')
+    : cachedProfile.name;
+  const photoURL = user ? user.photoURL : cachedProfile.photoURL;
   const avatar = document.getElementById('nav-user-avatar');
   avatar.referrerPolicy = 'no-referrer';
-  avatar.src = user.photoURL || initialsAvatar(name);
-  document.getElementById('nav-user-name').textContent = name;
+  const nextSrc = photoURL || initialsAvatar(name);
+  if (avatar.getAttribute('src') !== nextSrc) avatar.src = nextSrc;
+  const nameEl = document.getElementById('nav-user-name');
+  if (nameEl.textContent !== name) nameEl.textContent = name;
 }
 
 
