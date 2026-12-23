@@ -9,6 +9,7 @@ import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { toolsFor } from '../ai-tools.js';
 import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
+import { recordSystemEvent } from '../telemetry-store.js';
 
 const CHATS = 'aiChats';
 const MAX_ROUNDS = 8;
@@ -319,6 +320,7 @@ async function runAnswerAgent({ key, db, chat, caller, context }) {
                     answer = { text: 'Stopped.', changes, stopped: true, ms: Date.now() - began };
                 } else {
                     logError('ai-main.model_error', { error: err, unavailable: isAiUnavailableError(err) });
+                    recordSystemEvent({ level: 'error', event: 'ai-main.model_error', path: '/api/ai', message: err?.message || 'Model error' });
                     const lastUserText = history.filter((item) => item.role === 'user').slice(-1)[0]?.content || '';
                     answer = { text: aiUnavailableMessage({ beta: false, zh: hasChineseText(lastUserText) }), changes, failed: true };
                 }
