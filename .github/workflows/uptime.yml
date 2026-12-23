@@ -1,0 +1,27 @@
+name: Uptime Monitor
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check frontend & API health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check website (Firebase Hosting)
+        run: |
+          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://gtcsu-aurora.web.app/)
+          echo "Frontend HTTP $status"
+          test "$status" -eq 200
+
+      - name: Check API health (Vercel)
+        run: |
+          body=$(curl -sS --fail --max-time 15 https://gtcsu-aurora.vercel.app/api/health)
+          echo "API health: $body"
+          node -e "const d = JSON.parse(process.argv[1]); if (d.ok !== true) process.exit(1);" "$body"
