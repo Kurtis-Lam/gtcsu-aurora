@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin-1277
+Disallow: /admin-1277.html
+Disallow: /panel
+Disallow: /panel.html
+Disallow: /background
+Disallow: /background.html
+Disallow: /info
+Disallow: /info.html
+Disallow: /report
+Disallow: /security_report.html
+
+Sitemap: https://gtcsu-aurora.web.app/sitemap.xml
