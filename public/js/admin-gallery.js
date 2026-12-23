@@ -197,11 +197,51 @@ async function loadPhotosTabData() {
 
 // Local state is the source of truth after the first load; every change updates it
 // and repaints immediately, then syncs with Firestore in the background.
-function refreshPhotosUi() {
+let saveGalleryTimer = null;
+function saveGalleryImagesSoon() {
+  if (saveGalleryTimer) return;
+  saveGalleryTimer = setTimeout(() => {
+    saveGalleryTimer = null;
+    saveGalleryImages(allImages);
+  }, 800);
+}
+
+let photoCountCache = new Map();
+function rebuildPhotoCountCache() {
+  const direct = new Map();
+  allImages.forEach(img => {
+    if (img.thumbnailOnly || !img.folderId) return;
+    direct.set(img.folderId, (direct.get(img.folderId) || 0) + 1);
+  });
+  const byParent = new Map();
+  allFolders.forEach(f => {
+    const pid = f.parentId || null;
+    if (!byParent.has(pid)) byParent.set(pid, []);
+    byParent.get(pid).push(f.id);
+  });
+  const totals = new Map();
+  const visiting = new Set();
+  const sum = id => {
+    if (totals.has(id)) return totals.get(id);
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    let total = direct.get(id) || 0;
+    const kids = byParent.get(id);
+    if (kids) kids.forEach(kid => { total += sum(kid); });
+    visiting.delete(id);
+    totals.set(id, total);
+    return total;
+  };
+  allFolders.forEach(f => sum(f.id));
+  photoCountCache = totals;
+}
+
+function refreshPhotosUi({ save = true } = {}) {
+  rebuildPhotoCountCache();
   renderFolderTree();
   renderSubfolderBrowser();
   renderPhotosGridAdmin();
-  saveGalleryImages(allImages);
+  if (save) saveGalleryImagesSoon();
 }
 
 // Subfolders: digit-leading names first in numeric order (001, 002, 10), then everything else alphabetically (abc, xyz).
@@ -258,8 +298,7 @@ function folderTrail(folderId) {
 }
 
 function totalPhotoCount(folderId) {
-  const ids = new Set([folderId, ...descendantIds(folderId)]);
-  return allImages.filter(img => !img.thumbnailOnly && ids.has(img.folderId)).length;
+  return photoCountCache.get(folderId) || 0;
 }
 
 const FOLDER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
@@ -339,7 +378,7 @@ function openFolder(folderId) {
   clearPhotoSelection();
   selectedFolderId = folderId;
   photosGridAdminEl.scrollTop = 0;
-  refreshPhotosUi();
+  refreshPhotosUi({ save: false });
 }
 
 function renderSubfolderBrowser() {
@@ -1684,10 +1723,14 @@ async function signUploadWithRetry() {
 }
 
 async function uploadToCloudinaryOnce(file, progress) {
+  const pctEl = progress && typeof progress !== 'function' ? progress.querySelector('.upload-progress-pct') : null;
+  const fillEl = progress && typeof progress !== 'function' ? progress.querySelector('.up-bar-fill') : null;
+  let lastPct = -1;
   const report = typeof progress === 'function' ? progress : (pct) => {
-    if (!progress) return;
-    progress.querySelector('.upload-progress-pct').textContent = `${pct}%`;
-    progress.querySelector('.up-bar-fill').style.width = pct + '%';
+    if (!progress || pct === lastPct) return;
+    lastPct = pct;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fillEl) fillEl.style.width = pct + '%';
   };
   const s = await signUploadWithRetry();
   const form = new FormData();
