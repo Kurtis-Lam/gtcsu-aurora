@@ -145,7 +145,7 @@ service cloud.firestore {
       allow read: if isSchoolUser() || hasPanel('photos') || hasPanel('downloads');
       allow create: if hasPerm('photos.upload');
       allow update: if hasPerm('photos.edit')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'path', 'order', 'thumbImageId']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nameZh', 'path', 'order', 'thumbImageId']);
       allow delete: if hasPerm('photos.delete');
     }
 
