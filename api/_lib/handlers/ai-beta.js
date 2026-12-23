@@ -6,7 +6,7 @@ import { verifiedAdmin, hasPanel, isAdministrator } from '../auth.js';
 import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
-import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage } from '../ai-model.js';
+import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { knowledgeForQuery, scopeRefusal, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
@@ -191,6 +191,7 @@ async function complete(key, messages, signal) {
     const trimmed = trimMessagesToTokenBudget(messages, MAX_INPUT_TOKENS);
     let genMs = 0;
     let tokens = 0;
+    let reasoning = '';
     for (let attempt = 0; attempt < 2; attempt++) {
         const startedAt = Date.now();
         const { response, data } = await callOpenRouter(key, {
@@ -204,8 +205,10 @@ async function complete(key, messages, signal) {
         tokens += Number(data.usage?.completion_tokens) || 0;
         if (!response.ok || !message) throw new Error(`OpenRouter ${response.status}: ${data.error?.message || 'empty reply'}`);
 
+        const maybeReasoning = extractReasoningText(message);
+        if (maybeReasoning) reasoning = maybeReasoning;
         const reply = extractReplyContent(message);
-        if (reply) return { reply, ms: genMs, tokens };
+        if (reply) return { reply, ms: genMs, tokens, reasoning };
 
         console.warn('ai-beta empty model reply:', JSON.stringify({
             model: data.model || aiModel(),
@@ -214,7 +217,7 @@ async function complete(key, messages, signal) {
             hasReasoning: Boolean(message.reasoning || message.reasoning_details)
         }));
     }
-    return { reply: '', ms: genMs, tokens };
+    return { reply: '', ms: genMs, tokens, reasoning };
 }
 
 async function summarizeTitle(key, items, timeoutMs = TITLE_TIMEOUT_MS) {
@@ -333,6 +336,7 @@ async function answerMessage({ key, db, chat, caller, payload }) {
     if (instantRefusal) {
         const latest = await chat.get();
         if (!latest.exists) return { chatId: chat.id, replied: false };
+        const elapsed = Math.max(1, Date.now() - began);
         await log.add({
             role: 'assistant',
             byName: 'Aurora AI (Beta)',
@@ -341,7 +345,8 @@ async function answerMessage({ key, db, chat, caller, payload }) {
             createdAt: Date.now(),
             ...(startMs && { startMs }),
             text: instantRefusal,
-            ms: Math.max(1, Date.now() - began)
+            ms: elapsed,
+            steps: [{ label: 'Checked scope', detail: 'outside SU / website scope', ms: elapsed }]
         });
         await chat.set({ updatedAt: Date.now() }, { merge: true });
         return { chatId: chat.id, replied: true };
@@ -375,37 +380,63 @@ async function answerMessage({ key, db, chat, caller, payload }) {
         })
         : null;
 
+    const steps = [];
     let answer;
     try {
         const conversationQuery = history.filter((item) => item.role === 'user').slice(-3).map((item) => item.content).join('\n');
+        const matchedSections = [...knowledgeForQuery(conversationQuery).matchAll(/^=== ([^\n]+?) ===/gm)]
+            .map((m) => m[1].replace(/\s*\(.*\)$/, '').trim());
+        steps.push({
+            label: 'Checked knowledge base',
+            detail: matchedSections.length ? matchedSections.join(', ') : 'none matched'
+        });
+
+        const needs = liveNeeds(conversationQuery);
+        const liveStart = Date.now();
         const live = await liveContext(db, conversationQuery).catch((err) => {
             console.error('ai-beta live data error:', err.message);
             return 'Live news and form data could not be read just now. Say so if a question needs it.';
         });
+        const lookedUp = [needs.news ? 'news' : '', needs.forms ? 'forms' : ''].filter(Boolean);
+        steps.push({
+            label: lookedUp.length ? `Looked up live ${lookedUp.join(' & ')}` : 'Live lookup skipped',
+            ...(lookedUp.length && { ms: Math.max(1, Date.now() - liveStart) })
+        });
+
         const result = await complete(key, [{ role: 'system', content: systemPrompt(live, history) }, ...history], signal);
+        steps.push({ label: 'Generated reply', ms: result.ms });
         const finalReply = result.reply || groundedFallback(history);
         if (!finalReply) {
-            answer = { text: 'Aurora AI received an empty response. Please try sending your message again.', failed: true };
+            answer = { text: 'Aurora AI received an empty response. Please try sending your message again.', failed: true, steps };
         } else {
             const estimated = !result.tokens && Boolean(finalReply);
             const counted = result.tokens || Math.ceil(finalReply.length / 4);
             const tps = result.ms > 0 && counted ? Math.round((counted / (result.ms / 1000)) * 10) / 10 : 0;
-            answer = { text: finalReply, ms: Date.now() - began, tokens: counted, tps, ...(estimated && { estimated }) };
+            answer = {
+                text: finalReply,
+                ms: Date.now() - began,
+                tokens: counted,
+                tps,
+                ...(estimated && { estimated }),
+                steps,
+                ...(result.reasoning && { reasoning: result.reasoning })
+            };
         }
     } catch (err) {
         if (stopped) {
-            answer = { text: 'Stopped.', stopped: true, ms: Date.now() - began };
+            answer = { text: 'Stopped.', stopped: true, ms: Date.now() - began, ...(steps.length && { steps }) };
         } else {
             logError('ai-beta.model_error', { error: err });
             recordSystemEvent({ level: 'error', event: 'ai-beta.model_error', path: '/api/ai-beta', message: err?.message || 'Model error' });
             const zh = hasChineseText(latestUserText);
             const fallback = groundedFallback(history);
             if (fallback) {
-                answer = { text: fallback, ms: Date.now() - began };
+                steps.push({ label: 'Used grounded fallback' });
+                answer = { text: fallback, ms: Date.now() - began, steps };
             } else if (isAiUnavailableError(err)) {
-                answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true };
+                answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true, ...(steps.length && { steps }) };
             } else {
-                answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true };
+                answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true, ...(steps.length && { steps }) };
             }
         }
     } finally {
