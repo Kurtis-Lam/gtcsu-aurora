@@ -179,7 +179,7 @@ async function listFeedback({ db }) {
 
 async function galleryFolders({ db }) {
     const snapshot = await db.collection('galleryFolders').get();
-    return plain(docsOf(snapshot).map(({ id, name, path }) => ({ id, name, path })).slice(0, 200));
+    return plain(docsOf(snapshot).map(({ id, name, nameZh, path }) => ({ id, name, nameZh: nameZh || '', path })).slice(0, 200));
 }
 
 async function trafficSummary({ db }, args) {
