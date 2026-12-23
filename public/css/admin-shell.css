@@ -16,7 +16,7 @@
   --aurora-red: #ff6b6b;
   --aurora-ink: #e4f7f3;
   --support-blue: #6ec3ff;
-  --card-bg: rgba(12, 29, 37, 0.72);
+  --card-bg: rgba(12, 29, 37, 0.86);
   --card-border: rgba(127, 233, 240, 0.14);
 
   /* new tokens */
@@ -464,10 +464,9 @@ button::after,
   width: min(430px, 100%);
   text-align: center;
   padding: 42px 34px 30px;
-  background: linear-gradient(180deg, rgba(14, 34, 43, 0.86), rgba(9, 22, 29, 0.9));
+  background: linear-gradient(180deg, rgba(14, 34, 43, 0.92), rgba(9, 22, 29, 0.95));
   border: 1px solid var(--line-strong);
   border-radius: 24px;
-  backdrop-filter: blur(18px);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   animation: rise .5s var(--ease);
 }
@@ -597,8 +596,7 @@ button::after,
   flex-direction: column;
   gap: 6px;
   padding: 20px 14px 16px;
-  background: rgba(6, 14, 20, 0.8);
-  backdrop-filter: blur(20px);
+  background: rgba(6, 14, 20, 0.92);
   border-right: 1px solid var(--line);
   z-index: 60;
 }
@@ -784,7 +782,6 @@ button::after,
   margin: 0 calc(-1 * clamp(16px, 3vw, 44px));
   padding: 18px clamp(16px, 3vw, 44px) 16px;
   background: linear-gradient(180deg, rgba(5, 11, 18, 0.94) 55%, rgba(5, 11, 18, 0));
-  backdrop-filter: blur(8px);
 }
 
 .menu-btn {
@@ -869,8 +866,7 @@ button::after,
   position: fixed;
   inset: 0;
   z-index: 55;
-  background: rgba(2, 6, 10, 0.65);
-  backdrop-filter: blur(3px);
+  background: rgba(2, 6, 10, 0.78);
 }
 
 section.view {
