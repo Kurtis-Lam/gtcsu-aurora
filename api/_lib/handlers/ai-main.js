@@ -7,7 +7,8 @@ import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { toolsFor } from '../ai-tools.js';
-import { aiModel } from '../ai-model.js';
+import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage } from '../ai-model.js';
+import { logWarn, logError } from '../logger.js';
 
 const CHATS = 'aiChats';
 const MAX_ROUNDS = 8;
@@ -58,14 +59,17 @@ function parseReply(content) {
     return { text, reaction, silent };
 }
 
+const MAX_INPUT_TOKENS = 28000;
+
 async function complete(key, messages, tools, signal, maxTokens = 4000) {
+    const trimmed = trimMessagesToTokenBudget(messages, MAX_INPUT_TOKENS);
     const startedAt = Date.now();
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora Admin AI' },
         body: JSON.stringify({
             model: aiModel(),
-            messages,
+            messages: trimmed,
             max_tokens: maxTokens,
             ...(tools.length && { tools: tools.map((item) => item.definition) })
         }),
@@ -314,8 +318,9 @@ async function runAnswerAgent({ key, db, chat, caller, context }) {
                 if (stopped) {
                     answer = { text: 'Stopped.', changes, stopped: true, ms: Date.now() - began };
                 } else {
-                    console.error('ai model error:', err.message);
-                    answer = { text: 'The AI service did not answer. Send your message again.', changes, failed: true };
+                    logError('ai-main.model_error', { error: err, unavailable: isAiUnavailableError(err) });
+                    const lastUserText = history.filter((item) => item.role === 'user').slice(-1)[0]?.content || '';
+                    answer = { text: aiUnavailableMessage({ beta: false, zh: hasChineseText(lastUserText) }), changes, failed: true };
                 }
             }
         }
@@ -441,7 +446,10 @@ export default route({
         }
 
         const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, '');
-        if (!key) return res.status(503).json({ error: 'OPENROUTER_API_KEY is not set on the server.' });
+        if (!key) {
+            logWarn('ai-main.missing_key', {});
+            return res.status(503).json({ error: aiUnavailableMessage({ beta: false }) });
+        }
 
         if (payload.action === 'reply') {
             if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
