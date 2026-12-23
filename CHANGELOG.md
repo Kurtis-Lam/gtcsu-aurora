@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.19.0] - 2026-12-23
+
+### Added
+- Added **Performance (Core Web Vitals)** and **Errors & Server Logs** cards to the Admin Panel **Backend Status** tab (`admin-1277.html`, `public/js/admin-status.js`), with filters for `All`, `Client errors`, `Server errors`, and `Live instance` plus a manual refresh button.
+- Added `api/_lib/telemetry-store.js` and the `GET /api/list-admins?view=logs` endpoint (gated by the `status` panel permission) to persist recent client errors, API 5xx/unhandled errors, and AI model failures to Firestore `systemLogs/events` (capped at 80 entries), aggregate Core Web Vitals per route in `systemLogs/vitals`, and expose live in-memory structured logs via `getRecentLogs()`.
+
 ## [5.18.2] - 2026-12-23
 
 ### Changed
