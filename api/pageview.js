@@ -5,6 +5,7 @@ import { bearerToken, body, clientIp, hashIp } from './_lib/http.js';
 import { route } from './_lib/route.js';
 import { verifySchoolUser, verifiedAdmin } from './_lib/auth.js';
 import { RATE_LIMITS, takeRateLimit } from './_lib/ratelimit.js';
+import { logInfo, logWarn } from './_lib/logger.js';
 
 const VALID_ROUTES = new Set([
   '/', '/aboutus', '/news', '/activities', '/financial', '/schedule',
@@ -94,12 +95,55 @@ async function attachIdentity(req, res, payload) {
   return res.status(200).json({ ok: true });
 }
 
+async function recordClientTelemetry(req, res, payload) {
+  const limit = await takeRateLimit(null, RATE_LIMITS.clientTelemetry, hashIp(clientIp(req)));
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ ok: false });
+  }
+  const path = normalisePath(payload.path) || String(payload.path || '/').slice(0, 80);
+  if (payload.action === 'client_error') {
+    const message = String(payload.message || '').trim().slice(0, 300);
+    if (!message) return res.status(400).json({ error: 'Missing error message.' });
+    logWarn('client.error', {
+      path,
+      kind: String(payload.kind || 'error').slice(0, 32),
+      message,
+      source: String(payload.source || '').slice(0, 160),
+      line: Number.isFinite(Number(payload.line)) ? Number(payload.line) : undefined,
+      col: Number.isFinite(Number(payload.col)) ? Number(payload.col) : undefined,
+      version: String(payload.version || '').slice(0, 24)
+    });
+    return res.status(200).json({ ok: true });
+  }
+
+  const metricNum = (v, max) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 1000) / 1000 : undefined;
+  };
+  const metrics = payload.metrics && typeof payload.metrics === 'object' ? payload.metrics : {};
+  logInfo('client.vitals', {
+    path,
+    version: String(payload.version || '').slice(0, 24),
+    lcp: metricNum(metrics.lcp, 120000),
+    fcp: metricNum(metrics.fcp, 120000),
+    cls: metricNum(metrics.cls, 100),
+    inp: metricNum(metrics.inp, 60000),
+    ttfb: metricNum(metrics.ttfb, 120000),
+    domLoaded: metricNum(metrics.domLoaded, 120000)
+  });
+  return res.status(200).json({ ok: true });
+}
+
 export default route({ methods: 'POST' }, async function handler(req, res) {
 
   try {
     const payload = body(req);
     const action = payload.action;
     if (action === 'identity') return await attachIdentity(req, res, payload);
+    if (action === 'telemetry' || action === 'client_error') {
+      return await recordClientTelemetry(req, res, payload);
+    }
     const pageviewId = payload.pageviewId;
     const path = normalisePath(payload.path);
 
