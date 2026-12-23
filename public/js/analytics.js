@@ -1,4 +1,5 @@
 import { API_BASE } from './api-config.js';
+import { CONSENT_EVENT, hasAnalyticsConsent } from './consent.js';
 
 const FIREBASE_AUTH_URL = 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 
@@ -155,7 +156,17 @@ if (path) {
     send('exit', true);
   });
 
-  openSession();
+  let sessionStarted = false;
+  function maybeStartSession() {
+    if (sessionStarted || !hasAnalyticsConsent()) return;
+    sessionStarted = true;
+    openSession();
+  }
+
+  maybeStartSession();
+  window.addEventListener(CONSENT_EVENT, () => {
+    if (hasAnalyticsConsent()) maybeStartSession();
+  });
 
   // Identity is attached after the page has finished loading, so Firebase never competes with first paint.
   const watchIdentity = async () => {
