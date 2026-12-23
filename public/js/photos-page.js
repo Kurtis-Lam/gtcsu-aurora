@@ -460,10 +460,27 @@ function parentOf(folder) {
   return folder?.parentId ? allFolders.find(f => f.id === folder.parentId) || null : null;
 }
 
+function folderDisplayName(folder, lang = currentLang) {
+  if (!folder) return '';
+  if (lang === 'zh') return folder.nameZh || folder.name || '';
+  return folder.name || folder.nameZh || '';
+}
+
+function folderDisplayPath(folderId, fallbackPath = '') {
+  if (!folderId) return fallbackPath || t().gallery;
+  const trail = [];
+  const seen = new Set();
+  for (let f = allFolders.find(x => x.id === folderId); f && !seen.has(f.id); f = allFolders.find(x => x.id === f.parentId)) {
+    seen.add(f.id);
+    trail.unshift(folderDisplayName(f));
+  }
+  return trail.length ? trail.join('/') : (fallbackPath || t().gallery);
+}
+
 function childFolders(parentId) {
   const byName = (a, b) => {
-    const na = String(a.name || '').trim();
-    const nb = String(b.name || '').trim();
+    const na = String(folderDisplayName(a)).trim();
+    const nb = String(folderDisplayName(b)).trim();
     const aNum = /^\d/.test(na);
     const bNum = /^\d/.test(nb);
     if (aNum !== bNum) return aNum ? -1 : 1;
@@ -520,8 +537,9 @@ function renderFilters() {
     return;
   }
   const folder = allFolders.find(f => f.id === activeFolderId);
-  const name = activeFolderId === UNSORTED ? t().unsorted : (folder?.name || '');
-  const backLabel = parentOf(folder)?.name || t().allFolders;
+  const name = activeFolderId === UNSORTED ? t().unsorted : folderDisplayName(folder);
+  const parent = parentOf(folder);
+  const backLabel = parent ? folderDisplayName(parent) : t().allFolders;
   filtersEl.innerHTML = `<button type="button" class="folder-back-btn" data-folder-back>← ${escapeHtml(backLabel)}</button><h2 class="folder-title">📁 ${escapeHtml(name)}</h2>`;
 }
 
@@ -541,7 +559,7 @@ function openFolder(folderId) {
 function renderFolderList(parentId) {
   const entries = childFolders(parentId).map(folder => ({
     id: folder.id,
-    name: folder.name || '',
+    name: folderDisplayName(folder),
     thumbId: folder.thumbImageId || null,
     count: totalPhotoCount(folder.id),
     subfolders: childFolders(folder.id).length
@@ -656,7 +674,7 @@ function renderGallery() {
         <div class="row-thumb">${CHECK_BADGE}<img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false"><button class="photo-preview-btn row-preview-btn" type="button" data-preview-id="${escapeHtml(img.id)}" aria-label="${escapeHtml(t().preview)} ${label}" title="${escapeHtml(t().preview)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
         <div class="row-name" title="${label}">${label}</div>
         <div class="row-cell row-size">${escapeHtml(formatBytes(img.bytes))}</div>
-        <div class="row-cell row-folder">${escapeHtml(img.folderPath || t().gallery)}</div>
+        <div class="row-cell row-folder">${escapeHtml(folderDisplayPath(img.folderId, img.folderPath))}</div>
         <div class="row-cell row-date">${escapeHtml(formatDate(img.createdAt, currentLang === 'zh' ? 'zh-HK' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' }, true))}</div>
       </div>`;
     }).join('');
@@ -670,7 +688,7 @@ function renderGallery() {
         <img data-photo-image="${escapeHtml(img.id)}" alt="${label}" loading="lazy" draggable="false">
         <div class="photo-overlay">
           <span class="photo-title">${label}</span>
-          <span class="photo-folder">${escapeHtml(img.folderPath || t().gallery)}${size !== '—' ? ` · ${escapeHtml(size)}` : ''}</span>
+          <span class="photo-folder">${escapeHtml(folderDisplayPath(img.folderId, img.folderPath))}${size !== '—' ? ` · ${escapeHtml(size)}` : ''}</span>
         </div>
         <button class="photo-preview-btn" type="button" data-preview-id="${escapeHtml(img.id)}" aria-label="${escapeHtml(t().preview)} ${label}" title="${escapeHtml(t().preview)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
       </div>`;
