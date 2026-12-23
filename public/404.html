@@ -3,17 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base href="/">
 <title>404 — Page Not Found · Aurora</title>
 <meta name="robots" content="noindex">
-<link rel="icon" type="image/png" href="/assets/aurora-logo.png">
+<link rel="icon" type="image/png" href="assets/aurora-logo.png">
 
-<link rel="preload" href="/panel.html" as="fetch" crossorigin>
-<link rel="preload" href="/assets/aurora-logo.png" as="image">
-<link rel="stylesheet" href="/css/aurora-bg.css">
-<link rel="preload" href="/assets/background_poster.png" as="image" fetchpriority="high">
-<link rel="preload" href="/assets/background.mp4" as="video" type="video/mp4">
+<link rel="preload" href="panel.html" as="fetch" crossorigin>
+<link rel="preload" href="assets/aurora-logo.png" as="image">
+<link rel="stylesheet" href="css/aurora-bg.css">
+<link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
+<link rel="preload" href="assets/background.mp4" as="video" type="video/mp4">
 
-<script type="module" src="/js/load-components.js"></script>
+<script type="module" src="js/load-components.js"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,19 +23,158 @@
 <style>
   :root {
     --void: #050b12;
+    --deep: #0a1a20;
     --ink: #dff6f2;
     --aurora-teal: #2fe6b8;
     --aurora-cyan: #7fe9f0;
     --aurora-violet: #8f8cf0;
     --line: rgba(127, 233, 240, 0.24);
   }
+
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body {
+
+  html {
     min-height: 100%;
     background: var(--void);
     color: var(--ink);
     font-family: 'Manrope', sans-serif;
   }
+
+  body {
+    min-height: 100%;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* ---------- Navbar (shared layout matching other Aurora pages) ---------- */
+  .navbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 4vw;
+    background: rgba(6, 13, 22, 0.75);
+    border-bottom: 1px solid rgba(223, 246, 242, 0.12);
+  }
+
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+  }
+
+  .nav-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(127, 233, 240, 0.4);
+  }
+
+  .nav-title {
+    font-family: 'Cinzel', serif;
+    font-weight: 600;
+    font-size: 1.15rem;
+    color: #eafffb;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .nav-btn {
+    color: rgba(223, 246, 242, 0.85);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    transition: all 0.3s ease;
+  }
+
+  .nav-btn:hover,
+  .nav-btn.active {
+    color: #ffffff;
+    border-color: rgba(127, 233, 240, 0.4);
+    background: rgba(127, 233, 240, 0.1);
+  }
+
+  .hamburger-btn {
+    display: none;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 24px;
+    height: 18px;
+    padding: 0;
+    z-index: 102;
+  }
+
+  .hamburger-btn span {
+    display: block;
+    width: 100%;
+    height: 2px;
+    background-color: var(--ink);
+    border-radius: 2px;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+  }
+
+  .hamburger-btn.open span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
+  .hamburger-btn.open span:nth-child(2) { opacity: 0; }
+  .hamburger-btn.open span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
+
+  .nav-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 11, 18, 0.7);
+    z-index: 98;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
+  }
+
+  .nav-overlay.active {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* ---------- Background video ---------- */
+  .sky {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background: var(--void);
+  }
+
+  .bg-video {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 100%;
+    min-height: 100%;
+    transform: translate(-50%, -50%);
+    object-fit: cover;
+  }
+
+  .sky-overlay {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(5, 11, 18, 0.25) 0%, rgba(5, 11, 18, 0.75) 100%),
+      linear-gradient(180deg, rgba(5, 11, 18, 0.3) 0%, rgba(5, 11, 18, 0.8) 100%);
+    pointer-events: none;
+  }
+
+  /* ---------- 404 Card ---------- */
   .page-container {
     position: relative;
     z-index: 2;
@@ -42,18 +182,20 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 110px 20px 60px;
+    padding: 110px 20px 80px;
   }
+
   .not-found-card {
     width: 100%;
     max-width: 520px;
-    padding: 40px 32px;
+    padding: 42px 32px;
     text-align: center;
     border-radius: 22px;
     background: rgba(10, 26, 32, 0.88);
     border: 1px solid var(--line);
     box-shadow: 0 20px 56px rgba(0, 0, 0, 0.48);
   }
+
   .code {
     font-family: 'Cinzel', serif;
     font-size: clamp(3.4rem, 10vw, 5.2rem);
@@ -64,8 +206,9 @@
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
+
   h1 {
     font-family: 'Cinzel', serif;
     font-size: 1.45rem;
@@ -73,18 +216,21 @@
     color: #eafffb;
     margin-bottom: 12px;
   }
+
   p {
     font-size: 0.95rem;
     line-height: 1.65;
     color: rgba(223, 246, 242, 0.8);
     margin-bottom: 28px;
   }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 10px;
   }
+
   .cta {
     display: inline-flex;
     align-items: center;
@@ -99,14 +245,58 @@
     background: rgba(127, 233, 240, 0.08);
     transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   }
+
   .cta:hover {
     background: rgba(127, 233, 240, 0.18);
     border-color: rgba(127, 233, 240, 0.8);
     transform: translateY(-2px);
   }
+
   .cta.primary {
     background: rgba(46, 230, 184, 0.2);
     border-color: rgba(46, 230, 184, 0.65);
+  }
+
+  @media (max-width: 768px) {
+    .hamburger-btn { display: flex; }
+
+    .navbar {
+      justify-content: flex-start;
+      gap: 16px;
+      padding: 0.8rem 1rem;
+    }
+
+    .nav-title { display: inline-block; }
+
+    .nav-links {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 260px;
+      height: 100vh;
+      height: 100dvh;
+      background: rgba(10, 26, 32, 0.95);
+      border-right: 1px solid rgba(127, 233, 240, 0.25);
+      box-shadow: 4px 0 24px rgba(0, 0, 0, 0.5);
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 80px 20px 24px;
+      gap: 0.8rem;
+      transform: translateX(-100%);
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 99;
+    }
+
+    .nav-links.active { transform: translateX(0); }
+
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 16px;
+      font-size: 0.95rem;
+    }
+
+    .not-found-card { padding: 32px 22px; }
   }
 </style>
 </head>
@@ -124,10 +314,10 @@
       The page you're looking for doesn't exist or may have been moved.
     </p>
     <div class="actions">
-      <a href="/index.html" class="cta primary i18n" data-en="Back to Home" data-zh="返回首頁">Back to Home</a>
-      <a href="/news.html" class="cta i18n" data-en="Latest News" data-zh="最新消息">Latest News</a>
-      <a href="/photos.html" class="cta i18n" data-en="Photos" data-zh="相冊">Photos</a>
-      <a href="/feedbacks.html" class="cta i18n" data-en="Feedbacks" data-zh="意見反饋">Feedbacks</a>
+      <a href="index.html" class="cta primary i18n" data-en="Back to Home" data-zh="返回首頁">Back to Home</a>
+      <a href="news.html" class="cta i18n" data-en="Latest News" data-zh="最新消息">Latest News</a>
+      <a href="photos.html" class="cta i18n" data-en="Photos" data-zh="相冊">Photos</a>
+      <a href="feedbacks.html" class="cta i18n" data-en="Feedbacks" data-zh="意見反饋">Feedbacks</a>
     </div>
   </section>
 </main>
