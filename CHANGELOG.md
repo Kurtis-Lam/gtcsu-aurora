@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.19.1] - 2026-12-23
+
+### Changed
+- Improved **Aurora AI (Beta)** response speed by disabling reasoning tokens on OpenRouter requests by default (`reasoning: { enabled: false }` with automatic fallback if a model rejects the parameter), lowering reply and title `max_tokens`, removing the blocking title-generation call from chat startup (`action: 'start'`), and generating new chat titles in parallel with the first reply (`api/_lib/handlers/ai-beta.js`).
+- Tightened **Aurora AI (Beta)** scope instructions and welcome note (`public/js/admin-ai-beta.js`) so replies cover only Aurora (the Student Union) and how to use this website, state only known facts concisely, and refuse academic/unrelated topics (e.g., biology), general school information not about the SU, backend internals, and admin panel details.
+- Added `scopeRefusal()` in `api/_lib/aurora-knowledge.js` (with unit tests in `tests/ai-beta.test.mjs`) to immediately refuse unambiguous requests about the admin panel, website backend, tech stack, or system prompt without calling the model.
+
+### Fixed
+- Stopped `knowledgeForQuery()` from injecting the `ABOUT AURORA` block into every query; it is now included only when the question asks about Aurora, the Student Union, its motto/vision, or contact details, preventing Aurora AI (Beta) from replying with Aurora's About Us when asked about the school.
+
 ## [5.19.0] - 2026-12-23
 
 ### Added
