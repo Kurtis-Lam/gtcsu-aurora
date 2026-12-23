@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { logInfo, logError, newRequestId } from '../api/_lib/logger.js';
+import { logInfo, logError, newRequestId, getRecentLogs } from '../api/_lib/logger.js';
 
 test('newRequestId returns a 12-char id', () => {
   const id = newRequestId();
@@ -24,6 +24,10 @@ test('logger strips sensitive fields and serializes Error objects', () => {
     assert.equal(errEntry.level, 'error');
     assert.equal(errEntry.error.message, 'boom');
     assert.equal(errEntry.error.code, 'EFAIL');
+
+    const recent = getRecentLogs();
+    assert.equal(recent[0].event, 'test.fail');
+    assert.equal(recent[1].event, 'test.event');
   } finally {
     console.log = originalLog;
     console.error = originalErr;
