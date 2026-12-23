@@ -148,6 +148,7 @@ The Treasurer and the President personally check every expenditure before it goe
 `.trim();
 
 const KNOWLEDGE_RULES = [
+    { section: 'ABOUT AURORA', pattern: /\b(aurora|su|student union|about us|about aurora|about the (?:su|student union)|motto|vision|who are you|what is aurora|contact|email|instagram|ig)\b|關於我們|關於學生會|關於\s*aurora|學生會|幹事會|宗旨|願景|口號|聯絡|電郵/i },
     { section: 'STUDENT UNION MEMBERS', pattern: /\b(member|cabinet|president|vice[- ]?president|secretary|treasurer|director|officer|who is|who are|instagram)\b|成員|內閣|主席|副主席|司庫|幹事|負責人|主任|社員/i },
     { section: 'SIGNING IN', pattern: /\b(sign[ -]?in|sign[ -]?out|log[ -]?in|account|google|school email|gtcollege)\b|登入|登出|帳戶|學校電郵|校園帳戶/i },
     { section: 'LATEST NEWS', pattern: /\b(news|announcement|announcements|latest|recent|update|updates|today|tomorrow|this week|date|time|venue|when|where)\b|最新消息|公告|更新|日期|時間|地點|幾時|何時/i },
@@ -161,9 +162,25 @@ const KNOWLEDGE_RULES = [
     { section: 'PRIVACY AND DATA', pattern: /\b(privacy|personal data|data collection|delete my data|records|retention|stored|storage)\b|私隱|個人資料|資料收集|刪除資料|紀錄|保存/i }
 ];
 
+const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|openrouter|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞/i;
+
+/**
+ * Fast, conservative refusal for unambiguous requests about the admin panel,
+ * backend internals, tech stack, or system prompt. Returns a concise refusal
+ * string in the caller's language, or '' to proceed to the model.
+ */
+export function scopeRefusal(query) {
+    const value = String(query || '');
+    if (!value || !INTERNAL_TOPIC_RE.test(value)) return '';
+    if (/[\u4e00-\u9fff]/.test(value)) {
+        return '我無法提供有關網站後端、技術架構、管理員面板或內部設定的資料。我可以解答有關 **Aurora 學生會** 及 **如何使用本網站** 的問題。';
+    }
+    return "I can't share information about the website's backend, technical setup, admin panel, or internal instructions. I can help with questions about **Aurora (the Student Union)** or **how to use this website**.";
+}
+
 /** Return only the public knowledge sections relevant to the current conversation. */
 export function knowledgeForQuery(query) {
-    const selected = new Set(['ABOUT AURORA', 'WEBSITE PAGES']);
+    const selected = new Set(['WEBSITE PAGES']);
     const value = String(query || '');
     for (const rule of KNOWLEDGE_RULES) {
         if (rule.pattern.test(value)) selected.add(rule.section);
