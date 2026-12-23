@@ -5,8 +5,7 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(3, 8, 12, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(3, 8, 12, 0.86);
   display: flex;
   justify-content: center;
   align-items: center;
