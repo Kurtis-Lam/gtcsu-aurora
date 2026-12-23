@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.17.2] - 2026-12-23
+
+### Fixed
+- The navigation bar now caches the signed-in user's display name and avatar in `localStorage` alongside the auth hint, so returning signed-in visitors see their signed-in state immediately on page load before Firebase finishes loading (still verified by `onAuthStateChanged`). `feedbacks.html` also hides the sign-in prompt immediately when the auth hint is true.
+- Signing out now clears the cached auth hint and profile immediately.
+- Removed live `backdrop-filter: blur(...)` rules from admin panel overlays, modals, cards, sidebar, top bar, scrim, sign-in card, and admin dialogs over the animated background video, keeping the animated background running smoothly without heavy per-frame blur lag when renaming folders or uploading photos.
+
+### Changed
+- Optimized admin photo gallery rendering and uploads by caching folder photo counts in a single pass, debouncing gallery cache writes to `localStorage` (and skipping them on folder navigation), and deduplicating upload progress bar DOM updates.
+
 ## [5.17.1] - 2026-12-21
 
 ### Added
