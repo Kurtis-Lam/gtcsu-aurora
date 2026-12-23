@@ -1,6 +1,5 @@
 import { API_BASE } from './api-config.js';
 import { APP_VERSION } from './info.js';
-import { hasAnalyticsConsent } from './consent.js';
 
 const MAX_ERRORS_PER_PAGE = 5;
 let started = false;
@@ -102,7 +101,7 @@ export function initTelemetry() {
 
   let vitalsSent = false;
   const flushVitals = () => {
-    if (vitalsSent || !hasAnalyticsConsent()) return;
+    if (vitalsSent) return;
     vitalsSent = true;
     try {
       const nav = performance.getEntriesByType?.('navigation')?.[0];
