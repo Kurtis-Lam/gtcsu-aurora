@@ -6,7 +6,8 @@ import { verifiedAdmin, hasPanel, isAdministrator } from '../auth.js';
 import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
-import { aiModel } from '../ai-model.js';
+import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage } from '../ai-model.js';
+import { logWarn, logError } from '../logger.js';
 import { knowledgeForQuery, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
 
 const CHATS = 'aiBetaChats';
@@ -157,7 +158,10 @@ function extractReplyContent(message) {
     return typeof message?.refusal === 'string' ? message.refusal.trim() : '';
 }
 
+const MAX_INPUT_TOKENS = 18000;
+
 async function complete(key, messages, signal) {
+    const trimmed = trimMessagesToTokenBudget(messages, MAX_INPUT_TOKENS);
     let genMs = 0;
     let tokens = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -165,7 +169,7 @@ async function complete(key, messages, signal) {
         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora AI Beta' },
-            body: JSON.stringify({ model: aiModel(), messages, max_tokens: attempt ? 2200 : 1600, temperature: 0.2 }),
+            body: JSON.stringify({ model: aiModel(), messages: trimmed, max_tokens: attempt ? 2200 : 1600, temperature: 0.2 }),
             signal
         });
         const data = await response.json().catch(() => ({}));
@@ -354,8 +358,17 @@ async function answerMessage({ key, db, chat, caller, payload }) {
         if (stopped) {
             answer = { text: 'Stopped.', stopped: true, ms: Date.now() - began };
         } else {
-            console.error('ai-beta model error:', err.message);
-            answer = { text: 'Aurora AI (Beta) did not answer. Send your message again.', failed: true };
+            logError('ai-beta.model_error', { error: err });
+            const lastUserText = history.filter((item) => item.role === 'user').slice(-1)[0]?.content || '';
+            const zh = hasChineseText(lastUserText);
+            const fallback = groundedFallback(history);
+            if (fallback) {
+                answer = { text: fallback, ms: Date.now() - began };
+            } else if (isAiUnavailableError(err)) {
+                answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true };
+            } else {
+                answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true };
+            }
         }
     } finally {
         clearInterval(watcher);
@@ -432,7 +445,10 @@ export default route({
         }
 
         const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, '');
-        if (!key) return res.status(503).json({ error: 'OPENROUTER_API_KEY is not set on the server.' });
+        if (!key) {
+            logWarn('ai-beta.missing_key', {});
+            return res.status(503).json({ error: aiUnavailableMessage({ beta: true }) });
+        }
 
         if (payload.action === 'reply') {
             if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
