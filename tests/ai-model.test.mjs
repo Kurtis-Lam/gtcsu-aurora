@@ -5,7 +5,8 @@ import {
   trimMessagesToTokenBudget,
   isAiUnavailableError,
   hasChineseText,
-  aiUnavailableMessage
+  aiUnavailableMessage,
+  extractReasoningText
 } from '../api/_lib/ai-model.js';
 
 test('estimateTokens accounts for CJK and Latin text', () => {
@@ -53,4 +54,16 @@ test('aiUnavailableMessage returns English and Traditional Chinese fallbacks', (
   assert.equal(hasChineseText('latest news'), false);
   assert.match(aiUnavailableMessage({ beta: true, zh: false }), /currently unavailable/i);
   assert.match(aiUnavailableMessage({ beta: true, zh: true }), /暫時無法使用/);
+});
+
+test('extractReasoningText pulls string or detail arrays and clips long text', () => {
+  assert.equal(extractReasoningText({ reasoning: 'Step 1: check forms.' }), 'Step 1: check forms.');
+  assert.equal(
+    extractReasoningText({ reasoning_details: [{ text: 'First step' }, { text: 'Second step' }] }),
+    'First step\nSecond step'
+  );
+  assert.equal(extractReasoningText({ content: 'Only reply' }), '');
+  const clipped = extractReasoningText({ reasoning: 'a'.repeat(100) }, 20);
+  assert.equal(clipped.length, 21);
+  assert.ok(clipped.endsWith('…'));
 });
