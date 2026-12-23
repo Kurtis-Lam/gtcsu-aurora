@@ -2,6 +2,8 @@ import { APP_VERSION, initInfo, refreshInfo } from './info.js';
 import './fx.js';
 import { NEWS_READ_EVENT, getLocalReads, readRevision } from './news-reads.js';
 import { API_BASE } from './api-config.js';
+import { initConsentBanner } from './consent.js';
+import { initTelemetry } from './telemetry.js';
 
 const FIREBASE_AUTH_URL = 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 const FIREBASE_FIRESTORE_URL = 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
@@ -717,6 +719,8 @@ function loadPanel() {
   mountBackground();
   mountPanel();
   mountInfo();
+  initConsentBanner();
+  initTelemetry();
 }
 
 // Cheap hint, safe to run immediately: the API host is contacted by analytics on every page.
