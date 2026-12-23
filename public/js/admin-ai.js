@@ -404,10 +404,29 @@ function messageNode(item) {
     if (assistant) head.append(make('strong', '', item.byName), make('span', '', item.askedBy ? `replying to ${item.askedBy}, ${when(item.createdAt)}` : when(item.createdAt)));
     else if (!mine) head.append(make('strong', '', item.byName));
     if (head.childElementCount) bubble.append(head);
-    if (assistant && (item.startMs || item.ms)) {
+    if (assistant && (item.startMs || item.ms || item.steps?.length || item.reasoning)) {
         const steps = make('div', 'ai-steps');
         if (item.startMs) steps.append(make('div', 'ai-step-done', `Started chat in ${duration(item.startMs)}`));
-        if (item.ms) steps.append(make('div', 'ai-step-done', `Thought for ${duration(item.ms)}`));
+        if (item.steps?.length || item.reasoning) {
+            const details = make('details', 'ai-thinking-details');
+            const summaryLabel = item.ms ? `Thought for ${duration(item.ms)}` : 'Thinking steps';
+            details.append(make('summary', 'ai-step-done ai-thinking-summary', summaryLabel));
+            if (Array.isArray(item.steps) && item.steps.length) {
+                const list = make('ul', 'ai-step-list');
+                item.steps.forEach((step) => {
+                    const li = make('li', 'ai-step-item');
+                    li.append(make('span', 'ai-step-label', String(step.label || 'Step')));
+                    if (step.detail) li.append(make('span', 'ai-step-detail', ` — ${step.detail}`));
+                    if (step.ms) li.append(make('span', 'ai-step-time', duration(step.ms)));
+                    list.append(li);
+                });
+                details.append(list);
+            }
+            if (item.reasoning) details.append(make('pre', 'ai-reasoning', String(item.reasoning)));
+            steps.append(details);
+        } else if (item.ms) {
+            steps.append(make('div', 'ai-step-done', `Thought for ${duration(item.ms)}`));
+        }
         bubble.append(steps);
     }
     bubble.append(bodyNode(item.text, item.role === 'user' ? (item.mentions || []) : []));
