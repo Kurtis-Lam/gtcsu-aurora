@@ -22,58 +22,59 @@
     left: 0;
     top: 0;
     bottom: 0;
-    width: min(264px, 82vw);
-    padding: 14px 10px 12px;
+    width: min(300px, 86vw);
+    padding: 18px 14px calc(16px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-102%);
     transition: transform .28s var(--ease);
     background: rgba(6, 14, 20, 0.97);
   }
 
   .brand {
-    gap: 10px;
-    padding: 2px 6px 12px;
+    gap: 12px;
+    padding: 4px 8px 16px;
     margin-bottom: 4px;
   }
 
   .brand img {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
   }
 
   .brand-name {
-    font-size: 1rem;
+    font-size: 1.08rem;
   }
 
   .nav-label {
-    padding: 12px 10px 4px;
-    font-size: 0.62rem;
+    padding: 16px 12px 6px;
+    font-size: 0.7rem;
   }
 
   .tab-btn {
-    padding: 8px 10px;
-    gap: 10px;
-    font-size: 0.84rem;
-    border-radius: 10px;
+    padding: 12px 14px;
+    gap: 12px;
+    font-size: 0.95rem;
+    border-radius: 12px;
+    min-height: 46px;
   }
 
   .tab-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
 
   .sidebar-foot {
-    padding-top: 10px;
-    gap: 8px;
+    padding-top: 14px;
+    gap: 10px;
   }
 
   .user-profile {
-    padding: 6px;
-    gap: 8px;
+    padding: 10px;
+    gap: 10px;
   }
 
   .user-avatar {
-    width: 30px;
-    height: 30px;
+    width: 36px;
+    height: 36px;
   }
 
   body.nav-open .sidebar {
@@ -100,33 +101,33 @@
 
 @media (max-width: 760px) {
   .main {
-    padding: 0 12px calc(44px + env(safe-area-inset-bottom, 0px));
+    padding: 0 16px calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
   .topbar {
-    margin: 0 -12px;
-    padding: 10px 12px;
-    gap: 10px;
+    margin: 0 -16px;
+    padding: 14px 16px;
+    gap: 12px;
   }
 
   .menu-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
   }
 
   .menu-btn svg {
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
   }
 
   .page-title h1 {
-    font-size: 1.15rem;
+    font-size: 1.3rem;
   }
 
   .page-sub {
-    font-size: 0.74rem;
-    margin-top: 1px;
+    font-size: 0.82rem;
+    margin-top: 2px;
   }
 
   .clock-pill {
@@ -134,67 +135,68 @@
   }
 
   .view-head {
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: 14px;
+    margin-bottom: 18px;
   }
 
   .subtabs {
-    padding: 3px;
-    border-radius: 10px;
+    padding: 4px;
+    border-radius: 12px;
   }
 
   .subtab {
-    padding: 6px 10px;
-    font-size: 0.76rem;
-    gap: 5px;
+    padding: 10px 14px;
+    font-size: 0.86rem;
+    gap: 6px;
+    min-height: 40px;
   }
 
   .card,
   .chart-card {
-    padding: 14px;
-    border-radius: 13px;
-    gap: 10px;
+    padding: 18px;
+    border-radius: 16px;
+    gap: 14px;
   }
 
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 20px;
   }
 
   .kpi-card {
-    padding: 12px 12px 10px;
-    gap: 4px;
-    border-radius: 12px;
+    padding: 16px 14px 14px;
+    gap: 6px;
+    border-radius: 14px;
   }
 
   .kpi-icon {
-    width: 30px;
-    height: 30px;
+    width: 36px;
+    height: 36px;
     margin-bottom: 2px;
-    border-radius: 9px;
+    border-radius: 10px;
   }
 
   .kpi-icon svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
 
   .kpi-title {
-    font-size: 0.65rem;
+    font-size: 0.74rem;
   }
 
   .kpi-value {
-    font-size: 1.35rem;
+    font-size: 1.55rem;
   }
 
   .kpi-subtitle {
-    font-size: 0.68rem;
+    font-size: 0.76rem;
   }
 
   .charts-grid {
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: 16px;
+    margin-bottom: 22px;
   }
 
   .charts-grid>.chart-card {
@@ -202,63 +204,65 @@
   }
 
   .chart-header {
-    margin-bottom: 10px;
-    gap: 8px;
+    margin-bottom: 14px;
+    gap: 10px;
   }
 
   .chart-title {
-    font-size: 0.92rem;
+    font-size: 1.02rem;
   }
 
   .chart-sub {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
   }
 
   .chart-canvas-container {
-    height: 210px;
+    height: 240px;
   }
 
   .chart-canvas-container.donut-container {
-    height: 220px;
+    height: 250px;
   }
 
   .chart-canvas-container.tall {
-    height: 250px;
+    height: 280px;
   }
 
   .nav-btn,
   .btn,
   .page-btn,
   .expand-btn {
-    padding: 8px 11px;
-    font-size: 0.78rem;
-    border-radius: 9px;
-    gap: 5px;
+    padding: 11px 16px;
+    font-size: 0.9rem;
+    border-radius: 11px;
+    gap: 7px;
+    min-height: 44px;
   }
 
   .dest-btn {
-    padding: 5px 10px;
-    font-size: 0.72rem;
+    padding: 9px 14px;
+    font-size: 0.82rem;
+    min-height: 38px;
   }
 
   .input-text,
   .select-input {
-    padding: 8px 11px;
-    font-size: 0.85rem;
-    border-radius: 9px;
+    padding: 12px 14px;
+    font-size: 16px;
+    border-radius: 11px;
   }
 
   .search-wrap .input-text {
-    height: 36px;
+    height: 46px;
   }
 
   .log-item {
-    padding: 8px 10px;
-    font-size: 0.78rem;
+    padding: 12px 14px;
+    font-size: 0.86rem;
   }
 
   .news-editor {
-    padding: 14px;
+    padding: 18px;
     max-height: 94dvh;
   }
 
@@ -268,18 +272,18 @@
   }
 
   .ai-layout {
-    grid-template-rows: 140px minmax(0, 1fr);
+    grid-template-rows: 150px minmax(0, 1fr);
     height: calc(100dvh - 76px);
     min-height: 460px;
   }
 
   .auth-card {
-    padding: 28px 20px 22px;
-    border-radius: 18px;
+    padding: 34px 24px 28px;
+    border-radius: 20px;
   }
 
   .auth-card h1 {
-    font-size: 1.25rem;
+    font-size: 1.4rem;
   }
 
   #admin-container.admin-grid {
@@ -293,24 +297,24 @@
 
 @media (max-width: 480px) {
   .kpi-grid {
-    gap: 8px;
+    gap: 10px;
   }
 
   .kpi-card {
-    padding: 10px 10px 9px;
+    padding: 14px 12px 12px;
   }
 
   .kpi-value {
-    font-size: 1.22rem;
+    font-size: 1.4rem;
   }
 
   .card,
   .chart-card {
-    padding: 12px;
+    padding: 16px;
   }
 
   .page-title h1 {
-    font-size: 1.05rem;
+    font-size: 1.22rem;
   }
 }
 
