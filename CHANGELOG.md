@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.20.1] - 2026-12-24
+
+### Changed
+- Reworked mobile responsive styling across the **public website** (`public/css/aurora-fx.css`, `public/panel.html`, `public/info.html`, `public/index.html`, `public/css/forms.css`) for a more compact, better-fitting phone layout: tightened navbar, slide-out drawer, safe-area-aware floating buttons, info sheet, hero section, page headers, cards, grids, forms, tables, and footer spacing.
+- Reworked mobile responsive styling across the **admin panel** (`public/css/admin-responsive.css`) to compact the slide-out sidebar, sticky top bar, view headers, sub-tabs, cards, 2-column KPI grid, chart heights, buttons, inputs, AI chat split layout, modals, and sign-in card on smaller screens.
+
 ## [5.20.0] - 2026-12-23
 
 ### Added
