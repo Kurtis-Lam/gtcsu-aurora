@@ -808,9 +808,210 @@ html.fx-lite body .team-card:hover .avatar-wrapper::after {
   }
 }
 
-/* small screens: lighter ambient layer */
+/* small screens: lighter ambient layer + compact, well-fit layout */
 @media (max-width: 768px) {
   .fx-aurora {
     opacity: 0.45;
+  }
+
+  /* Compact top bar & slide-out drawer */
+  body .navbar {
+    gap: 12px;
+    padding: 0.58rem 0.9rem;
+  }
+
+  body .nav-brand {
+    gap: 8px;
+  }
+
+  body .nav-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  body .nav-title {
+    font-size: 1rem;
+    letter-spacing: 0.04em;
+  }
+
+  body .hamburger-btn {
+    width: 22px;
+    height: 16px;
+  }
+
+  body .hamburger-btn.open span:nth-child(1) {
+    transform: translateY(7px) rotate(45deg);
+  }
+
+  body .hamburger-btn.open span:nth-child(3) {
+    transform: translateY(-7px) rotate(-45deg);
+  }
+
+  body .nav-links {
+    width: min(252px, 80vw);
+    padding: 62px 14px 18px;
+    gap: 0.35rem;
+    overflow-y: auto;
+  }
+
+  body .nav-links .nav-btn {
+    padding: 8px 12px;
+    font-size: 0.88rem;
+    border-radius: 10px;
+  }
+
+  body .nav-auth {
+    margin-top: 6px;
+    padding-top: 10px;
+  }
+
+  body .nav-auth-btn {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  /* Compact floating controls with safe-area support */
+  body .info-toggle {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    width: 34px;
+    height: 34px;
+  }
+
+  body .info-toggle svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  body .lang-toggle {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
+    padding: 6px 11px;
+    gap: 5px;
+    font-size: 0.74rem;
+  }
+
+  /* Compact shared page chrome & typography */
+  body .page-container {
+    padding: 76px 14px calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body .header-section {
+    margin-bottom: 24px;
+  }
+
+  body .page-subtitle {
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    margin-bottom: 6px;
+  }
+
+  body .page-title {
+    font-size: clamp(1.5rem, 6.8vw, 2rem);
+    line-height: 1.2;
+    margin-bottom: 8px;
+  }
+
+  body .page-description,
+  body .page-desc {
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+
+  body .section-block {
+    margin-bottom: 26px;
+  }
+
+  body .section-heading {
+    font-size: 1.06rem;
+    margin-bottom: 12px;
+    gap: 10px;
+  }
+
+  body footer {
+    padding: 0 14px calc(58px + env(safe-area-inset-bottom, 0px));
+    font-size: 0.7rem;
+    line-height: 1.45;
+  }
+
+  /* Compact cards, grids, and expandable items */
+  body :is(.glass-card, .glass-panel, .act-card, .offer-card, .month-card, .news-card, .disclaimer-card, .perk-card) {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  body .act-card {
+    margin-bottom: 10px;
+  }
+
+  body :is(.card-grid, .offers-grid, .schedule-grid, .feedback-grid, .team-grid, .perks-grid) {
+    gap: 10px;
+  }
+
+  body :is(.act-title, .offer-title, .month-title, .perk-name, .panel-title) {
+    font-size: 0.98rem;
+    margin-bottom: 5px;
+  }
+
+  body :is(.act-brief, .offer-brief, .event-item, .act-content, .details-content, .perk-offer) {
+    font-size: 0.83rem;
+    line-height: 1.48;
+  }
+
+  body :is(.act-toggle, .expand-indicator) {
+    margin-top: 8px;
+    font-size: 0.75rem;
+  }
+
+  body .month-header {
+    margin-bottom: 7px;
+  }
+
+  body .event-item {
+    padding: 3px 0;
+  }
+
+  /* Compact forms & tables */
+  body .form-group {
+    margin-bottom: 12px;
+  }
+
+  body :is(.form-input, .form-textarea) {
+    padding: 9px 11px;
+    font-size: 0.88rem;
+    border-radius: 10px;
+  }
+
+  body .submit-btn {
+    padding: 10px 16px;
+    font-size: 0.86rem;
+  }
+
+  body .financial-table :is(th, td) {
+    padding: 8px 9px;
+    font-size: 0.78rem;
+  }
+
+  body .not-found-card {
+    padding: 24px 18px;
+    border-radius: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  body .page-container {
+    padding: 70px 12px calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body :is(.glass-card, .glass-panel, .act-card, .offer-card, .month-card, .news-card, .disclaimer-card, .perk-card) {
+    padding: 12px;
+  }
+
+  body .page-title {
+    font-size: clamp(1.4rem, 6.5vw, 1.75rem);
+  }
+
+  body .section-heading {
+    font-size: 1rem;
   }
 }
