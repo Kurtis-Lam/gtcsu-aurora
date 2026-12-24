@@ -85,7 +85,7 @@
   body.is-loaded .info-toggle:hover { border-color:rgba(127,233,240,0.8); background:rgba(18,42,50,0.85); box-shadow:0 0 16px rgba(46,230,184,0.3); transform:translateY(-2px); }
   .info-toggle:focus-visible, .lang-toggle:focus-visible { outline:2px solid #7fe9f0; outline-offset:2px; }
   @media (max-width: 768px) {
-    .info-toggle { bottom:calc(12px + env(safe-area-inset-bottom, 0px)); left:12px; width:34px; height:34px; }
+    .info-toggle { bottom:calc(16px + env(safe-area-inset-bottom, 0px)); left:16px; width:44px; height:44px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .info-toggle { transition:none !important; opacity:1 !important; transform:none !important; pointer-events:auto !important; }
@@ -178,11 +178,11 @@
   .nav-btn[data-page="news.html"] { position:relative; }
   .nav-btn[data-page="news.html"] .news-unread-dot { position:absolute; margin:0; top:5px; right:7px; }
   @media (max-width: 768px) {
-    .nav-auth { width:100%; margin:6px 0 0; padding-top:10px; border-top:1px solid rgba(127,233,240,0.15); }
+    .nav-auth { width:100%; margin:12px 0 0; padding-top:16px; border-top:1px solid rgba(127,233,240,0.15); }
     .nav-user { width:100%; justify-content:space-between; }
     .nav-dropdown { width:100%; }
     .nav-dropdown-menu {
-      position:static; min-width:0; margin:0 0 0 10px; padding:0 6px;
+      position:static; min-width:0; margin:0 0 0 14px; padding:0 10px;
       background:none; border:0; border-left:1px solid rgba(127,233,240,.25); border-radius:0; box-shadow:none;
       transform:none; transform-origin:top left;
       max-height:0; overflow:hidden; opacity:0; visibility:hidden; pointer-events:none;
@@ -190,9 +190,10 @@
     }
     .nav-dropdown-menu::before, .nav-dropdown-menu::after { display:none; }
     .nav-dropdown.open .nav-dropdown-menu {
-      max-height:300px; padding:2px 6px; opacity:1; visibility:visible; pointer-events:auto;
+      max-height:420px; padding:6px 10px; opacity:1; visibility:visible; pointer-events:auto;
       transition:max-height .6s var(--dd-ease), opacity .35s ease .05s, padding .4s var(--dd-ease), visibility 0s;
     }
+    .nav-dropdown-menu .nav-btn { padding:12px 14px; font-size:0.98rem; }
     .nav-dropdown-toggle { width:100%; justify-content:space-between; text-align:left; }
   }
 </style>
