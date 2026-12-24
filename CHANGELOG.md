@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.20.2] - 2026-12-24
+
+### Changed
+- Public website: phone layout made more comfortable and touch-friendly across `public/css/aurora-fx.css`, `public/panel.html`, `public/info.html`, `public/index.html`, and `public/css/forms.css` (bigger navbar and drawer items, 44px+ floating buttons and sheet close button, roomier page padding, cards, typography, forms with 16px inputs to prevent iOS zoom, info sheet, home hero, and footer).
+- Admin panel: comfortable mobile layout in `public/css/admin-responsive.css` (larger sidebar tabs, 44px menu button, roomier top bar, cards, KPI tiles, charts, buttons, 16px inputs, sub-tabs, and sign-in card).
+
 ## [5.20.1] - 2026-12-24
 
 ### Changed
