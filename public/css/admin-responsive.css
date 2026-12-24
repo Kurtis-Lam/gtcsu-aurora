@@ -22,10 +22,58 @@
     left: 0;
     top: 0;
     bottom: 0;
-    width: min(300px, 86vw);
+    width: min(264px, 82vw);
+    padding: 14px 10px 12px;
     transform: translateX(-102%);
     transition: transform .28s var(--ease);
     background: rgba(6, 14, 20, 0.97);
+  }
+
+  .brand {
+    gap: 10px;
+    padding: 2px 6px 12px;
+    margin-bottom: 4px;
+  }
+
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .nav-label {
+    padding: 12px 10px 4px;
+    font-size: 0.62rem;
+  }
+
+  .tab-btn {
+    padding: 8px 10px;
+    gap: 10px;
+    font-size: 0.84rem;
+    border-radius: 10px;
+  }
+
+  .tab-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .sidebar-foot {
+    padding-top: 10px;
+    gap: 8px;
+  }
+
+  .user-profile {
+    padding: 6px;
+    gap: 8px;
+  }
+
+  .user-avatar {
+    width: 30px;
+    height: 30px;
   }
 
   body.nav-open .sidebar {
@@ -51,21 +99,187 @@
 }
 
 @media (max-width: 760px) {
-  .charts-grid>.chart-card {
-    grid-column: 1 / -1;
+  .main {
+    padding: 0 12px calc(44px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .topbar {
+    margin: 0 -12px;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .menu-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .menu-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .page-title h1 {
+    font-size: 1.15rem;
+  }
+
+  .page-sub {
+    font-size: 0.74rem;
+    margin-top: 1px;
   }
 
   .clock-pill {
     display: none;
   }
 
-  .page-title h1 {
-    font-size: 1.3rem;
+  .view-head {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .subtabs {
+    padding: 3px;
+    border-radius: 10px;
+  }
+
+  .subtab {
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+
+  .card,
+  .chart-card {
+    padding: 14px;
+    border-radius: 13px;
+    gap: 10px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .kpi-card {
+    padding: 12px 12px 10px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+
+  .kpi-icon {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 2px;
+    border-radius: 9px;
+  }
+
+  .kpi-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .kpi-title {
+    font-size: 0.65rem;
+  }
+
+  .kpi-value {
+    font-size: 1.35rem;
+  }
+
+  .kpi-subtitle {
+    font-size: 0.68rem;
+  }
+
+  .charts-grid {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .charts-grid>.chart-card {
+    grid-column: 1 / -1;
+  }
+
+  .chart-header {
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  .chart-title {
+    font-size: 0.92rem;
+  }
+
+  .chart-sub {
+    font-size: 0.72rem;
+  }
+
+  .chart-canvas-container {
+    height: 210px;
+  }
+
+  .chart-canvas-container.donut-container {
+    height: 220px;
+  }
+
+  .chart-canvas-container.tall {
+    height: 250px;
+  }
+
+  .nav-btn,
+  .btn,
+  .page-btn,
+  .expand-btn {
+    padding: 8px 11px;
+    font-size: 0.78rem;
+    border-radius: 9px;
+    gap: 5px;
+  }
+
+  .dest-btn {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
+
+  .input-text,
+  .select-input {
+    padding: 8px 11px;
+    font-size: 0.85rem;
+    border-radius: 9px;
+  }
+
+  .search-wrap .input-text {
+    height: 36px;
+  }
+
+  .log-item {
+    padding: 8px 10px;
+    font-size: 0.78rem;
   }
 
   .news-editor {
-    padding: 18px;
-    max-height: 94vh;
+    padding: 14px;
+    max-height: 94dvh;
+  }
+
+  .fm-resp-dialog {
+    width: 98vw;
+    height: 95dvh;
+  }
+
+  .ai-layout {
+    grid-template-rows: 140px minmax(0, 1fr);
+    height: calc(100dvh - 76px);
+    min-height: 460px;
+  }
+
+  .auth-card {
+    padding: 28px 20px 22px;
+    border-radius: 18px;
+  }
+
+  .auth-card h1 {
+    font-size: 1.25rem;
   }
 
   #admin-container.admin-grid {
@@ -73,23 +287,30 @@
   }
 
   .boot-pct {
-    font-size: 3rem;
+    font-size: 2.6rem;
   }
 }
 
 @media (max-width: 480px) {
   .kpi-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: 8px;
+  }
+
+  .kpi-card {
+    padding: 10px 10px 9px;
   }
 
   .kpi-value {
-    font-size: 1.5rem;
+    font-size: 1.22rem;
   }
 
   .card,
   .chart-card {
-    padding: 16px;
+    padding: 12px;
+  }
+
+  .page-title h1 {
+    font-size: 1.05rem;
   }
 }
 
