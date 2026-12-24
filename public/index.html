@@ -493,10 +493,16 @@
   }
 
   @media (max-width: 520px) {
-    .logo { font-size: clamp(3.2rem, 20vw, 5.5rem); }
-    .council {
-      font-size: clamp(1.2rem, 2.5vw, 1.8rem);
-    }
+    .wrap { padding: 72px 16px 64px; }
+    .logo { margin: 16px 0 12px; font-size: clamp(3rem, 18vw, 4.8rem); }
+    .logo .logo-img { width: clamp(13rem, 72vw, 21rem); }
+    .council { font-size: 0.92rem; letter-spacing: 0.12em; }
+    .quote { font-size: 1.05rem; line-height: 1.55; margin: 10px 0 20px; }
+    .divider { height: 28px; margin-bottom: 20px; }
+    .cta { padding: 10px 20px; gap: 8px; font-size: 0.88rem; }
+    .cta svg { width: 18px; height: 18px; }
+    .cta .handle { font-size: 0.82rem; }
+    footer { padding: 0 16px calc(58px + env(safe-area-inset-bottom, 0px)); font-size: 0.7rem; }
   }
 </style>
 </head>
