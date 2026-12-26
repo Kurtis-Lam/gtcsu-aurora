@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.20.3] - 2026-12-26
+
+### Fixed
+- Fixed the search input in the Admin Panel page activity logs modal (`#logs-search` in `public/js/admin-analytics.js`) by binding an `input` event listener that resets pagination to page 1 and re-renders the filtered logs.
+
 ## [5.20.2] - 2026-12-24
 
 ### Changed
