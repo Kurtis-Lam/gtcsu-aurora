@@ -653,6 +653,7 @@ export function initAdminAnalytics({ db, auth, getCurrentUser, getFirstLoads }) 
     const closeModalBtn = $('close-modal-btn');
     const prevPageBtn = $('prev-page-btn');
     const nextPageBtn = $('next-page-btn');
+    const searchInput = $('logs-search');
 
     openCardBtn?.addEventListener('click', () => {
       logsModal?.classList.remove('hidden');
@@ -668,6 +669,10 @@ export function initAdminAnalytics({ db, auth, getCurrentUser, getFirstLoads }) 
     closeModalBtn?.addEventListener('click', () => logsModal?.classList.add('hidden'));
     logsModal?.addEventListener('click', event => {
       if (event.target === logsModal) logsModal.classList.add('hidden');
+    });
+    searchInput?.addEventListener('input', () => {
+      currentPage = 1;
+      renderLogsModal();
     });
     prevPageBtn?.addEventListener('click', () => {
       if (currentPage > 1) { currentPage -= 1; renderLogsModal(); }
