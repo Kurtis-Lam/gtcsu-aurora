@@ -67,12 +67,17 @@
     </section>
 
     <!-- 2. Loading Gate -->
-    <section id="ai-loading-gate" class="ai-gate hidden">
-      <img src="assets/aurora-logo.png" alt="Aurora Logo" class="ai-gate-logo">
+    <section id="ai-loading-gate" class="ai-gate ai-loading-gate hidden" role="status" aria-live="polite">
+      <div class="ai-loader-emblem" aria-hidden="true">
+        <span class="ai-loader-ring ai-loader-ring-outer"></span>
+        <span class="ai-loader-ring ai-loader-ring-inner"></span>
+        <img src="assets/aurora-logo.png" alt="" class="ai-gate-logo">
+      </div>
       <h2 class="i18n" data-en="Loading Aurora AI…" data-zh="正在載入 Aurora AI…">Loading Aurora AI…</h2>
       <p class="i18n" data-en="Verifying your school account and syncing your saved conversations." data-zh="正在驗證學校帳戶並同步你的對話紀錄。">
         Verifying your school account and syncing your saved conversations.
       </p>
+      <div class="ai-loader-bar" aria-hidden="true"><span></span></div>
     </section>
 
     <!-- 3. Mandatory Terms of Use Gate -->
@@ -164,7 +169,6 @@
           <div id="ai-header-actions" class="ai-header-actions hidden">
             <button id="ai-header-pin" class="ai-icon-btn" type="button" title="Pin chat" aria-label="Pin chat"></button>
             <button id="ai-header-rename" class="ai-icon-btn" type="button" title="Rename chat" aria-label="Rename chat"></button>
-            <button id="ai-header-delete" class="ai-icon-btn danger" type="button" title="Delete chat" aria-label="Delete chat"></button>
           </div>
         </div>
 
