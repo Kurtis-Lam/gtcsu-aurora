@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { body } from '../http.js';
 import { route } from '../route.js';
-import { verifiedAdmin, hasPanel, isAdministrator } from '../auth.js';
+import { authenticateAiBetaUser, isAdministrator } from '../auth.js';
 import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
@@ -12,8 +12,13 @@ import { recordSystemEvent } from '../telemetry-store.js';
 import { knowledgeForQuery, scopeRefusal, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
 
 const CHATS = 'aiBetaChats';
+const TERMS_COLLECTION = 'aiBetaTerms';
+export const AI_BETA_TERMS_VERSION = '2026-12-v1';
 const MAX_TURNS = 12;
+const MAX_TURNS_PER_CHAT = 100;
+const MAX_CHATS_PER_USER = 100;
 const MAX_MESSAGE = 1000;
+const MAX_TITLE = 80;
 const LIVE_CACHE_MS = 60 * 1000;
 const NEWS_LIMIT = 8;
 const FORM_LIMIT = 16;
@@ -29,6 +34,43 @@ const CHAT_ID = /^[A-Za-z0-9]{20}$/;
 const MESSAGE_ID = /^[A-Za-z0-9]{20}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const liveCache = new Map();
+
+export function sanitizeChatTitle(value) {
+    return String(value ?? '')
+        .replace(/[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, MAX_TITLE);
+}
+
+export function sortUserChats(list) {
+    return [...list].sort((a, b) => {
+        const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+        if (pinDiff !== 0) return pinDiff;
+        if (a.pinned && b.pinned) {
+            const pinnedDiff = (Number(b.pinnedAt) || Number(b.updatedAt) || 0) - (Number(a.pinnedAt) || Number(a.updatedAt) || 0);
+            if (pinnedDiff !== 0) return pinnedDiff;
+        }
+        return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+    });
+}
+
+export function publicMessageView(item) {
+    const clean = {
+        id: item.id,
+        role: item.role,
+        text: item.text,
+        byName: item.byName,
+        byEmail: item.byEmail,
+        byPhoto: item.byPhoto,
+        askedBy: item.askedBy,
+        createdAt: item.createdAt
+    };
+    if (item.ms) clean.ms = item.ms;
+    if (item.startMs) clean.startMs = item.startMs;
+    if (item.stopped) clean.stopped = true;
+    return clean;
+}
 
 const hkt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', dateStyle: 'medium', timeStyle: 'short' }) + ' HKT';
 const clip = (value, max) => String(value ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
@@ -116,7 +158,7 @@ async function liveContext(db, query) {
     return text;
 }
 
-const systemPrompt = (live, history) => `You are Aurora AI, the helper for students on the Aurora website (the 2026-2027 Student Union of G.T. (Ellen Yeung) College). Right now you are in a private beta test, but answer exactly as you would answer a student.
+const systemPrompt = (live, history) => `You are Aurora AI (Beta), the helper for students on the Aurora website (the 2026-2027 Student Union of G.T. (Ellen Yeung) College).
 Today is ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong' })} Hong Kong time.
 
 YOUR ONLY JOB
@@ -274,25 +316,86 @@ async function writeTitle(db, chat, title) {
     });
 }
 
-async function beginChat({ key, db, chat, existing, caller, payload }) {
+async function getTermsStatus(db, uid) {
+    const snap = await db.collection(TERMS_COLLECTION).doc(String(uid)).get();
+    const data = snap.exists ? snap.data() : null;
+    const accepted = Boolean(data && data.version === AI_BETA_TERMS_VERSION && data.accepted === true);
+    return {
+        accepted,
+        version: AI_BETA_TERMS_VERSION,
+        acceptedAtMs: accepted ? (Number(data.acceptedAtMs) || millis(data.acceptedAt) || null) : null
+    };
+}
+
+function ownsChat(data, caller) {
+    if (!data || !caller) return false;
+    if (data.ownerUid) return data.ownerUid === caller.uid;
+    return String(data.createdByEmail || '').toLowerCase() === String(caller.email || '').toLowerCase();
+}
+
+function canReadChat(data, caller, isAdminView) {
+    if (!data) return false;
+    if (isAdminView) return true;
+    return ownsChat(data, caller) && data.deletedByUser !== true;
+}
+
+function canMutateChat(data, caller, isAdminView) {
+    if (!data) return false;
+    if (isAdminView) return ownsChat(data, caller) || isAdministrator(caller);
+    return ownsChat(data, caller) && data.deletedByUser !== true;
+}
+
+async function listUserChats(chats, caller) {
+    const snapshot = await chats.where('ownerUid', '==', caller.uid).limit(200).get();
+    const active = rows(snapshot).filter((chat) => chat.deletedByUser !== true);
+    return sortUserChats(active).slice(0, MAX_CHATS_PER_USER);
+}
+
+async function beginChat({ db, chats, chat, existing, caller, payload, isAdminView }) {
     const message = typeof payload.text === 'string' ? payload.text.trim() : '';
     if (!message || message.length > MAX_MESSAGE) throw new Reject(400, 'Write a message of up to 1000 characters.');
-    const quota = await takeRateLimit(db, RATE_LIMITS.aiBeta, String(caller.uid));
-    if (!quota.allowed) throw new Reject(429, 'Too many messages. Wait a moment and try again.');
+    if (existing && (Number(existing.data()?.turns) || 0) >= MAX_TURNS_PER_CHAT) {
+        throw new Reject(400, 'This chat has reached the maximum length. Please start a new chat.');
+    }
+    if (!existing && !isAdminView) {
+        const activeChats = await listUserChats(chats, caller);
+        if (activeChats.length >= MAX_CHATS_PER_USER) {
+            throw new Reject(400, `You can have up to ${MAX_CHATS_PER_USER} active chats. Delete an old chat to start a new one.`);
+        }
+    }
+
+    const burst = await takeRateLimit(db, RATE_LIMITS.aiBeta, String(caller.uid));
+    if (!burst.allowed) throw new Reject(429, 'Too many messages. Wait a moment and try again.');
+    if (!isAdminView) {
+        const daily = await takeRateLimit(db, RATE_LIMITS.aiBetaDaily, String(caller.uid));
+        if (!daily.allowed) throw new Reject(429, 'You have reached today\'s message limit for Aurora AI (Beta). Please try again tomorrow.');
+    }
 
     const name = caller.name || caller.email;
     const photo = typeof caller.picture === 'string' && caller.picture.startsWith('https://') ? caller.picture.slice(0, 500) : '';
     const now = Date.now();
+    const initialTitle = sanitizeChatTitle(message) || 'New chat';
     await chat.set({
         updatedAt: now,
         turns: FieldValue.increment(1),
-        ...(!existing && { title: message.slice(0, 80), titled: false, createdByName: name, createdByEmail: caller.email })
+        ...(!existing && {
+            ownerUid: caller.uid,
+            title: initialTitle,
+            titled: false,
+            pinned: false,
+            pinnedAt: null,
+            deletedByUser: false,
+            source: isAdminView ? 'admin' : 'web',
+            createdAt: now,
+            createdByName: name,
+            createdByEmail: caller.email
+        })
     }, { merge: true });
     const sent = await chat.collection('messages').add({
-        role: 'user', text: message, byName: name, byEmail: caller.email, byPhoto: photo, createdAt: now
+        role: 'user', text: message, byName: name, byEmail: caller.email, byUid: caller.uid, byPhoto: photo, createdAt: now
     });
 
-    const title = existing ? existing.data().title : message.slice(0, 80);
+    const title = existing ? existing.data().title : initialTitle;
     return { chatId: chat.id, messageId: sent.id, title };
 }
 
@@ -463,47 +566,142 @@ async function answerMessage({ key, db, chat, caller, payload }) {
 export default route({
     methods: ['GET', 'POST'],
     appCheck: true,
-    auth: { resolve: ({ token }) => verifiedAdmin(token), error: 'You do not have access to Aurora AI (Beta).' }
+    auth: { resolve: ({ token }) => authenticateAiBetaUser(token), error: 'Please sign in with your school account (@gtcollege.edu.hk) to use Aurora AI (Beta).' }
 }, async function handler(req, res, { requireAuth }) {
     try {
-        const caller = await requireAuth();
-        if (!caller) return;
-        if (!hasPanel(caller, 'ai')) return res.status(403).json({ error: 'You do not have access to Aurora AI (Beta).' });
+        const identity = await requireAuth();
+        if (!identity) return;
+        const caller = identity.decoded;
         const { db } = getServices();
         const chats = db.collection(CHATS);
+
+        const reqScope = req.method === 'GET' ? req.query?.scope : body(req).scope;
+        const isAdminView = Boolean(identity.admin && reqScope === 'admin');
+        if (reqScope === 'admin' && !identity.admin) {
+            return res.status(403).json({ error: 'You do not have access to the admin conversation view.' });
+        }
 
         if (req.method === 'GET') {
             const since = Math.max(0, Number(req.query?.since) || 0);
             const chatId = String(req.query?.chat || '');
+            const terms = isAdminView ? { accepted: true, version: AI_BETA_TERMS_VERSION, acceptedAtMs: null } : await getTermsStatus(db, caller.uid);
+
+            if (!isAdminView && !terms.accepted) {
+                return res.status(200).json({
+                    terms,
+                    chats: [],
+                    messages: chatId ? [] : {},
+                    limit: PRELOAD_MESSAGES
+                });
+            }
+
             if (req.query?.preload) {
-                const snapshot = await chats.orderBy('updatedAt', 'desc').limit(50).get();
-                const list = rows(snapshot);
-                const entries = await Promise.all(list.slice(0, PRELOAD_CHATS).map(async (chat) =>
-                    [chat.id, await readMessages(chats.doc(chat.id), 0, PRELOAD_MESSAGES)]));
-                return res.status(200).json({ chats: list, messages: Object.fromEntries(entries), limit: PRELOAD_MESSAGES });
+                const list = isAdminView
+                    ? rows(await chats.orderBy('updatedAt', 'desc').limit(100).get())
+                    : await listUserChats(chats, caller);
+                const entries = await Promise.all(list.slice(0, PRELOAD_CHATS).map(async (chat) => {
+                    const msgs = await readMessages(chats.doc(chat.id), 0, PRELOAD_MESSAGES);
+                    return [chat.id, isAdminView ? msgs : msgs.map(publicMessageView)];
+                }));
+                return res.status(200).json({ terms, chats: list, messages: Object.fromEntries(entries), limit: PRELOAD_MESSAGES });
             }
+
             if (!chatId) {
-                const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(50).get();
-                return res.status(200).json({ chats: rows(snapshot) });
+                if (isAdminView) {
+                    const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(100).get();
+                    return res.status(200).json({ terms, chats: rows(snapshot) });
+                }
+                const list = await listUserChats(chats, caller);
+                return res.status(200).json({ terms, chats: list });
             }
+
             if (!CHAT_ID.test(chatId)) return res.status(400).json({ error: 'Unknown chat.' });
-            return res.status(200).json({ messages: await readMessages(chats.doc(chatId), since, 200) });
+            const chatSnap = await chats.doc(chatId).get();
+            if (!chatSnap.exists || !canReadChat(chatSnap.data(), caller, isAdminView)) {
+                return res.status(404).json({ error: 'Chat not found.' });
+            }
+            const msgs = await readMessages(chats.doc(chatId), since, 200);
+            return res.status(200).json({ terms, messages: isAdminView ? msgs : msgs.map(publicMessageView) });
         }
 
         const payload = body(req);
+
+        if (payload.action === 'accept-terms') {
+            const manageQuota = await takeRateLimit(db, RATE_LIMITS.aiBetaManage, String(caller.uid));
+            if (!manageQuota.allowed) return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+            if (payload.accepted !== true || payload.version !== AI_BETA_TERMS_VERSION) {
+                return res.status(400).json({ error: 'Please read and accept the current Aurora AI (Beta) Terms of Use.' });
+            }
+            const now = Date.now();
+            await db.collection(TERMS_COLLECTION).doc(String(caller.uid)).set({
+                uid: caller.uid,
+                email: caller.email,
+                name: caller.name || caller.email,
+                version: AI_BETA_TERMS_VERSION,
+                accepted: true,
+                acceptedAt: FieldValue.serverTimestamp(),
+                acceptedAtMs: now
+            }, { merge: true });
+            return res.status(200).json({
+                ok: true,
+                terms: { accepted: true, version: AI_BETA_TERMS_VERSION, acceptedAtMs: now }
+            });
+        }
+
+        if (!isAdminView) {
+            const terms = await getTermsStatus(db, caller.uid);
+            if (!terms.accepted) {
+                return res.status(403).json({
+                    error: 'Please accept the Aurora AI (Beta) Terms of Use before using Aurora AI.',
+                    code: 'TERMS_REQUIRED',
+                    termsVersion: AI_BETA_TERMS_VERSION
+                });
+            }
+        }
+
         const chatId = String(payload.chatId || '');
         if (chatId && !CHAT_ID.test(chatId)) return res.status(400).json({ error: 'Unknown chat.' });
         const chat = chatId ? chats.doc(chatId) : chats.doc();
         const existing = chatId ? await chat.get() : null;
-        if (existing && !existing.exists) return res.status(404).json({ error: 'This chat was deleted.' });
+        if (existing && (!existing.exists || (!isAdminView && existing.data().deletedByUser === true))) {
+            return res.status(404).json({ error: 'This chat was deleted.' });
+        }
+        if (existing && !canMutateChat(existing.data(), caller, isAdminView)) {
+            return res.status(403).json({ error: 'You do not have permission to modify this chat.' });
+        }
+
+        if (payload.action === 'rename') {
+            if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
+            const manageQuota = await takeRateLimit(db, RATE_LIMITS.aiBetaManage, String(caller.uid));
+            if (!manageQuota.allowed) return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+            const title = sanitizeChatTitle(payload.title);
+            if (!title) return res.status(400).json({ error: 'Enter a chat title of 1 to 80 characters.' });
+            await chat.update({ title, titled: true });
+            return res.status(200).json({ ok: true, chatId: chat.id, title });
+        }
+
+        if (payload.action === 'pin') {
+            if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
+            const manageQuota = await takeRateLimit(db, RATE_LIMITS.aiBetaManage, String(caller.uid));
+            if (!manageQuota.allowed) return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+            if (typeof payload.pinned !== 'boolean') return res.status(400).json({ error: 'Invalid pin state.' });
+            const pinned = payload.pinned;
+            const pinnedAt = pinned ? Date.now() : null;
+            await chat.update({ pinned, pinnedAt });
+            return res.status(200).json({ ok: true, chatId: chat.id, pinned, pinnedAt });
+        }
 
         if (payload.action === 'delete') {
             if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
-            if (existing.data().createdByEmail !== caller.email && !isAdministrator(caller)) {
-                return res.status(403).json({ error: 'Only the person who started this chat or an administrator can delete it.' });
+            const manageQuota = await takeRateLimit(db, RATE_LIMITS.aiBetaManage, String(caller.uid));
+            if (!manageQuota.allowed) return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+            if (isAdminView && isAdministrator(caller)) {
+                await db.recursiveDelete(chat);
+                return res.status(200).json({ ok: true, hardDeleted: true });
             }
-            await db.recursiveDelete(chat);
-            return res.status(200).json({ ok: true });
+            // Soft-delete for students so conversations remain readable by admins for misuse tracing.
+            await chat.update({ deletedByUser: true, deletedAt: Date.now(), pinned: false, pinnedAt: null });
+            return res.status(200).json({ ok: true, hardDeleted: false });
         }
 
         if (payload.action === 'stop') {
@@ -524,7 +722,7 @@ export default route({
             return res.status(200).json(await answerMessage({ key, db, chat, caller, payload }));
         }
 
-        const begun = await beginChat({ key, db, chat, existing, caller, payload });
+        const begun = await beginChat({ db, chats, chat, existing, caller, payload, isAdminView });
         if (payload.action === 'start') return res.status(200).json(begun);
         return res.status(200).json(await answerMessage({
             key, db, chat: chats.doc(begun.chatId), caller,
