@@ -30,8 +30,6 @@ const I18N = {
     pin: 'Pin chat',
     unpin: 'Unpin chat',
     rename: 'Rename chat',
-    del: 'Delete chat',
-    confirmDelete: (title) => `Remove "${title}" from your chat list?`,
     acceptedOn: (date) => `You accepted version ${TERMS_VERSION} on ${date}.`,
     acceptedCurrent: `You have accepted version ${TERMS_VERSION}.`,
     suggestions: [
@@ -56,8 +54,6 @@ const I18N = {
     pin: '置頂對話',
     unpin: '取消置頂',
     rename: '重新命名',
-    del: '刪除對話',
-    confirmDelete: (title) => `確定要從列表中移除「${title}」嗎？`,
     acceptedOn: (date) => `你已於 ${date} 同意版本 ${TERMS_VERSION}。`,
     acceptedCurrent: `你已同意版本 ${TERMS_VERSION}。`,
     suggestions: [
@@ -71,7 +67,6 @@ const I18N = {
 
 const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
 const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
 
 let currentUser = null;
 let termsAccepted = false;
@@ -216,11 +211,6 @@ function renderHeader() {
   renameBtn.innerHTML = ICON_EDIT;
   renameBtn.title = t().rename;
   renameBtn.setAttribute('aria-label', t().rename);
-
-  const delBtn = $('ai-header-delete');
-  delBtn.innerHTML = ICON_TRASH;
-  delBtn.title = t().del;
-  delBtn.setAttribute('aria-label', t().del);
 }
 
 function chatRowNode(chat) {
@@ -259,17 +249,7 @@ function chatRowNode(chat) {
     openRenameModal(chat.id);
   });
 
-  const delBtn = make('button', 'ai-icon-btn danger');
-  delBtn.type = 'button';
-  delBtn.innerHTML = ICON_TRASH;
-  delBtn.title = t().del;
-  delBtn.setAttribute('aria-label', t().del);
-  delBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    deleteChat(chat.id);
-  });
-
-  actions.append(pinBtn, renameBtn, delBtn);
+  actions.append(pinBtn, renameBtn);
   row.append(openBtn, actions);
   return row;
 }
@@ -546,24 +526,6 @@ async function submitRename(event) {
   }
 }
 
-async function deleteChat(id) {
-  const chat = chats.get(id);
-  if (!chat) return;
-  if (!window.confirm(t().confirmDelete(chat.title || t().newChat))) return;
-  try {
-    await apiCall('', { action: 'delete', chatId: id });
-    chats.delete(id);
-    store.delete(id);
-    partial.delete(id);
-    if (activeId === id) activeId = '';
-    renderChats();
-    renderMessages();
-    saveCache();
-  } catch (err) {
-    showError(err.message);
-  }
-}
-
 const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
 
 function refreshSoon(chatId) {
@@ -788,7 +750,6 @@ function wireEvents() {
 
   $('ai-header-pin').addEventListener('click', () => { if (activeId) togglePin(activeId); });
   $('ai-header-rename').addEventListener('click', () => { if (activeId) openRenameModal(activeId); });
-  $('ai-header-delete').addEventListener('click', () => { if (activeId) deleteChat(activeId); });
 
   $('ai-rename-form').addEventListener('submit', submitRename);
   $('ai-rename-cancel').addEventListener('click', closeRenameModal);
