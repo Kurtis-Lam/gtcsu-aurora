@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.23.2] - 2026-12-27
+
+### Removed
+- Removed the **Aurora AI (Beta)** loading gate screen and its unused animations so returning signed-in users immediately see the chat workspace while conversations sync in the background (`public/ai.html`, `public/js/ai-page.js`, `public/css/ai.css`).
+
 ## [5.23.1] - 2026-12-27
 
 ### Changed
