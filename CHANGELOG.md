@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.22.2] - 2026-12-27
+
+### Added
+- Added an animated Aurora loading screen (`public/ai.html`, `public/css/ai.css`) with dual rotating glow rings, floating logo, and shimmer progress bar (respecting `prefers-reduced-motion`).
+
+### Changed
+- Disabled chat deletion for students in both the public **Aurora AI (Beta)** UI (`public/ai.html`, `public/js/ai-page.js`) and server-side API (`api/_lib/handlers/ai-beta.js`, returning HTTP 403 for non-admin delete requests).
+- Shifted the public Aurora AI composer bar left and widened right-side clearance on desktop (`padding-left: 16px`, `padding-right: 176px` in `public/css/ai.css`) so it does not overlap the floating language switch button.
+
 ## [5.22.1] - 2026-12-27
 
 ### Fixed
