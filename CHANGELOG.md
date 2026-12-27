@@ -1,5 +1,11 @@
 # Changelog
 
+## [6.0.0] - 2026-12-27
+
+### Changed
+- Replaced the single `OPENROUTER_API_KEY` environment variable with a newline-separated `AI_KEY` environment variable supporting **OpenRouter**, **Gemini**, and **OpenAI** API keys with sequential fallback (first key, then second, third, etc.) across Aurora AI (Admin), Aurora AI (Beta), feedback moderation, and status checks (`api/_lib/ai-model.js`, `api/_lib/handlers/ai-main.js`, `api/_lib/handlers/ai-beta.js`, `api/_lib/handlers/feedback.js`, `api/_lib/status.js`, `public/js/admin-status.js`).
+- Added unit tests for provider detection, `AI_KEY` parsing, per-provider default model selection, and fallback execution (`tests/ai-model.test.mjs`).
+
 ## [5.23.3] - 2026-12-27
 
 ### Changed
