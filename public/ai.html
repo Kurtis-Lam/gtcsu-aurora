@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
     rel="stylesheet">
 </head>
 
@@ -143,67 +143,134 @@
     </section>
 
     <!-- 4. Chat Workspace -->
-    <section id="ai-workspace" class="ai-shell hidden" aria-label="Aurora AI Beta Chat">
+    <section id="ai-workspace" class="ai-shell is-welcome hidden" aria-label="Aurora AI Beta Chat">
       <div id="ai-drawer-overlay" class="ai-drawer-overlay"></div>
 
       <aside id="ai-sidebar" class="ai-sidebar" aria-label="Conversations">
-        <div class="ai-sidebar-top">
-          <button id="ai-new-chat" class="ai-btn primary sm ai-new-btn" type="button">
-            <span class="i18n" data-en="+ New chat" data-zh="+ 新對話">+ New chat</span>
+        <div class="ai-sidebar-brand-row">
+          <button id="ai-sidebar-toggle" class="ai-sidebar-icon-btn" type="button" aria-label="Toggle sidebar" title="Toggle sidebar">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <path d="M9 3v18" />
+            </svg>
           </button>
+          <span class="ai-sidebar-brand">Aurora</span>
           <button id="ai-sidebar-close" class="ai-sidebar-close" type="button" aria-label="Close sidebar">×</button>
         </div>
 
+        <button id="ai-new-chat" class="ai-new-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span class="i18n" data-en="New" data-zh="新對話">New</span>
+        </button>
+
         <div id="ai-chat-list" class="ai-chat-list"></div>
+
+        <div class="ai-sidebar-foot">
+          <div id="ai-user-menu" class="ai-user-menu hidden" role="menu">
+            <div class="ai-user-menu-email" id="ai-user-menu-email"></div>
+            <button id="ai-user-menu-terms" class="ai-user-menu-item" type="button" role="menuitem">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6M8 13h8M8 17h5" />
+              </svg>
+              <span class="i18n" data-en="Aurora AI Terms" data-zh="Aurora AI 使用條款">Aurora AI Terms</span>
+            </button>
+            <button id="ai-user-menu-signout" class="ai-user-menu-item danger" type="button" role="menuitem">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              <span class="i18n" data-en="Sign out" data-zh="登出">Sign out</span>
+            </button>
+          </div>
+          <div class="ai-sidebar-user-row">
+            <button id="ai-user-btn" class="ai-user-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+              <span id="ai-user-avatar" class="ai-user-avatar" aria-hidden="true">?</span>
+              <span class="ai-user-info">
+                <span id="ai-user-name" class="ai-user-name">Student</span>
+                <span class="ai-user-sub i18n" data-en="School account" data-zh="學校帳戶">School account</span>
+              </span>
+              <svg class="ai-user-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <button id="ai-sidebar-terms-btn" class="ai-sidebar-icon-btn" type="button" title="View Aurora AI Terms" aria-label="View Aurora AI Terms">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 16v-4M12 8h.01" />
+              </svg>
+            </button>
+          </div>
+        </div>
       </aside>
 
       <div class="ai-main">
         <div class="ai-header">
-          <button id="ai-menu-btn" class="ai-menu-btn" type="button" aria-label="Open conversations">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M4 7h16M4 12h16M4 17h16" />
+          <button id="ai-menu-btn" class="ai-sidebar-icon-btn ai-menu-btn" type="button" aria-label="Open conversations" title="Open conversations">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <path d="M9 3v18" />
             </svg>
           </button>
-          <h2 id="ai-active-title" class="ai-header-title">New chat</h2>
-          <span class="ai-header-badge">Beta</span>
+          <h2 id="ai-active-title" class="ai-header-title"></h2>
           <div id="ai-header-actions" class="ai-header-actions hidden">
             <button id="ai-header-pin" class="ai-icon-btn" type="button" title="Pin chat" aria-label="Pin chat"></button>
             <button id="ai-header-rename" class="ai-icon-btn" type="button" title="Rename chat" aria-label="Rename chat"></button>
           </div>
         </div>
 
-        <div id="ai-log" class="ai-log" aria-live="polite"></div>
-        <p id="ai-error" class="ai-error hidden" role="alert"></p>
+        <div class="ai-stage">
+          <div id="ai-log" class="ai-log" aria-live="polite"></div>
+          <p id="ai-error" class="ai-error hidden" role="alert"></p>
 
-        <form id="ai-form" class="ai-form">
-          <div class="ai-input-wrap">
-            <textarea id="ai-input" rows="1" maxlength="1000" aria-label="Message"
-              placeholder="Ask Aurora AI (Beta) about the Student Union or this website…"></textarea>
-            <button id="ai-send" class="ai-send" type="submit" aria-label="Send message" title="Send" disabled>
-              <svg class="ai-send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 19V5" />
-                <path d="M5 12l7-7 7 7" />
-              </svg>
-              <svg class="ai-stop-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
-              </svg>
-            </button>
-          </div>
-          <div class="ai-composer-meta">
-            <div class="ai-disclaimer-row">
-              <span class="i18n"
-                data-en="Aurora AI can make mistakes. Please double check to verify."
-                data-zh="Aurora AI 可能會出錯，請自行核實重要資料。">
-                Aurora AI can make mistakes. Please double check to verify.
-              </span>
-              <button id="ai-view-terms" class="ai-link-btn" type="button">
-                <span class="i18n" data-en="View Aurora AI Terms" data-zh="查看 Aurora AI 使用條款">View Aurora AI Terms</span>
-              </button>
+          <form id="ai-form" class="ai-form">
+            <div class="ai-composer">
+              <textarea id="ai-input" rows="2" maxlength="1000" aria-label="Message"
+                placeholder="How can I help you today?"></textarea>
+              <div class="ai-composer-bar">
+                <div class="ai-composer-left">
+                  <div class="ai-prompt-wrap">
+                    <button id="ai-prompts-btn" class="ai-composer-icon-btn" type="button" aria-label="Quick prompts" title="Quick prompts" aria-haspopup="menu" aria-expanded="false">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
+                    <div id="ai-prompts-menu" class="ai-prompts-menu hidden" role="menu"></div>
+                  </div>
+                  <span class="ai-mode-pill i18n" data-en="Chat" data-zh="對話">Chat</span>
+                </div>
+                <div class="ai-composer-right">
+                  <span class="ai-model-label">Aurora AI <span class="ai-model-tier">Beta</span></span>
+                  <span id="ai-char-count" class="ai-char-count">0 / 1000</span>
+                  <button id="ai-send" class="ai-send" type="submit" aria-label="Send message" title="Send" disabled>
+                    <svg class="ai-send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 19V5" />
+                      <path d="M5 12l7-7 7 7" />
+                    </svg>
+                    <svg class="ai-stop-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
             </div>
-            <span id="ai-char-count">0 / 1000</span>
-          </div>
-        </form>
+            <div class="ai-composer-meta">
+              <div class="ai-disclaimer-row">
+                <span class="i18n"
+                  data-en="Aurora AI can make mistakes. Please double check to verify."
+                  data-zh="Aurora AI 可能會出錯，請自行核實重要資料。">
+                  Aurora AI can make mistakes. Please double check to verify.
+                </span>
+                <button id="ai-view-terms" class="ai-link-btn" type="button">
+                  <span class="i18n" data-en="View Aurora AI Terms" data-zh="查看 Aurora AI 使用條款">View Aurora AI Terms</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
       </div>
     </section>
   </main>
