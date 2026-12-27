@@ -1670,25 +1670,6 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   transform: rotate(-90deg);
 }
 
-.ai-sort-btn {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ai-text-faint);
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-
-.ai-sort-btn:hover {
-  color: var(--ai-text);
-  background: var(--ai-surface-hover);
-}
-
 .ai-chat-row {
   border-radius: 8px;
   border: 0;
