@@ -23,6 +23,7 @@ const I18N = {
     placeholder: 'How can I help you today?',
     quickPrompts: 'Quick prompts',
     starting: 'Starting chat…',
+    namingChat: 'Naming chat…',
     thinking: 'Thinking…',
     send: 'Send',
     stop: 'Stop',
@@ -58,6 +59,7 @@ const I18N = {
     placeholder: '今天有什麼可以幫到你？',
     quickPrompts: '快速提問',
     starting: '正在建立對話…',
+    namingChat: '正在命名對話…',
     thinking: '正在思考…',
     send: '發送',
     stop: '停止',
@@ -122,6 +124,7 @@ const when = (ms) => new Date(ms).toLocaleString(lang() === 'zh' ? 'zh-HK' : 'en
 });
 const newestOf = (map, field) => Math.max(0, ...[...map.values()].map((item) => item[field] || 0));
 const currentMessages = () => store.get(activeId) || new Map();
+const isTempId = (id) => String(id || '').startsWith('temp-');
 
 function duration(ms) {
   const seconds = Math.max(0, ms) / 1000;
@@ -332,9 +335,10 @@ function renderHeader() {
   const chat = chats.get(activeId);
   const titleEl = $('ai-active-title');
   titleEl.textContent = chat ? (chat.title || t().newChat) : '';
+  titleEl.classList.toggle('is-naming', Boolean(chat?.renaming));
   const actions = $('ai-header-actions');
-  actions.classList.toggle('hidden', !chat);
-  if (!chat) return;
+  actions.classList.toggle('hidden', !chat || Boolean(chat.pending));
+  if (!chat || chat.pending) return;
 
   const pinBtn = $('ai-header-pin');
   pinBtn.innerHTML = ICON_PIN;
@@ -349,7 +353,7 @@ function renderHeader() {
 }
 
 function chatRowNode(chat) {
-  const row = make('div', `ai-chat-row${chat.id === activeId ? ' active' : ''}`);
+  const row = make('div', `ai-chat-row${chat.id === activeId ? ' active' : ''}${chat.renaming ? ' is-naming' : ''}`);
   const openBtn = make('button', 'ai-chat-open');
   openBtn.type = 'button';
   openBtn.title = chat.title || t().newChat;
@@ -361,6 +365,11 @@ function chatRowNode(chat) {
     setDrawer(false);
     openChat(chat.id);
   });
+
+  if (chat.pending) {
+    row.append(openBtn);
+    return row;
+  }
 
   const actions = make('div', 'ai-chat-actions');
 
@@ -473,7 +482,8 @@ function messageNode(item) {
     head.append(make('strong', '', 'Aurora AI (Beta)'), make('span', '', when(item.createdAt || Date.now())));
     bubble.append(head);
     bubble.append(renderMarkdown(item.text));
-    if (item.ms) bubble.append(make('footer', 'ai-stats', `${duration(item.ms)}`));
+    const totalMs = (Number(item.ms) || 0) + (Number(item.startMs) || 0);
+    if (totalMs > 0) bubble.append(make('footer', 'ai-stats', `${duration(totalMs)}`));
   } else {
     bubble.append(make('div', 'ai-text', String(item.text || '')));
     bubble.append(make('time', 'ai-time', when(item.createdAt || Date.now())));
@@ -491,9 +501,9 @@ function thinkingNode() {
   const line = make('div', 'ai-think');
   const spinner = make('span', 'ai-spinner');
   spinner.setAttribute('aria-hidden', 'true');
-  const label = sending.phase === 'starting' ? t().starting : t().thinking;
-  const elapsed = duration(Date.now() - (sending.phase === 'starting' ? sending.startAt : sending.thinkAt));
-  line.append(spinner, make('span', '', label), make('span', 'ai-think-time', elapsed));
+  const label = sending.phase === 'naming' ? t().namingChat : t().thinking;
+  const elapsed = duration(Date.now() - sending.startAt);
+  line.append(spinner, make('span', 'ai-think-label', label), make('span', 'ai-think-time', elapsed));
   bubble.append(head, line);
   node.append(avatarNode('Aurora AI', AURORA_LOGO), bubble);
   return node;
@@ -504,8 +514,7 @@ function startTicker() {
   ticker = setInterval(() => {
     const label = document.querySelector('#ai-log .ai-think-time');
     if (label && sending) {
-      const since = sending.phase === 'starting' ? sending.startAt : sending.thinkAt;
-      label.textContent = duration(Date.now() - since);
+      label.textContent = duration(Date.now() - sending.startAt);
     }
   }, 150);
 }
@@ -571,8 +580,17 @@ async function loadChats() {
     setView('terms');
     return;
   }
+  const pendingTemp = sending && isTempId(sending.chatId) ? chats.get(sending.chatId) : null;
+  const namingRealId = sending && sending.phase === 'naming' && sending.realChatId ? sending.realChatId : '';
+  const namingTitle = namingRealId ? chats.get(namingRealId)?.title : '';
   chats.clear();
   (data.chats || []).forEach((chat) => chats.set(chat.id, chat));
+  if (pendingTemp) chats.set(pendingTemp.id, pendingTemp);
+  if (namingRealId && chats.has(namingRealId)) {
+    const current = chats.get(namingRealId);
+    current.renaming = true;
+    if (namingTitle) current.title = namingTitle;
+  }
   if (activeId && !chats.has(activeId)) {
     activeId = '';
     renderMessages();
@@ -582,7 +600,7 @@ async function loadChats() {
 }
 
 async function loadMessages(full = false, id = activeId) {
-  if (!id) return;
+  if (!id || isTempId(id)) return;
   const map = store.get(id);
   const since = full || !map ? 0 : Math.max(0, newestOf(map, 'createdAt') - OVERLAP_MS);
   const data = await apiCall(`?chat=${id}${since ? `&since=${since}` : ''}`);
@@ -597,7 +615,7 @@ async function openChat(id) {
   renderChats();
   renderMessages();
   $('ai-log').scrollTop = $('ai-log').scrollHeight;
-  if (!id) return;
+  if (!id || isTempId(id)) return;
   try {
     await loadMessages(partial.has(id) || !store.has(id), id);
     if (id === activeId) $('ai-log').scrollTop = $('ai-log').scrollHeight;
@@ -697,9 +715,16 @@ function stopSending() {
   if (!request || request.stopped) return;
   request.stopped = true;
   request.controller.abort();
-  if (request.chatId) {
-    apiCall('', { action: 'stop', chatId: request.chatId, requestId: request.requestId }).catch(() => {});
-    refreshSoon(request.chatId);
+  if (isTempId(request.chatId) && !request.realChatId) {
+    chats.delete(request.chatId);
+    if (activeId === request.chatId) activeId = '';
+    renderChats();
+  } else if (request.realChatId) {
+    const created = chats.get(request.realChatId);
+    if (created) created.renaming = false;
+    apiCall('', { action: 'stop', chatId: request.realChatId, requestId: request.requestId }).catch(() => {});
+    refreshSoon(request.realChatId);
+    renderChats();
   }
   sending = null;
   stopTicker();
@@ -712,15 +737,20 @@ async function send(preset) {
   if (!text || sending || !currentUser || !termsAccepted) return;
 
   const now = Date.now();
+  const requestId = newRequestId();
+  const fresh = !activeId;
+  const tempId = fresh ? `temp-${requestId}` : activeId;
+  const prevActiveId = activeId;
+
   const request = {
-    chatId: activeId,
+    chatId: tempId,
+    realChatId: fresh ? '' : activeId,
     text,
     at: now,
     startAt: now,
     startMs: 0,
-    thinkAt: now,
-    phase: 'starting',
-    requestId: newRequestId(),
+    phase: fresh ? 'naming' : 'thinking',
+    requestId,
     controller: new AbortController(),
     stopped: false
   };
@@ -728,33 +758,73 @@ async function send(preset) {
   if (preset === undefined) input.value = '';
   growInput();
   showError();
+
+  // Create the chat immediately on the frontend so there is zero wait before leaving the welcome screen.
+  if (fresh) {
+    chats.set(tempId, {
+      id: tempId,
+      title: t().newChat,
+      pinned: false,
+      pinnedAt: null,
+      turns: 1,
+      updatedAt: now,
+      pending: true,
+      renaming: true
+    });
+    activeId = tempId;
+  }
+
+  renderChats();
   renderMessages();
   $('ai-log').scrollTop = $('ai-log').scrollHeight;
   startTicker();
 
   let started = null;
   try {
-    started = await apiCall('', { action: 'start', chatId: request.chatId || undefined, text }, request.controller.signal);
-    const stayed = activeId === request.chatId;
-    const fresh = !request.chatId;
+    started = await apiCall('', { action: 'start', chatId: fresh ? undefined : prevActiveId, text }, request.controller.signal);
+    const stayed = activeId === tempId;
     request.chatId = started.chatId;
-    if (stayed) activeId = started.chatId;
+    request.realChatId = started.chatId;
+
     if (fresh) {
+      const existingTemp = chats.get(tempId);
+      chats.delete(tempId);
       chats.set(started.chatId, {
         id: started.chatId,
-        title: started.title,
+        title: existingTemp?.title || t().newChat,
         pinned: false,
         pinnedAt: null,
         turns: 1,
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
+        pending: false,
+        renaming: true
       });
+      if (stayed) activeId = started.chatId;
     }
-    request.startMs = Math.max(1, Date.now() - request.startAt);
-    request.thinkAt = Date.now();
-    request.phase = 'thinking';
     renderChats();
     renderMessages();
 
+    // Ask the AI to rename the new chat first, before answering.
+    if (fresh) {
+      try {
+        const renamed = await apiCall('', { action: 'title', chatId: started.chatId, text }, request.controller.signal);
+        const created = chats.get(started.chatId);
+        if (created) {
+          if (renamed?.title) created.title = renamed.title;
+          created.renaming = false;
+        }
+      } catch (err) {
+        if (request.stopped) throw err;
+        const created = chats.get(started.chatId);
+        if (created) created.renaming = false;
+      }
+      request.phase = 'thinking';
+      renderChats();
+      renderMessages();
+    }
+
+    // Include chat creation and AI renaming in total thinking time.
+    request.startMs = Math.max(1, Date.now() - request.startAt);
     await apiCall('', {
       action: 'reply',
       chatId: started.chatId,
@@ -764,6 +834,11 @@ async function send(preset) {
     }, request.controller.signal);
   } catch (err) {
     if (!request.stopped) {
+      if (fresh && !started) {
+        chats.delete(tempId);
+        if (activeId === tempId) activeId = prevActiveId;
+        renderChats();
+      }
       if (err.code === 'TERMS_REQUIRED') {
         termsAccepted = false;
         setView('terms');
@@ -777,6 +852,11 @@ async function send(preset) {
     }
   }
 
+  if (fresh && request.realChatId) {
+    const created = chats.get(request.realChatId);
+    if (created) created.renaming = false;
+  }
+
   if (sending === request) {
     sending = null;
     stopTicker();
@@ -784,7 +864,7 @@ async function send(preset) {
   if (termsAccepted && currentUser) {
     try {
       await loadChats();
-      if (request.chatId) await loadMessages(!store.has(request.chatId), request.chatId);
+      if (request.realChatId) await loadMessages(!store.has(request.realChatId), request.realChatId);
     } catch (err) {
       console.warn('AI Beta refresh failed:', err.message);
     }
