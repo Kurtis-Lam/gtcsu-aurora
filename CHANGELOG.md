@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.4] - 2026-12-27
+
+### Changed
+- Updated **Aurora AI (Beta)** to create new chats immediately in the frontend on send instead of waiting for the server before leaving the welcome screen, swapping the temporary chat ID seamlessly once persisted (`public/js/ai-page.js`).
+- Added a `title` action in `api/_lib/handlers/ai-beta.js` so the AI names new chats before generating the first reply, with a subtle naming indicator in the sidebar and header (`public/js/ai-page.js`, `public/css/ai.css`).
+- Kept the thinking timer running continuously from send across chat creation, AI renaming, and reply generation, and included `startMs` in the completed message thinking-time footer with tabular numerals (`public/js/ai-page.js`, `public/css/ai.css`).
+
 ## [6.0.3] - 2026-12-27
 
 ### Fixed
