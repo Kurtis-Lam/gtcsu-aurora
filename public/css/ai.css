@@ -1618,7 +1618,6 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   --ai-text: #f3f4f2;
   --ai-text-muted: rgba(243, 244, 242, 0.68);
   --ai-text-faint: rgba(243, 244, 242, 0.45);
-  --ai-warm-accent: #e07a5f;
 }
 
 .ai-shell {
@@ -1696,6 +1695,7 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
 }
 
 .ai-new-btn {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -2086,12 +2086,14 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.45);
 }
 
-.ai-welcome-star {
+.ai-welcome-logo {
   flex: none;
-  width: 30px;
-  height: 30px;
-  color: var(--ai-warm-accent);
-  filter: drop-shadow(0 0 12px rgba(224, 122, 95, 0.35));
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(127, 233, 240, 0.5);
+  box-shadow: 0 0 22px rgba(47, 230, 184, 0.3);
 }
 
 /* Active chat log */
@@ -2445,9 +2447,9 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
     gap: 9px;
   }
 
-  .ai-welcome-star {
-    width: 24px;
-    height: 24px;
+  .ai-welcome-logo {
+    width: 32px;
+    height: 32px;
   }
 
   .ai-composer textarea {
