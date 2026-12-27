@@ -1,5 +1,14 @@
 # Changelog
 
+## [6.0.2] - 2026-12-27
+
+### Changed
+- Rendered the **Aurora AI (Beta)** chat workspace directly on initial load instead of falling back to `#ai-auth-gate` when the auth hint is unknown or false, preventing the sign-in screen flash before Firebase resolves (`public/js/ai-page.js`).
+- Moved the **Aurora AI** brand badge with the Aurora logo to the top-left sidebar header, aligned with the sidebar toggle button, and removed the duplicate badge from the top-right header (`public/ai.html`, `public/css/ai.css`).
+
+### Removed
+- Removed the bottom-left sidebar info button (`#ai-sidebar-terms-btn`) next to the user profile menu (`public/ai.html`, `public/js/ai-page.js`).
+
 ## [6.0.1] - 2026-12-27
 
 ### Added
