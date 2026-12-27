@@ -8,6 +8,7 @@
   <url><loc>https://gtcsu-aurora.web.app/welfare</loc><priority>0.8</priority></url>
   <url><loc>https://gtcsu-aurora.web.app/financial</loc><priority>0.7</priority></url>
   <url><loc>https://gtcsu-aurora.web.app/photos</loc><priority>0.7</priority></url>
+  <url><loc>https://gtcsu-aurora.web.app/ai</loc><priority>0.8</priority></url>
   <url><loc>https://gtcsu-aurora.web.app/feedbacks</loc><priority>0.7</priority></url>
   <url><loc>https://gtcsu-aurora.web.app/disclaimer</loc><priority>0.4</priority></url>
 </urlset>
