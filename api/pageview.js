@@ -10,7 +10,7 @@ import { recordSystemEvent, recordVitalsSample } from './_lib/telemetry-store.js
 
 const VALID_ROUTES = new Set([
   '/', '/aboutus', '/news', '/activities', '/financial', '/schedule',
-  '/welfare', '/photos', '/feedbacks', '/forms', '/disclaimer', '/admin-1277'
+  '/welfare', '/photos', '/feedbacks', '/forms', '/ai', '/disclaimer', '/admin-1277'
 ]);
 const ID_RE = /^[A-Za-z0-9_-]{20,64}$/;
 const TOKEN_RE = /^[a-f0-9]{64}$/;
