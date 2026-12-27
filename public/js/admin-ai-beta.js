@@ -24,6 +24,7 @@ let ticker = null;
 let saveTimer = null;
 let polls = 0;
 let activeId = '';
+let searchFilter = '';
 let sending = null;
 let preloading = null;
 const chats = new Map();
@@ -99,10 +100,14 @@ function hydrate() {
 
 async function call(query = '', payload, signal) {
     const token = await auth.currentUser.getIdToken();
-    const response = await apiFetch(`/api/ai-beta${query}`, {
-        method: payload ? 'POST' : 'GET',
-        headers: { Authorization: `Bearer ${token}`, ...(payload && { 'Content-Type': 'application/json' }) },
-        body: payload ? JSON.stringify(payload) : undefined,
+    const adminQuery = payload
+        ? query
+        : (query ? `${query}&scope=admin` : '?scope=admin');
+    const bodyPayload = payload ? { ...payload, scope: 'admin' } : undefined;
+    const response = await apiFetch(`/api/ai-beta${adminQuery}`, {
+        method: bodyPayload ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${token}`, ...(bodyPayload && { 'Content-Type': 'application/json' }) },
+        body: bodyPayload ? JSON.stringify(bodyPayload) : undefined,
         signal
     });
     const data = await response.json().catch(() => ({}));
@@ -115,21 +120,55 @@ function showError(message = '') {
     $('ai-beta-error').classList.toggle('hidden', !message);
 }
 
+function isOtherUsersChat(chat) {
+    if (!chat) return false;
+    const email = String(chat.createdByEmail || '').toLowerCase();
+    return Boolean(email && email !== myEmail());
+}
+
 function renderTitle() {
-    $('ai-beta-title').textContent = chats.get(activeId)?.title || 'New chat';
+    const chat = chats.get(activeId);
+    $('ai-beta-title').textContent = chat?.title || 'New chat';
+    const ownerEl = $('ai-beta-owner');
+    if (ownerEl) {
+        if (chat?.createdByEmail) {
+            const deletedTag = chat.deletedByUser ? ' · Deleted by user' : '';
+            ownerEl.textContent = `${chat.createdByName || chat.createdByEmail} (${chat.createdByEmail})${deletedTag}`;
+            ownerEl.classList.remove('hidden');
+        } else {
+            ownerEl.textContent = '';
+            ownerEl.classList.add('hidden');
+        }
+    }
+    const readOnly = isOtherUsersChat(chat);
+    $('ai-beta-form')?.classList.toggle('hidden', readOnly);
+    $('ai-beta-readonly-note')?.classList.toggle('hidden', !readOnly);
 }
 
 function renderChats() {
     const list = $('ai-beta-chat-list');
-    const sorted = [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+    const q = searchFilter.trim().toLowerCase();
+    const sorted = [...chats.values()]
+        .filter((chat) => {
+            if (!q) return true;
+            const hay = `${chat.title || ''} ${chat.createdByName || ''} ${chat.createdByEmail || ''}`.toLowerCase();
+            return hay.includes(q);
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt);
     list.replaceChildren(...sorted.map((chat) => {
         const button = make('button', `ai-chat${chat.id === activeId ? ' active' : ''}`);
         button.type = 'button';
-        button.append(make('span', 'ai-chat-title', chat.title), make('span', 'ai-chat-meta', `${chat.createdByName}, ${when(chat.updatedAt)}`));
+        const prefix = chat.pinned ? '★ ' : '';
+        const deletedTag = chat.deletedByUser ? ' [Deleted]' : '';
+        const who = chat.createdByEmail ? `${chat.createdByName || chat.createdByEmail} (${chat.createdByEmail})` : (chat.createdByName || 'Unknown');
+        button.append(
+            make('span', 'ai-chat-title', `${prefix}${chat.title}${deletedTag}`),
+            make('span', 'ai-chat-meta', `${who} · ${when(chat.updatedAt)}`)
+        );
         button.addEventListener('click', () => openChat(chat.id));
         return button;
     }));
-    if (!sorted.length) list.append(make('p', 'ai-empty', 'No chats yet.'));
+    if (!sorted.length) list.append(make('p', 'ai-empty', q ? 'No matching chats.' : 'No chats yet.'));
     renderTitle();
 }
 
@@ -455,6 +494,10 @@ function wire() {
     if (wired) return;
     wired = true;
     $('ai-beta-new').addEventListener('click', () => { openChat(''); $('ai-beta-input').focus(); });
+    $('ai-beta-search')?.addEventListener('input', (event) => {
+        searchFilter = event.target.value;
+        renderChats();
+    });
     const svgNs = 'http://www.w3.org/2000/svg';
     const stopIcon = document.createElementNS(svgNs, 'svg');
     stopIcon.setAttribute('viewBox', '0 0 24 24');
@@ -500,6 +543,7 @@ export function resetAdminAiBeta() {
     stopTicker();
     timer = null;
     activeId = '';
+    searchFilter = '';
     sending?.controller.abort();
     sending = null;
     preloading = null;
@@ -508,6 +552,7 @@ export function resetAdminAiBeta() {
     partial.clear();
     if (!wired) return;
     showError();
+    if ($('ai-beta-search')) $('ai-beta-search').value = '';
     $('ai-beta-chat-list').replaceChildren();
     $('ai-beta-title').textContent = 'New chat';
     $('ai-beta-log').replaceChildren();
