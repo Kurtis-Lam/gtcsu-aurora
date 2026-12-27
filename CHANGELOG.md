@@ -1,5 +1,10 @@
 # Changelog
 
+## [6.0.3] - 2026-12-27
+
+### Fixed
+- Added the missing `.sky`, `.bg-video`, and `.sky-overlay` fixed full-viewport background styles to `public/css/ai.css` so the injected background video no longer renders unstyled in document flow or collapses to `0x0` under `contain: strict` before/after `aurora-fx.css` loads, preventing screen distortion on load.
+
 ## [6.0.2] - 2026-12-27
 
 ### Changed
