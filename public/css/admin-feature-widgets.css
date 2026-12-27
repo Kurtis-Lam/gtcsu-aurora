@@ -714,6 +714,42 @@
   color: var(--amber);
 }
 
+.ai-beta-search {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(5, 11, 18, 0.55);
+  color: var(--aurora-ink);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.ai-beta-search:focus {
+  outline: none;
+  border-color: var(--aurora-teal);
+}
+
+.ai-beta-owner {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.ai-beta-readonly {
+  margin: 0 12px 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(245, 185, 66, 0.35);
+  background: rgba(245, 185, 66, 0.08);
+  color: var(--amber);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 .ai-beta-note {
   max-width: 420px;
   margin: 0;
