@@ -10,15 +10,16 @@ import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseTex
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { knowledgeForQuery, scopeRefusal, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
+import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../ai-beta-helpers.js';
+
+export { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView };
 
 const CHATS = 'aiBetaChats';
 const TERMS_COLLECTION = 'aiBetaTerms';
-export const AI_BETA_TERMS_VERSION = '2026-12-v1';
 const MAX_TURNS = 12;
 const MAX_TURNS_PER_CHAT = 100;
 const MAX_CHATS_PER_USER = 100;
 const MAX_MESSAGE = 1000;
-const MAX_TITLE = 80;
 const LIVE_CACHE_MS = 60 * 1000;
 const NEWS_LIMIT = 8;
 const FORM_LIMIT = 16;
@@ -34,43 +35,6 @@ const CHAT_ID = /^[A-Za-z0-9]{20}$/;
 const MESSAGE_ID = /^[A-Za-z0-9]{20}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const liveCache = new Map();
-
-export function sanitizeChatTitle(value) {
-    return String(value ?? '')
-        .replace(/[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, MAX_TITLE);
-}
-
-export function sortUserChats(list) {
-    return [...list].sort((a, b) => {
-        const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-        if (pinDiff !== 0) return pinDiff;
-        if (a.pinned && b.pinned) {
-            const pinnedDiff = (Number(b.pinnedAt) || Number(b.updatedAt) || 0) - (Number(a.pinnedAt) || Number(a.updatedAt) || 0);
-            if (pinnedDiff !== 0) return pinnedDiff;
-        }
-        return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
-    });
-}
-
-export function publicMessageView(item) {
-    const clean = {
-        id: item.id,
-        role: item.role,
-        text: item.text,
-        byName: item.byName,
-        byEmail: item.byEmail,
-        byPhoto: item.byPhoto,
-        askedBy: item.askedBy,
-        createdAt: item.createdAt
-    };
-    if (item.ms) clean.ms = item.ms;
-    if (item.startMs) clean.startMs = item.startMs;
-    if (item.stopped) clean.stopped = true;
-    return clean;
-}
 
 const hkt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', dateStyle: 'medium', timeStyle: 'short' }) + ' HKT';
 const clip = (value, max) => String(value ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
