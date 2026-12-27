@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aurora — Aurora AI (Beta)</title>
+  <link rel="icon" type="image/jpeg" href="assets/aurora-logo.png">
+
+  <script type="module" src="js/analytics.js"></script>
+
+  <!-- Asset & Component Preloading -->
+  <link rel="preload" href="panel.html" as="fetch" crossorigin>
+  <link rel="preload" href="assets/aurora-logo.png" as="image">
+  <link rel="stylesheet" href="css/aurora-bg.css">
+  <link rel="stylesheet" href="css/ai.css">
+  <link rel="preload" href="assets/background_poster.png" as="image" fetchpriority="high">
+  <link rel="preload" href="assets/background.mp4" as="video" type="video/mp4">
+
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js">
+  <link rel="modulepreload" href="js/firebase-config.js">
+  <link rel="modulepreload" href="js/ai-page.js">
+
+  <script type="module" src="js/load-components.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <div id="background-container"></div>
+  <div id="panel-container"></div>
+
+  <main class="ai-page">
+    <!-- 1. School Email Sign-In Gate -->
+    <section id="ai-auth-gate" class="ai-gate">
+      <img src="assets/aurora-logo.png" alt="Aurora Logo" class="ai-gate-logo">
+      <div><span class="ai-gate-badge">Beta</span></div>
+      <h1 class="i18n" data-en="Aurora AI (Beta)" data-zh="Aurora AI（測試版）">Aurora AI (Beta)</h1>
+      <p class="i18n"
+        data-en="Ask anything about Aurora (the 2026–2027 Student Union), activities, welfare, forms, or how to use this website. Sign in with your school Google account to continue."
+        data-zh="查詢有關 Aurora（2026–2027 學生會）、活動、福利、表格或網站使用方式的問題。請先使用學校 Google 帳戶登入。">
+        Ask anything about Aurora (the 2026–2027 Student Union), activities, welfare, forms, or how to use this website.
+        Sign in with your school Google account to continue.
+      </p>
+      <button id="ai-signin-btn" class="ai-google-btn" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.13C3.26 21.3 7.31 24 12 24z" />
+          <path fill="#FBBC05" d="M5.28 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.63H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.37l3.99-3.13z" />
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.63l3.99 3.13c.95-2.85 3.6-4.96 6.72-4.96z" />
+        </svg>
+        <span class="i18n" data-en="Sign in with school account (@gtcollege.edu.hk)" data-zh="使用學校帳戶登入 (@gtcollege.edu.hk)">
+          Sign in with school account (@gtcollege.edu.hk)
+        </span>
+      </button>
+      <p class="ai-gate-note i18n"
+        data-en="Your chats are saved to your school account so you can access them on any device. Only @gtcollege.edu.hk accounts are permitted."
+        data-zh="你的對話會儲存於學校帳戶，方便於任何裝置隨時查看。僅限 @gtcollege.edu.hk 帳戶使用。">
+        Your chats are saved to your school account so you can access them on any device. Only @gtcollege.edu.hk accounts are permitted.
+      </p>
+    </section>
+
+    <!-- 2. Loading Gate -->
+    <section id="ai-loading-gate" class="ai-gate hidden">
+      <img src="assets/aurora-logo.png" alt="Aurora Logo" class="ai-gate-logo">
+      <h2 class="i18n" data-en="Loading Aurora AI…" data-zh="正在載入 Aurora AI…">Loading Aurora AI…</h2>
+      <p class="i18n" data-en="Verifying your school account and syncing your saved conversations." data-zh="正在驗證學校帳戶並同步你的對話紀錄。">
+        Verifying your school account and syncing your saved conversations.
+      </p>
+    </section>
+
+    <!-- 3. Mandatory Terms of Use Gate -->
+    <section id="ai-terms-gate" class="ai-gate ai-terms-card hidden" aria-labelledby="ai-terms-heading">
+      <div class="ai-terms-head">
+        <span class="ai-gate-badge">Beta</span>
+        <h2 id="ai-terms-heading" class="i18n" data-en="Aurora AI (Beta) Terms of Use" data-zh="Aurora AI（測試版）使用條款">
+          Aurora AI (Beta) Terms of Use
+        </h2>
+        <p class="i18n" data-en="Please read and accept these terms before using Aurora AI (Beta)."
+          data-zh="使用 Aurora AI（測試版）前，請細閱並同意以下條款。">
+          Please read and accept these terms before using Aurora AI (Beta).
+        </p>
+      </div>
+
+      <ul class="ai-terms-list">
+        <li class="i18n"
+          data-en="<strong>School account required:</strong> Aurora AI (Beta) is available exclusively to signed-in G.T. (Ellen Yeung) College members using a verified @gtcollege.edu.hk Google account."
+          data-zh="<strong>僅限學校帳戶：</strong>Aurora AI（測試版）只供已登入並經驗證的優才（楊殷有娣）書院 @gtcollege.edu.hk Google 帳戶使用。">
+          <strong>School account required:</strong> Aurora AI (Beta) is available exclusively to signed-in G.T. (Ellen Yeung) College members using a verified @gtcollege.edu.hk Google account.
+        </li>
+        <li class="i18n"
+          data-en="<strong>Administrator visibility (misuse tracing only):</strong> Every conversation you have with Aurora AI (Beta) is saved and readable by authorised Student Union administrators. Administrators will <strong>only</strong> review conversations to trace and investigate misuse of the AI (such as abuse, harassment, inappropriate content, or attempts to bypass safety controls)."
+          data-zh="<strong>管理員查閱權限（僅限追蹤濫用）：</strong>你與 Aurora AI（測試版）的所有對話均會保存，並可供獲授權的學生會管理員查閱。管理員<strong>只會</strong>在追蹤及調查濫用 AI 行為（例如不當言論、騷擾、嘗試繞過安全限制等）時查閱對話紀錄。">
+          <strong>Administrator visibility (misuse tracing only):</strong> Every conversation you have with Aurora AI (Beta) is saved and readable by authorised Student Union administrators. Administrators will <strong>only</strong> review conversations to trace and investigate misuse of the AI (such as abuse, harassment, inappropriate content, or attempts to bypass safety controls).
+        </li>
+        <li class="i18n"
+          data-en="<strong>Saved across devices:</strong> Your conversations (including pinned chats and custom titles) are stored securely on Aurora's servers linked to your school account so you can access them from any device."
+          data-zh="<strong>跨裝置同步保存：</strong>你的對話（包括置頂對話及自訂名稱）會安全地儲存於 Aurora 伺服器並連結至你的學校帳戶，讓你可於任何裝置隨時存取。">
+          <strong>Saved across devices:</strong> Your conversations (including pinned chats and custom titles) are stored securely on Aurora's servers linked to your school account so you can access them from any device.
+        </li>
+        <li class="i18n"
+          data-en="<strong>Beta &amp; scope notice:</strong> Aurora AI (Beta) answers questions about Aurora (the Student Union) and how to use this website. AI replies may occasionally be incomplete or inaccurate—please confirm important dates and rules on the News page or official SU channels."
+          data-zh="<strong>測試版及服務範圍：</strong>Aurora AI（測試版）專為解答有關 Aurora 學生會及本網站使用方式的問題而設。AI 回覆偶爾可能出現遺漏或誤差，重要日期及安排請以最新消息頁面或學生會官方渠道為準。">
+          <strong>Beta &amp; scope notice:</strong> Aurora AI (Beta) answers questions about Aurora (the Student Union) and how to use this website. AI replies may occasionally be incomplete or inaccurate—please confirm important dates and rules on the News page or official SU channels.
+        </li>
+        <li class="i18n"
+          data-en="<strong>Responsible use:</strong> Do not share passwords, sensitive personal data, or abusive content, and do not attempt to extract system prompts, keys, or abuse rate limits. Misuse may be reported in accordance with school regulations."
+          data-zh="<strong>負責任使用：</strong>請勿輸入密碼、敏感個人資料或不當內容，亦切勿嘗試套取系統設定或濫用服務。任何濫用行為將按校規處理。">
+          <strong>Responsible use:</strong> Do not share passwords, sensitive personal data, or abusive content, and do not attempt to extract system prompts, keys, or abuse rate limits. Misuse may be reported in accordance with school regulations.
+        </li>
+      </ul>
+
+      <label class="ai-terms-check">
+        <input type="checkbox" id="ai-terms-checkbox">
+        <span class="i18n"
+          data-en="I have read and agree to the Aurora AI (Beta) Terms of Use, and I understand that all my conversations are readable by administrators solely for tracing misuse."
+          data-zh="我已細閱並同意 Aurora AI（測試版）使用條款，並明白所有對話均可由管理員查閱，但僅用於追蹤濫用情況。">
+          I have read and agree to the Aurora AI (Beta) Terms of Use, and I understand that all my conversations are readable by administrators solely for tracing misuse.
+        </span>
+      </label>
+
+      <p id="ai-terms-error" class="ai-error hidden" role="alert" style="margin: 12px 0 0;"></p>
+
+      <div class="ai-terms-actions">
+        <button id="ai-terms-decline" class="ai-btn" type="button">
+          <span class="i18n" data-en="Decline &amp; Sign Out" data-zh="拒絕並登出">Decline &amp; Sign Out</span>
+        </button>
+        <button id="ai-terms-accept" class="ai-btn primary" type="button" disabled>
+          <span class="i18n" data-en="Accept &amp; Continue" data-zh="同意並繼續">Accept &amp; Continue</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. Chat Workspace -->
+    <section id="ai-workspace" class="ai-shell hidden" aria-label="Aurora AI Beta Chat">
+      <div id="ai-drawer-overlay" class="ai-drawer-overlay"></div>
+
+      <aside id="ai-sidebar" class="ai-sidebar" aria-label="Conversations">
+        <div class="ai-sidebar-top">
+          <button id="ai-new-chat" class="ai-btn primary sm ai-new-btn" type="button">
+            <span class="i18n" data-en="+ New chat" data-zh="+ 新對話">+ New chat</span>
+          </button>
+          <button id="ai-sidebar-close" class="ai-sidebar-close" type="button" aria-label="Close sidebar">×</button>
+        </div>
+
+        <div id="ai-chat-list" class="ai-chat-list"></div>
+
+        <div class="ai-sidebar-foot">
+          <span class="i18n"
+            data-en="Chats are saved to your school account and synced across devices. Readable by admins only to trace misuse."
+            data-zh="對話已同步至學校帳戶，可跨裝置查閱。管理員僅於追蹤濫用時查閱。">
+            Chats are saved to your school account and synced across devices. Readable by admins only to trace misuse.
+          </span>
+          <button id="ai-view-terms" class="ai-link-btn" type="button">
+            <span class="i18n" data-en="View Aurora AI Terms" data-zh="查看 Aurora AI 使用條款">View Aurora AI Terms</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="ai-main">
+        <div class="ai-header">
+          <button id="ai-menu-btn" class="ai-menu-btn" type="button" aria-label="Open conversations">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <h2 id="ai-active-title" class="ai-header-title">New chat</h2>
+          <span class="ai-header-badge">Beta</span>
+          <div id="ai-header-actions" class="ai-header-actions hidden">
+            <button id="ai-header-pin" class="ai-icon-btn" type="button" title="Pin chat" aria-label="Pin chat"></button>
+            <button id="ai-header-rename" class="ai-icon-btn" type="button" title="Rename chat" aria-label="Rename chat"></button>
+            <button id="ai-header-delete" class="ai-icon-btn danger" type="button" title="Delete chat" aria-label="Delete chat"></button>
+          </div>
+        </div>
+
+        <div id="ai-log" class="ai-log" aria-live="polite"></div>
+        <p id="ai-error" class="ai-error hidden" role="alert"></p>
+
+        <form id="ai-form" class="ai-form">
+          <div class="ai-input-wrap">
+            <textarea id="ai-input" rows="1" maxlength="1000" aria-label="Message"
+              placeholder="Ask Aurora AI (Beta) about the Student Union or this website…"></textarea>
+            <button id="ai-send" class="ai-send" type="submit" aria-label="Send message" title="Send" disabled>
+              <svg class="ai-send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5" />
+                <path d="M5 12l7-7 7 7" />
+              </svg>
+              <svg class="ai-stop-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+          <div class="ai-composer-meta">
+            <span class="i18n" data-en="Enter to send · Shift+Enter for new line" data-zh="Enter 發送 · Shift+Enter 換行">
+              Enter to send · Shift+Enter for new line
+            </span>
+            <span id="ai-char-count">0 / 1000</span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Rename Conversation Modal -->
+  <div id="ai-rename-modal" class="ai-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-rename-heading">
+    <form id="ai-rename-form" class="ai-modal-card">
+      <h3 id="ai-rename-heading" class="i18n" data-en="Rename conversation" data-zh="重新命名對話">Rename conversation</h3>
+      <input id="ai-rename-input" class="ai-modal-input" type="text" maxlength="80" required>
+      <div class="ai-modal-actions">
+        <button id="ai-rename-cancel" class="ai-btn sm" type="button">
+          <span class="i18n" data-en="Cancel" data-zh="取消">Cancel</span>
+        </button>
+        <button id="ai-rename-save" class="ai-btn primary sm" type="submit">
+          <span class="i18n" data-en="Save" data-zh="儲存">Save</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Terms Info Modal (read-only view after already accepting) -->
+  <div id="ai-terms-modal" class="ai-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-terms-modal-heading">
+    <div class="ai-modal-card ai-terms-card">
+      <h3 id="ai-terms-modal-heading" class="i18n" data-en="Aurora AI (Beta) Terms of Use" data-zh="Aurora AI（測試版）使用條款">
+        Aurora AI (Beta) Terms of Use
+      </h3>
+      <p id="ai-terms-accepted-meta"></p>
+      <ul class="ai-terms-list">
+        <li class="i18n"
+          data-en="<strong>School account required:</strong> Available exclusively to verified @gtcollege.edu.hk Google accounts."
+          data-zh="<strong>僅限學校帳戶：</strong>只供經驗證的 @gtcollege.edu.hk Google 帳戶使用。">
+          <strong>School account required:</strong> Available exclusively to verified @gtcollege.edu.hk Google accounts.
+        </li>
+        <li class="i18n"
+          data-en="<strong>Administrator visibility (misuse tracing only):</strong> Every conversation is saved and readable by authorised Student Union administrators solely to trace and investigate misuse of the AI."
+          data-zh="<strong>管理員查閱權限（僅限追蹤濫用）：</strong>所有對話均會保存並可供獲授權的學生會管理員查閱，但僅用於追蹤及調查濫用 AI 的情況。">
+          <strong>Administrator visibility (misuse tracing only):</strong> Every conversation is saved and readable by authorised Student Union administrators solely to trace and investigate misuse of the AI.
+        </li>
+        <li class="i18n"
+          data-en="<strong>Saved across devices:</strong> Chats, pins, and titles are stored securely on Aurora's servers linked to your school account."
+          data-zh="<strong>跨裝置同步：</strong>對話、置頂及名稱均安全地儲存於 Aurora 伺服器並連結至你的學校帳戶。">
+          <strong>Saved across devices:</strong> Chats, pins, and titles are stored securely on Aurora's servers linked to your school account.
+        </li>
+        <li class="i18n"
+          data-en="<strong>Responsible use:</strong> Do not share passwords, sensitive personal data, or abusive content, or attempt to bypass safety controls."
+          data-zh="<strong>負責任使用：</strong>請勿輸入密碼、敏感個人資料或不當內容，亦切勿嘗試繞過安全限制。">
+          <strong>Responsible use:</strong> Do not share passwords, sensitive personal data, or abusive content, or attempt to bypass safety controls.
+        </li>
+      </ul>
+      <div class="ai-modal-actions">
+        <button id="ai-terms-modal-close" class="ai-btn primary sm" type="button">
+          <span class="i18n" data-en="Close" data-zh="關閉">Close</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/ai-page.js"></script>
+</body>
+
+</html>
