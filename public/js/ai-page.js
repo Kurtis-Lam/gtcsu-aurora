@@ -35,6 +35,14 @@ const I18N = {
     morningGreeting: (name) => `Good morning, ${name}`,
     afternoonGreeting: (name) => `Good afternoon, ${name}`,
     eveningGreeting: (name) => `Good evening, ${name}`,
+    extraGreetings: [
+      (name) => `What can I help you with, ${name}?`,
+      (name) => `How can I help today, ${name}?`,
+      (name) => `Ready to help, ${name}`,
+      (name) => `Ask me anything about Aurora, ${name}`,
+      (name) => `Good to see you, ${name}`,
+      (name) => `What’s on your mind, ${name}?`
+    ],
     acceptedOn: (date) => `You accepted version ${TERMS_VERSION} on ${date}.`,
     acceptedCurrent: `You have accepted version ${TERMS_VERSION}.`,
     suggestions: [
@@ -64,6 +72,14 @@ const I18N = {
     morningGreeting: (name) => `早安，${name}`,
     afternoonGreeting: (name) => `午安，${name}`,
     eveningGreeting: (name) => `晚上好，${name}`,
+    extraGreetings: [
+      (name) => `有什麼可以幫到你，${name}？`,
+      (name) => `今天想問什麼，${name}？`,
+      (name) => `隨時準備幫你，${name}`,
+      (name) => `歡迎查詢任何關於 Aurora 的事，${name}`,
+      (name) => `很高興見到你，${name}`,
+      (name) => `今天有什麼想了解的，${name}？`
+    ],
     acceptedOn: (date) => `你已於 ${date} 同意版本 ${TERMS_VERSION}。`,
     acceptedCurrent: `你已同意版本 ${TERMS_VERSION}。`,
     suggestions: [
@@ -92,6 +108,7 @@ let saveTimer = null;
 let polls = 0;
 let sortOrder = 'desc';
 let sidebarCollapsed = false;
+let chosenGreetingKey = null;
 
 const chats = new Map();
 const store = new Map();
@@ -212,8 +229,7 @@ function firstName(user) {
   return lang() === 'zh' ? '同學' : 'there';
 }
 
-function greetingText() {
-  const name = firstName(currentUser);
+function greetingPool() {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Hong_Kong', month: 'numeric', day: 'numeric', hour: 'numeric', hour12: false
   }).formatToParts(new Date());
@@ -221,10 +237,33 @@ function greetingText() {
   const day = Number(parts.find((p) => p.type === 'day')?.value || 1);
   const hour = Number(parts.find((p) => p.type === 'hour')?.value || 12);
 
-  if (month === 12 && day >= 20) return t().seasonalGreeting(name);
-  if (hour < 12) return t().morningGreeting(name);
-  if (hour < 18) return t().afternoonGreeting(name);
-  return t().eveningGreeting(name);
+  const keys = [];
+  if (month === 12 && day >= 20) keys.push('seasonal');
+  if (hour < 12) keys.push('morning');
+  else if (hour < 18) keys.push('afternoon');
+  else keys.push('evening');
+
+  I18N.en.extraGreetings.forEach((_, idx) => keys.push(`extra:${idx}`));
+  return keys;
+}
+
+function greetingText() {
+  const name = firstName(currentUser);
+  const pool = greetingPool();
+  if (!chosenGreetingKey || !pool.includes(chosenGreetingKey)) {
+    chosenGreetingKey = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const dict = t();
+  if (chosenGreetingKey === 'seasonal') return dict.seasonalGreeting(name);
+  if (chosenGreetingKey === 'morning') return dict.morningGreeting(name);
+  if (chosenGreetingKey === 'afternoon') return dict.afternoonGreeting(name);
+  if (chosenGreetingKey === 'evening') return dict.eveningGreeting(name);
+  if (chosenGreetingKey.startsWith('extra:')) {
+    const idx = Number(chosenGreetingKey.slice(6));
+    const fn = dict.extraGreetings[idx];
+    if (fn) return fn(name);
+  }
+  return dict.morningGreeting(name);
 }
 
 function hkDayParts(ms) {
@@ -281,27 +320,9 @@ function renderUserProfile() {
   }
 }
 
-function renderPromptsMenu() {
-  const menu = $('ai-prompts-menu');
-  if (!menu) return;
-  const nodes = t().suggestions.map((text) => {
-    const btn = make('button', 'ai-prompts-item', text);
-    btn.type = 'button';
-    btn.setAttribute('role', 'menuitem');
-    btn.addEventListener('click', () => {
-      closeMenus();
-      send(text);
-    });
-    return btn;
-  });
-  menu.replaceChildren(...nodes);
-}
-
 function closeMenus() {
   $('ai-user-menu')?.classList.add('hidden');
   $('ai-user-btn')?.setAttribute('aria-expanded', 'false');
-  $('ai-prompts-menu')?.classList.add('hidden');
-  $('ai-prompts-btn')?.setAttribute('aria-expanded', 'false');
 }
 
 function setSidebarCollapsed(collapsed) {
@@ -829,7 +850,6 @@ async function bootstrapWorkspace() {
     if (activeId && !chats.has(activeId)) activeId = '';
     setView('workspace');
     renderUserProfile();
-    renderPromptsMenu();
     renderChats();
     renderMessages();
     saveCache();
@@ -838,7 +858,6 @@ async function bootstrapWorkspace() {
     setView('workspace');
     hydrateCache();
     renderUserProfile();
-    renderPromptsMenu();
     renderChats();
     renderMessages();
     showError(err.message);
@@ -877,6 +896,7 @@ function resetState() {
   termsAccepted = false;
   termsAcceptedAtMs = null;
   activeId = '';
+  chosenGreetingKey = null;
   chats.clear();
   store.clear();
   partial.clear();
@@ -891,7 +911,6 @@ function resetState() {
 function syncDynamicLanguage() {
   $('ai-input').placeholder = t().placeholder;
   renderUserProfile();
-  renderPromptsMenu();
   renderChats();
   renderMessages();
 }
@@ -907,6 +926,7 @@ function wireEvents() {
   $('ai-new-chat').addEventListener('click', () => {
     closeMenus();
     setDrawer(false);
+    chosenGreetingKey = null;
     openChat('');
     $('ai-input').focus();
   });
@@ -939,17 +959,8 @@ function wireEvents() {
   });
   $('ai-sidebar-terms-btn').addEventListener('click', openTermsModal);
 
-  $('ai-prompts-btn').addEventListener('click', (e) => {
-    e.stopPropagation();
-    const menu = $('ai-prompts-menu');
-    const willOpen = menu.classList.contains('hidden');
-    closeMenus();
-    menu.classList.toggle('hidden', !willOpen);
-    $('ai-prompts-btn').setAttribute('aria-expanded', String(willOpen));
-  });
-
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.ai-prompt-wrap') && !e.target.closest('.ai-sidebar-foot')) {
+    if (!e.target.closest('.ai-sidebar-foot')) {
       closeMenus();
     }
   });
