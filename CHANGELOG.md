@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.22.3] - 2026-12-27
+
+### Changed
+- Refreshed the Aurora AI (Beta) UI (`public/css/ai.css`): gradient accents on gates, buttons and headings, glassier sidebar with active-chat indicator, centred readable message column with asymmetric bubbles and entrance animation, redesigned welcome hero and suggestion chips, floating rounded composer with circular gradient send button, thin themed scrollbars and keyboard focus rings (respecting `prefers-reduced-motion`).
+
 ## [5.22.2] - 2026-12-27
 
 ### Added
