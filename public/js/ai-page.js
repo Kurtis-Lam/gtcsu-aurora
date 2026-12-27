@@ -20,8 +20,6 @@ const I18N = {
     pinned: 'Pinned',
     older: 'Older',
     noChats: 'No conversations yet.',
-    sortNewest: 'Sorted: newest first (click to reverse)',
-    sortOldest: 'Sorted: oldest first (click to reverse)',
     placeholder: 'How can I help you today?',
     quickPrompts: 'Quick prompts',
     starting: 'Starting chat…',
@@ -57,8 +55,6 @@ const I18N = {
     pinned: '已置頂',
     older: '較早',
     noChats: '暫時未有對話紀錄。',
-    sortNewest: '排序：最新優先（點擊反轉）',
-    sortOldest: '排序：最舊優先（點擊反轉）',
     placeholder: '今天有什麼可以幫到你？',
     quickPrompts: '快速提問',
     starting: '正在建立對話…',
@@ -94,7 +90,6 @@ const I18N = {
 const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
 const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 const ICON_CHEVRON = '<svg class="ai-group-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-const ICON_SORT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
 
 let currentUser = null;
 let termsAccepted = false;
@@ -106,7 +101,6 @@ let timer = null;
 let ticker = null;
 let saveTimer = null;
 let polls = 0;
-let sortOrder = 'desc';
 let sidebarCollapsed = false;
 let chosenGreetingKey = null;
 
@@ -395,7 +389,7 @@ function chatRowNode(chat) {
   return row;
 }
 
-function groupHeaderNode(key, label, showSort) {
+function groupHeaderNode(key, label) {
   const isCollapsed = collapsedGroups.has(key);
   const head = make('div', 'ai-chat-group-head');
   const toggle = make('button', `ai-chat-group-label${isCollapsed ? ' collapsed' : ''}`);
@@ -409,20 +403,6 @@ function groupHeaderNode(key, label, showSort) {
     renderChats();
   });
   head.append(toggle);
-
-  if (showSort) {
-    const sortBtn = make('button', 'ai-sort-btn');
-    sortBtn.type = 'button';
-    sortBtn.title = sortOrder === 'desc' ? t().sortNewest : t().sortOldest;
-    sortBtn.setAttribute('aria-label', sortBtn.title);
-    sortBtn.innerHTML = ICON_SORT;
-    sortBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
-      renderChats();
-    });
-    head.append(sortBtn);
-  }
   return head;
 }
 
@@ -431,7 +411,6 @@ function renderChats() {
   const sorted = sortChats(chats.values());
   const pinned = sorted.filter((c) => c.pinned);
   const rest = sorted.filter((c) => !c.pinned);
-  if (sortOrder === 'asc') rest.reverse();
 
   const groups = [];
   if (pinned.length) groups.push({ key: 'pinned', label: t().pinned, items: pinned });
@@ -445,8 +424,8 @@ function renderChats() {
   byKey.forEach((group) => groups.push(group));
 
   const nodes = [];
-  groups.forEach((group, idx) => {
-    nodes.push(groupHeaderNode(group.key, group.label, idx === 0));
+  groups.forEach((group) => {
+    nodes.push(groupHeaderNode(group.key, group.label));
     if (!collapsedGroups.has(group.key)) {
       group.items.forEach((chat) => nodes.push(chatRowNode(chat)));
     }
