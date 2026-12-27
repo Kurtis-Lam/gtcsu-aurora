@@ -9,6 +9,13 @@
     <span class="nav-title">Aurora</span>
   </a>
   <nav class="nav-links" id="nav-links">
+    <a href="ai.html" class="nav-btn nav-btn-ai" data-page="ai.html">
+      <svg class="nav-ai-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+        <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>
+      </svg>
+      <span class="i18n" data-en="Aurora AI" data-zh="Aurora AI">Aurora AI</span>
+    </a>
     <a href="aboutus.html" class="nav-btn i18n" data-page="aboutus.html" data-en="About Us" data-zh="關於我們">About Us</a>
     <a href="news.html" class="nav-btn" data-page="news.html"><span class="i18n" data-en="Latest News" data-zh="最新消息">Latest News</span><span class="news-unread-dot" aria-label="Unread news"></span></a>
     <div class="nav-dropdown" id="info-dropdown">
@@ -21,7 +28,6 @@
       </div>
     </div>
     <a href="photos.html" class="nav-btn i18n" data-page="photos.html" data-en="Photos" data-zh="相冊">Photos</a>
-    <a href="ai.html" class="nav-btn i18n" data-page="ai.html" data-en="Aurora AI" data-zh="Aurora AI">Aurora AI</a>
     <a href="feedbacks.html" class="nav-btn i18n" data-page="feedbacks.html" data-en="Feedbacks" data-zh="意見反饋">Feedbacks</a>
 
     <!-- Site-wide sign-in control. Signing in here is what lets Feedback
@@ -175,6 +181,28 @@
     .nav-dropdown-menu { transform:none !important; }
   }
   .news-unread-dot { display:none; position:absolute; width:8px; height:8px; margin:0 0 12px 5px; border-radius:50%; background:#ff4d5e; box-shadow:0 0 10px rgba(255,77,94,.85); }
+  .nav-btn.nav-btn-ai {
+    display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+    color:#f2fffc; font-weight:600;
+    background:linear-gradient(135deg, rgba(47,230,184,0.22), rgba(127,233,240,0.16) 55%, rgba(143,140,240,0.22));
+    border:1px solid rgba(127,233,240,0.58);
+    box-shadow:0 0 16px rgba(47,230,184,0.22), inset 0 1px 0 rgba(255,255,255,0.12);
+    transition:transform .2s cubic-bezier(0.16,1,0.3,1), border-color .2s ease, box-shadow .2s ease, background .2s ease, color .2s ease;
+  }
+  .nav-btn.nav-btn-ai .nav-ai-icon { flex:none; color:#7fe9f0; filter:drop-shadow(0 0 5px rgba(47,230,184,0.65)); }
+  .nav-btn.nav-btn-ai:hover,
+  .nav-btn.nav-btn-ai.active {
+    color:#fff;
+    background:linear-gradient(135deg, rgba(47,230,184,0.34), rgba(127,233,240,0.24) 55%, rgba(143,140,240,0.32));
+    border-color:rgba(127,233,240,0.92);
+    box-shadow:0 0 22px rgba(47,230,184,0.4), 0 0 10px rgba(143,140,240,0.24);
+    transform:translateY(-1px);
+  }
+  .nav-btn.nav-btn-ai:hover .nav-ai-icon,
+  .nav-btn.nav-btn-ai.active .nav-ai-icon { color:#eafffb; }
+  @media (max-width: 768px) {
+    .nav-btn.nav-btn-ai { width:100%; justify-content:flex-start; }
+  }
   .news-unread-dot.visible { display:inline-block; }
   .nav-btn[data-page="news.html"] { position:relative; }
   .nav-btn[data-page="news.html"] .news-unread-dot { position:absolute; margin:0; top:5px; right:7px; }
