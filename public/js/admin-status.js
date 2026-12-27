@@ -24,7 +24,7 @@ const SERVER_SERVICES = [
   ['cloudinary', 'Cloudinary API'],
   ['cloudinary-usage', 'Cloudinary usage'],
   ['email', 'Gmail sending'],
-  ['moderation', 'Feedback moderation (OpenRouter)']
+  ['moderation', 'Feedback moderation (AI)']
 ];
 const BROWSER_SERVICES = [
   ['hosting', 'Website hosting'],
