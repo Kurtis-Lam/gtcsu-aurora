@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.6] - 2026-12-27
+
+### Fixed
+- Reconciled `#ai-log` message nodes in place during `renderMessages()` instead of rebuilding the list with `replaceChildren()`, stopping existing messages and the active thinking indicator from replaying their bottom-to-top entrance animation while the AI is naming a chat, polling, or thinking (`public/js/ai-page.js`).
+- Preserved pending user and thinking nodes across the temporary-to-persisted chat ID swap and adopted newly persisted user messages in place so they no longer flicker or re-animate (`public/js/ai-page.js`).
+- Returned the sanitized assistant `message` from `action: 'reply'` and cleared the thinking indicator immediately before refreshing chats and messages in the background, removing the multi-second delay where "Thinking…" stayed visible after the reply finished (`api/_lib/handlers/ai-beta.js`, `public/js/ai-page.js`).
+
 ## [6.0.5] - 2026-12-27
 
 ### Changed
