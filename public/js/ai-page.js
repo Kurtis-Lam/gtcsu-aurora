@@ -97,6 +97,7 @@ let currentUser = null;
 let termsAccepted = false;
 let termsAcceptedAtMs = null;
 let activeId = '';
+let renderedChatId = '';
 let renameTargetId = '';
 let sending = null;
 let timer = null;
@@ -509,6 +510,7 @@ function avatarNode(name, photo, large = false) {
 
 function welcomeNode() {
   const node = make('div', 'ai-welcome');
+  node.dataset.msgKey = 'welcome';
   const heading = make('h3', 'ai-welcome-greeting');
   const logo = make('img', 'ai-welcome-logo');
   logo.src = AURORA_LOGO;
@@ -522,6 +524,8 @@ function welcomeNode() {
 function messageNode(item) {
   const assistant = item.role !== 'user';
   const node = make('article', `ai-msg ${item.role}${assistant ? '' : ' mine'}`);
+  if (item.id) node.dataset.msgId = item.id;
+  node.dataset.msgText = String(item.text || '');
   const photo = assistant ? AURORA_LOGO : (currentUser?.photoURL || item.byPhoto || '');
   const bubble = make('div', 'ai-bubble');
 
@@ -539,6 +543,31 @@ function messageNode(item) {
 
   node.append(avatarNode(assistant ? 'Aurora AI' : (currentUser?.displayName || 'You'), photo), bubble);
   return node;
+}
+
+function syncMessageNode(node, item) {
+  const assistant = item.role !== 'user';
+  const timeText = when(item.createdAt || Date.now());
+  if (assistant) {
+    const timeEl = node.querySelector('header span');
+    if (timeEl && timeEl.textContent !== timeText) timeEl.textContent = timeText;
+    const totalMs = (Number(item.ms) || 0) + (Number(item.startMs) || 0);
+    let statsEl = node.querySelector('.ai-stats');
+    if (totalMs > 0) {
+      const nextStats = duration(totalMs);
+      if (statsEl) {
+        if (statsEl.textContent !== nextStats) statsEl.textContent = nextStats;
+      } else {
+        const bubble = node.querySelector('.ai-bubble');
+        if (bubble) bubble.append(make('footer', 'ai-stats', nextStats));
+      }
+    } else if (statsEl) {
+      statsEl.remove();
+    }
+  } else {
+    const timeEl = node.querySelector('.ai-time');
+    if (timeEl && timeEl.textContent !== timeText) timeEl.textContent = timeText;
+  }
 }
 
 function thinkingNode() {
@@ -593,29 +622,119 @@ function renderMessages() {
   const log = $('ai-log');
   const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
   const sorted = [...currentMessages().values()].sort((a, b) => a.createdAt - b.createdAt);
-  log.replaceChildren(...sorted.map(messageNode));
+  const showSending = Boolean(sending && sending.chatId === activeId);
+  const isWelcome = !sorted.length && !activeId && !showSending;
 
-  if (sending && sending.chatId === activeId) {
-    const stored = sorted.some((item) => item.role === 'user' && item.text === sending.text && item.createdAt >= sending.at - CLOCK_SKEW_MS);
-    if (!stored) {
-      const userMsg = messageNode({ role: 'user', text: sending.text, createdAt: sending.at });
-      if (lastSentAnimId === sending.requestId) {
-        userMsg.classList.add('is-entering');
-        lastSentAnimId = '';
-      }
-      log.append(userMsg);
+  const isTempSwap = Boolean(
+    sending &&
+    sending.realChatId === activeId &&
+    renderedChatId &&
+    isTempId(renderedChatId)
+  );
+  if (renderedChatId !== activeId && !isTempSwap) {
+    log.replaceChildren();
+  }
+  renderedChatId = activeId;
+
+  $('ai-workspace')?.classList.toggle('is-welcome', isWelcome);
+
+  if (isWelcome) {
+    const existingWelcome = log.querySelector('[data-msg-key="welcome"]');
+    if (existingWelcome && log.childElementCount === 1) {
+      const greetingSpan = existingWelcome.querySelector('.ai-welcome-greeting span');
+      if (greetingSpan) greetingSpan.textContent = greetingText();
+    } else {
+      log.replaceChildren(welcomeNode());
     }
-    const thinkMsg = thinkingNode();
-    if (lastThinkAnimId === sending.requestId) {
-      thinkMsg.classList.add('is-entering');
-      lastThinkAnimId = '';
-    }
-    log.append(thinkMsg);
+    renderHeader();
+    updateComposer();
+    return;
   }
 
-  const isWelcome = !log.childElementCount && !activeId;
-  $('ai-workspace')?.classList.toggle('is-welcome', isWelcome);
-  if (isWelcome) log.append(welcomeNode());
+  const existingById = new Map();
+  let pendingUserEl = null;
+  let thinkingEl = null;
+  [...log.children].forEach((el) => {
+    if (el.dataset.msgId) existingById.set(el.dataset.msgId, el);
+    else if (el.dataset.msgKey === 'pending-user') pendingUserEl = el;
+    else if (el.dataset.msgKey === 'thinking') thinkingEl = el;
+  });
+
+  const desired = [];
+  let adoptedPending = false;
+  sorted.forEach((item) => {
+    const existing = existingById.get(item.id);
+    if (existing) {
+      syncMessageNode(existing, item);
+      desired.push(existing);
+      return;
+    }
+    if (
+      pendingUserEl &&
+      !adoptedPending &&
+      item.role === 'user' &&
+      item.text === pendingUserEl.dataset.pendingText &&
+      (item.createdAt || 0) >= Number(pendingUserEl.dataset.pendingAt || 0) - CLOCK_SKEW_MS
+    ) {
+      adoptedPending = true;
+      pendingUserEl.dataset.msgId = item.id;
+      delete pendingUserEl.dataset.msgKey;
+      delete pendingUserEl.dataset.pendingText;
+      delete pendingUserEl.dataset.pendingAt;
+      syncMessageNode(pendingUserEl, item);
+      desired.push(pendingUserEl);
+      return;
+    }
+    desired.push(messageNode(item));
+  });
+
+  if (showSending) {
+    const stored = sorted.some((item) => item.role === 'user' && item.text === sending.text && item.createdAt >= sending.at - CLOCK_SKEW_MS);
+    if (!stored) {
+      if (pendingUserEl && !adoptedPending && pendingUserEl.dataset.pendingText === sending.text) {
+        desired.push(pendingUserEl);
+      } else {
+        const userMsg = messageNode({ role: 'user', text: sending.text, createdAt: sending.at });
+        delete userMsg.dataset.msgId;
+        userMsg.dataset.msgKey = 'pending-user';
+        userMsg.dataset.pendingText = sending.text;
+        userMsg.dataset.pendingAt = String(sending.at);
+        if (lastSentAnimId === sending.requestId) {
+          userMsg.classList.add('is-entering');
+          lastSentAnimId = '';
+        }
+        desired.push(userMsg);
+      }
+    }
+
+    if (thinkingEl) {
+      const labelEl = thinkingEl.querySelector('.ai-think-label');
+      const nextLabel = sending.phase === 'naming' ? t().namingChat : t().thinking;
+      if (labelEl && labelEl.textContent !== nextLabel) labelEl.textContent = nextLabel;
+      const timeEl = thinkingEl.querySelector('.ai-think-time');
+      if (timeEl) timeEl.textContent = duration(Date.now() - sending.startAt);
+      desired.push(thinkingEl);
+    } else {
+      const thinkMsg = thinkingNode();
+      thinkMsg.dataset.msgKey = 'thinking';
+      if (lastThinkAnimId === sending.requestId) {
+        thinkMsg.classList.add('is-entering');
+        lastThinkAnimId = '';
+      }
+      desired.push(thinkMsg);
+    }
+  }
+
+  const keep = new Set(desired);
+  [...log.children].forEach((el) => {
+    if (!keep.has(el)) el.remove();
+  });
+  desired.forEach((node, idx) => {
+    if (log.children[idx] !== node) {
+      log.insertBefore(node, log.children[idx] || null);
+    }
+  });
+
   if (stick) log.scrollTop = log.scrollHeight;
   renderHeader();
   updateComposer();
@@ -928,13 +1047,18 @@ async function send(preset) {
 
     // Include chat creation and AI renaming in total thinking time.
     request.startMs = Math.max(1, Date.now() - request.startAt);
-    await apiCall('', {
+    const replyRes = await apiCall('', {
       action: 'reply',
       chatId: started.chatId,
       messageId: started.messageId,
       requestId: request.requestId,
       startMs: request.startMs
     }, request.controller.signal);
+    if (replyRes?.message && request.realChatId) {
+      mergeMessages(request.realChatId, [replyRes.message], false);
+      const current = chats.get(request.realChatId);
+      if (current) current.updatedAt = replyRes.message.createdAt || Date.now();
+    }
   } catch (err) {
     if (!request.stopped) {
       if (fresh && !started) {
@@ -964,15 +1088,17 @@ async function send(preset) {
     sending = null;
     stopTicker();
   }
+  renderMessages();
   if (termsAccepted && currentUser) {
     try {
-      await loadChats();
-      if (request.realChatId) await loadMessages(!store.has(request.realChatId), request.realChatId);
+      await Promise.all([
+        loadChats(),
+        request.realChatId ? loadMessages(!store.has(request.realChatId), request.realChatId) : Promise.resolve()
+      ]);
     } catch (err) {
       console.warn('AI Beta refresh failed:', err.message);
     }
   }
-  renderMessages();
 }
 
 async function poll() {
@@ -1056,6 +1182,7 @@ function resetState() {
   termsAccepted = false;
   termsAcceptedAtMs = null;
   activeId = '';
+  renderedChatId = '';
   chosenGreetingKey = null;
   chats.clear();
   store.clear();
