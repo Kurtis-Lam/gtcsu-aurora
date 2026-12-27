@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.21.0] - 2026-12-27
+
+### Added
+- Launched **Aurora AI (Beta)** on the official public website (`public/ai.html`, `public/css/ai.css`, `public/js/ai-page.js`), accessible from the main navigation bar (`public/panel.html`, `public/sitemap.xml`, `firebase.json`) with full English and Traditional Chinese support.
+- Enforced verified school Google account sign-in (`@gtcollege.edu.hk`) and a server-verified **Aurora AI (Beta) Terms of Use** acceptance gate (`aiBetaTerms/{uid}`) before chatting, explicitly disclosing that all conversations are readable by authorised Student Union administrators solely for tracing AI misuse.
+- Added cross-device conversation persistence with **pin/unpin**, **rename**, and **delete** actions (`api/_lib/handlers/ai-beta.js`), with student deletions soft-deleted so conversations remain traceable by administrators.
+- Upgraded the Admin Panel **Aurora AI (Beta)** tab (`public/admin-1277.html`, `public/js/admin-ai-beta.js`, `public/css/admin-feature-widgets.css`) for misuse tracing with all-user conversation access (`scope=admin`), student/email/title search filtering, owner & deleted badges, and read-only protection when inspecting another user's conversation.
+- Added unit tests in `tests/ai-beta.test.mjs` for Aurora AI knowledge matching, key/secret scope refusal, chat title sanitization, pinned-first sorting, and student message sanitization.
+
+### Security
+- Added `authenticateAiBetaUser` (`api/_lib/auth.js`), per-minute and daily per-user quotas (`api/_lib/ratelimit.js`), strict server-side chat ownership checks, active chat/turn caps, stripped internal reasoning/steps from student responses, and expanded `scopeRefusal()` (`api/_lib/aurora-knowledge.js`) to block API key/secret/environment-variable probes while keeping `OPENROUTER_API_KEY` strictly server-side behind Firebase App Check and origin/CORS enforcement.
+
 ## [5.20.4] - 2026-12-27
 
 ### Fixed
