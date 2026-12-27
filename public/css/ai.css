@@ -1761,11 +1761,53 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.2s ease, opacity 0.2s ease;
 }
 
 .ai-chat-row.active .ai-chat-title {
   color: #fff;
   font-weight: 500;
+}
+
+.ai-chat-row.is-naming .ai-chat-title,
+.ai-header-title.is-naming {
+  opacity: 0.62;
+  animation: ai-naming-pulse 1.6s ease-in-out infinite;
+}
+
+.ai-chat-row.is-naming .ai-chat-bullet {
+  border-color: var(--aurora-teal);
+  background: var(--aurora-teal);
+  animation: ai-naming-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ai-naming-pulse {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.ai-think {
+  gap: 9px;
+  font-size: 0.85rem;
+  color: var(--ai-text-muted);
+}
+
+.ai-think-label {
+  transition: opacity 0.18s ease;
+}
+
+.ai-think-time,
+.ai-stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-think-time {
+  font-size: 0.78rem;
+  color: var(--ai-text-faint);
 }
 
 .ai-chat-actions {
