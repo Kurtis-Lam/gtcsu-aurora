@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.20.4] - 2026-12-27
+
+### Fixed
+- Fixed a `ReferenceError: studentSearch is not defined` crash when loading Admin Panel activity logs (`adminAccessLogs`, `feedbackAdminLogs`, `photoAdminLogs`) by importing `studentSearch` from `./student-roster.js` in `public/js/admin-logs.js`.
+
 ## [5.20.3] - 2026-12-26
 
 ### Fixed
