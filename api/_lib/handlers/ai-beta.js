@@ -6,7 +6,7 @@ import { authenticateAiBetaUser, isAdministrator } from '../auth.js';
 import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
-import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
+import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { knowledgeForQuery, scopeRefusal, SITE_URL, CONTACT_EMAIL, INSTAGRAM } from '../aurora-knowledge.js';
@@ -172,44 +172,26 @@ function extractReplyContent(message) {
 
 const MAX_INPUT_TOKENS = 18000;
 
-async function callOpenRouter(key, payload, signal) {
-    const request = async (bodyPayload) => {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora AI Beta' },
-            body: JSON.stringify(bodyPayload),
-            signal
-        });
-        const data = await response.json().catch(() => ({}));
-        return { response, data };
-    };
-
-    // Disable reasoning by default for faster, direct replies.
-    // Some models with mandatory reasoning reject `enabled: false` with 400; retry without it.
-    let result = await request({ ...payload, reasoning: { enabled: false } });
-    if (result.response.status === 400 && /reasoning|effort|thinking/i.test(String(result.data?.error?.message || ''))) {
-        result = await request(payload);
-    }
-    return result;
-}
-
-async function complete(key, messages, signal) {
+async function complete(keys, messages, signal) {
     const trimmed = trimMessagesToTokenBudget(messages, MAX_INPUT_TOKENS);
     let genMs = 0;
     let tokens = 0;
     let reasoning = '';
     for (let attempt = 0; attempt < 2; attempt++) {
         const startedAt = Date.now();
-        const { response, data } = await callOpenRouter(key, {
-            model: aiModel(),
-            messages: trimmed,
-            max_tokens: attempt ? 1600 : 1000,
-            temperature: 0.2
-        }, signal);
-        const message = data.choices?.[0]?.message;
+        const { data, message, model } = await aiChatComplete({
+            keys,
+            payload: {
+                messages: trimmed,
+                max_tokens: attempt ? 1600 : 1000,
+                temperature: 0.2
+            },
+            signal,
+            title: 'Aurora AI Beta',
+            disableReasoning: true
+        });
         genMs += Date.now() - startedAt;
         tokens += Number(data.usage?.completion_tokens) || 0;
-        if (!response.ok || !message) throw new Error(`OpenRouter ${response.status}: ${data.error?.message || 'empty reply'}`);
 
         const maybeReasoning = extractReasoningText(message);
         if (maybeReasoning) reasoning = maybeReasoning;
@@ -217,7 +199,7 @@ async function complete(key, messages, signal) {
         if (reply) return { reply, ms: genMs, tokens, reasoning };
 
         console.warn('ai-beta empty model reply:', JSON.stringify({
-            model: data.model || aiModel(),
+            model: data.model || model,
             finishReason: data.choices?.[0]?.finish_reason || null,
             completionTokens: data.usage?.completion_tokens ?? null,
             hasReasoning: Boolean(message.reasoning || message.reasoning_details)
@@ -226,19 +208,22 @@ async function complete(key, messages, signal) {
     return { reply: '', ms: genMs, tokens, reasoning };
 }
 
-async function summarizeTitle(key, items, timeoutMs = TITLE_TIMEOUT_MS) {
+async function summarizeTitle(keys, items, timeoutMs = TITLE_TIMEOUT_MS) {
     const transcript = items.slice(-8)
         .map((item) => `${item.role === 'user' ? 'User' : 'Assistant'}: ${String(item.content).slice(0, 400)}`).join('\n');
-    const { response, data } = await callOpenRouter(key, {
-        model: aiModel(),
-        messages: [
-            { role: 'system', content: 'Name this chat. Reply with only a short title of at most 6 words that says what the chat is about, in the language the user mostly writes in. No quotes, no markdown, no trailing punctuation.' },
-            { role: 'user', content: transcript }
-        ],
-        max_tokens: 64
-    }, AbortSignal.timeout(timeoutMs));
-    const message = data.choices?.[0]?.message;
-    if (!response.ok || !message) throw new Error(`OpenRouter ${response.status}: ${data.error?.message || 'empty reply'}`);
+    const { message } = await aiChatComplete({
+        keys,
+        payload: {
+            messages: [
+                { role: 'system', content: 'Name this chat. Reply with only a short title of at most 6 words that says what the chat is about, in the language the user mostly writes in. No quotes, no markdown, no trailing punctuation.' },
+                { role: 'user', content: transcript }
+            ],
+            max_tokens: 64
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        title: 'Aurora AI Beta',
+        disableReasoning: true
+    });
     const line = extractReplyContent(message).split('\n').find((part) => part.trim()) || '';
     return line.replace(/^[\s"'“”‘’*#]+|[\s"'“”‘’*#.。]+$/g, '').slice(0, 60);
 }
@@ -673,8 +658,8 @@ export default route({
             return res.status(200).json({ ok: true });
         }
 
-        const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, '');
-        if (!key) {
+        const key = parseAiKeys();
+        if (!key.length) {
             logWarn('ai-beta.missing_key', {});
             return res.status(503).json({ error: aiUnavailableMessage({ beta: true }) });
         }
