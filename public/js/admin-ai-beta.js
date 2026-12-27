@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const POLL_MS = 6000;
 const OVERLAP_MS = 10000;
 const CLOCK_SKEW_MS = 120000;
-const CACHE_PREFIX = 'aurora_ai_beta_cache_v1:';
+const CACHE_PREFIX = 'aurora_ai_beta_cache_v2:';
 const CACHE_CHATS = 6;
 const CACHE_MESSAGES = 60;
 const STOP_REFRESH_MS = [2000, 4500];
@@ -91,8 +91,9 @@ function hydrate() {
     if (chats.size || !auth?.currentUser) return;
     const cached = readJson(`${CACHE_PREFIX}${auth.currentUser.uid}`);
     if (!cached || !Array.isArray(cached.chats)) return;
-    cached.chats.forEach((chat) => chats.set(chat.id, chat));
+    cached.chats.filter((chat) => !isStudentChat(chat)).forEach((chat) => chats.set(chat.id, chat));
     Object.entries(cached.messages || {}).forEach(([id, list]) => {
+        if (!chats.has(id)) return;
         store.set(id, new Map(list.map((item) => [item.id, item])));
         partial.add(id);
     });
@@ -126,6 +127,10 @@ function isOtherUsersChat(chat) {
     return Boolean(email && email !== myEmail());
 }
 
+function isStudentChat(chat) {
+    return !chat || chat.source === 'web' || isOtherUsersChat(chat);
+}
+
 function renderTitle() {
     const chat = chats.get(activeId);
     $('ai-beta-title').textContent = chat?.title || 'New chat';
@@ -150,6 +155,7 @@ function renderChats() {
     const q = searchFilter.trim().toLowerCase();
     const sorted = [...chats.values()]
         .filter((chat) => {
+            if (isStudentChat(chat)) return false;
             if (!q) return true;
             const hay = `${chat.title || ''} ${chat.createdByName || ''} ${chat.createdByEmail || ''}`.toLowerCase();
             return hay.includes(q);
@@ -343,7 +349,14 @@ async function loadChats(full) {
     const since = full ? 0 : Math.max(0, newestOf(chats, 'updatedAt') - OVERLAP_MS);
     const data = await call(since ? `?since=${since}` : '');
     if (full) chats.clear();
-    data.chats.forEach((chat) => chats.set(chat.id, chat));
+    data.chats.forEach((chat) => {
+        if (isStudentChat(chat)) chats.delete(chat.id);
+        else chats.set(chat.id, chat);
+    });
+    if (activeId && !chats.has(activeId)) {
+        activeId = '';
+        renderMessages();
+    }
     renderChats();
     saveCache();
 }
@@ -366,12 +379,16 @@ export function preloadAdminAiBeta(context) {
     preloading = (async () => {
         const data = await call('?preload=1');
         chats.clear();
-        data.chats.forEach((chat) => chats.set(chat.id, chat));
+        data.chats.forEach((chat) => {
+            if (!isStudentChat(chat)) chats.set(chat.id, chat);
+        });
         Object.entries(data.messages || {}).forEach(([id, list]) => {
+            if (!chats.has(id)) return;
             merge(id, list, false);
             if (list.length >= (data.limit || 0)) partial.add(id);
             else partial.delete(id);
         });
+        if (activeId && !chats.has(activeId)) activeId = '';
         renderChats();
         if (activeId) renderMessages();
         saveCache();
@@ -447,6 +464,7 @@ async function send(preset) {
             const user = auth.currentUser;
             chats.set(started.chatId, {
                 id: started.chatId, title: started.title, titled: true, turns: 1, updatedAt: Date.now(),
+                source: 'admin',
                 createdByName: user?.displayName || user?.email || '', createdByEmail: user?.email || ''
             });
             loadChats(true).catch(() => { });
