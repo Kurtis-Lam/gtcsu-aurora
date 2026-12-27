@@ -597,7 +597,7 @@ export default route({
 
             if (req.query?.preload) {
                 const list = isAdminView
-                    ? rows(await chats.orderBy('updatedAt', 'desc').limit(100).get())
+                    ? rows(await chats.orderBy('updatedAt', 'desc').limit(300).get())
                     : await listUserChats(chats, caller);
                 const entries = await Promise.all(list.slice(0, PRELOAD_CHATS).map(async (chat) => {
                     const msgs = await readMessages(chats.doc(chat.id), 0, PRELOAD_MESSAGES);
@@ -608,7 +608,7 @@ export default route({
 
             if (!chatId) {
                 if (isAdminView) {
-                    const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(100).get();
+                    const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(300).get();
                     return res.status(200).json({ terms, chats: rows(snapshot) });
                 }
                 const list = await listUserChats(chats, caller);
