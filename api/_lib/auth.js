@@ -71,3 +71,14 @@ export async function authenticateGalleryUser(idToken) {
   const adminDecoded = await verifiedAdmin(idToken);
   return adminDecoded && hasGalleryPanel(adminDecoded) ? { decoded: adminDecoded, admin: true } : null;
 }
+
+// School accounts may use Aurora AI (Beta) on the public website. Authorised
+// admins with the AI panel may also access it (including admin misuse-tracing).
+export async function authenticateAiBetaUser(idToken) {
+  const school = await verifySchoolUser(idToken);
+  if (school) return { decoded: school, admin: hasPanel(school, 'ai'), school: true };
+  const adminDecoded = await verifiedAdmin(idToken);
+  return adminDecoded && hasPanel(adminDecoded, 'ai')
+    ? { decoded: adminDecoded, admin: true, school: false }
+    : null;
+}
