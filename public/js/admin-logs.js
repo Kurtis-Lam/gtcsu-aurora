@@ -2,6 +2,7 @@ import {
   collection, doc, getDocs, query, where, orderBy, limit, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 import { escapeHtml, formatHKTTime, getRelativeTimeAgo } from './util.js';
+import { studentSearch } from './student-roster.js';
 
 /** Owns the admin activity log writers, filters, rendering and export views. */
 export function initAdminLogs({ db, auth, toast, commonFolderPath }) {
