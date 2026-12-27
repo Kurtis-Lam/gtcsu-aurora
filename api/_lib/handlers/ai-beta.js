@@ -507,9 +507,10 @@ async function answerMessage({ key, db, chat, caller, payload }) {
         if (title) await writeTitle(db, chat, title);
     }
     const { failed, ...stored } = answer;
-    await log.add({ role: 'assistant', byName: 'Aurora AI (Beta)', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...(startMs && { startMs }), ...stored });
-    await chat.set({ updatedAt: Date.now() }, { merge: true });
-    return { chatId: chat.id, replied: Boolean(answer.text) };
+    const saved = { role: 'assistant', byName: 'Aurora AI (Beta)', askedBy: name, askedByEmail: caller.email, createdAt: Date.now(), ...(startMs && { startMs }), ...stored };
+    const savedRef = await log.add(saved);
+    await chat.set({ updatedAt: saved.createdAt }, { merge: true });
+    return { chatId: chat.id, replied: Boolean(answer.text), message: publicMessageView({ id: savedRef.id, ...saved }) };
 }
 
 export default route({
