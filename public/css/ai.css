@@ -134,6 +134,13 @@ body {
   display: none !important;
 }
 
+/* Standalone AI page: hide shared top navbar and bottom-left info button */
+.navbar,
+.nav-overlay,
+#info-btn {
+  display: none !important;
+}
+
 /* Main page container — full-screen workspace */
 .ai-page {
   position: relative;
@@ -141,7 +148,7 @@ body {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 73px 0 0;
+  padding: 0;
   height: 100dvh;
   min-height: 100vh;
   display: flex;
@@ -150,7 +157,7 @@ body {
 }
 
 .ai-page:has(> .ai-gate:not(.hidden)) {
-  padding: 96px 20px 84px;
+  padding: 40px 20px 84px;
   height: auto;
   min-height: 100vh;
   overflow: visible;
@@ -1293,12 +1300,12 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   }
 
   .ai-page {
-    padding: 64px 0 0;
+    padding: 0;
     height: 100dvh;
   }
 
   .ai-page:has(> .ai-gate:not(.hidden)) {
-    padding: 80px 14px 76px;
+    padding: 32px 14px 76px;
   }
 
   .ai-shell {
@@ -2037,6 +2044,33 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   color: rgba(243, 244, 242, 0.9);
 }
 
+.ai-header-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+  user-select: none;
+}
+
+.ai-header-brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(127, 233, 240, 0.45);
+  box-shadow: 0 0 12px rgba(47, 230, 184, 0.28);
+}
+
+.ai-header-brand-text {
+  font-family: var(--ai-serif);
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ai-text);
+  line-height: 1;
+}
+
 .ai-stage {
   flex: 1;
   min-height: 0;
@@ -2047,7 +2081,7 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
 /* Centered welcome layout: greeting + composer together in the middle */
 .ai-shell.is-welcome .ai-stage {
   justify-content: center;
-  padding-bottom: 6vh;
+  padding-bottom: 14vh;
 }
 
 .ai-shell.is-welcome .ai-log {
@@ -2428,7 +2462,7 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
 
 @media (max-width: 768px) {
   .ai-shell.is-welcome .ai-stage {
-    padding-bottom: 4vh;
+    padding-bottom: 10vh;
   }
 
   .ai-shell.is-welcome .ai-log {
@@ -2454,9 +2488,5 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
 
   .ai-composer textarea {
     font-size: 16px;
-  }
-
-  .ai-char-count {
-    display: none;
   }
 }
