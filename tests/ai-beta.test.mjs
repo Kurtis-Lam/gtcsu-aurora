@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { knowledgeForQuery, scopeRefusal } from '../api/_lib/aurora-knowledge.js';
-import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../api/_lib/handlers/ai-beta.js';
+import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../api/_lib/ai-beta-helpers.js';
 
 test('knowledgeForQuery omits ABOUT AURORA for unrelated or school-only queries', () => {
   const school = knowledgeForQuery('Tell me about the school');
