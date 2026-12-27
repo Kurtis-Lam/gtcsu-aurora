@@ -110,6 +110,11 @@ const chats = new Map();
 const store = new Map();
 const partial = new Set();
 const collapsedGroups = new Set();
+const pinSeq = new Map();
+const pendingPins = new Map();
+let lastPinPopId = '';
+let lastSentAnimId = '';
+let lastThinkAnimId = '';
 
 const lang = () => (localStorage.getItem('aurora_lang') === 'zh' ? 'zh' : 'en');
 const t = () => I18N[lang()];
@@ -353,7 +358,9 @@ function renderHeader() {
 }
 
 function chatRowNode(chat) {
-  const row = make('div', `ai-chat-row${chat.id === activeId ? ' active' : ''}${chat.renaming ? ' is-naming' : ''}`);
+  const isPopping = chat.id === lastPinPopId;
+  const row = make('div', `ai-chat-row${chat.id === activeId ? ' active' : ''}${chat.renaming ? ' is-naming' : ''}${isPopping ? ' is-pin-pop' : ''}`);
+  row.dataset.chatId = chat.id;
   const openBtn = make('button', 'ai-chat-open');
   openBtn.type = 'button';
   openBtn.title = chat.title || t().newChat;
@@ -415,8 +422,15 @@ function groupHeaderNode(key, label) {
   return head;
 }
 
-function renderChats() {
+function renderChats(animateFlip = false) {
   const list = $('ai-chat-list');
+  const prevTops = new Map();
+  if (animateFlip && list) {
+    list.querySelectorAll('.ai-chat-row[data-chat-id]').forEach((el) => {
+      prevTops.set(el.dataset.chatId, el.getBoundingClientRect().top);
+    });
+  }
+
   const sorted = sortChats(chats.values());
   const pinned = sorted.filter((c) => c.pinned);
   const rest = sorted.filter((c) => !c.pinned);
@@ -441,6 +455,40 @@ function renderChats() {
   });
   if (!nodes.length) nodes.push(make('p', 'ai-empty', t().noChats));
   list.replaceChildren(...nodes);
+
+  if (animateFlip && prevTops.size) {
+    const moved = [];
+    list.querySelectorAll('.ai-chat-row[data-chat-id]').forEach((el) => {
+      const id = el.dataset.chatId;
+      const oldTop = prevTops.get(id);
+      if (oldTop === undefined) {
+        if (id === lastPinPopId) el.classList.add('is-pin-enter');
+        return;
+      }
+      const delta = oldTop - el.getBoundingClientRect().top;
+      if (Math.abs(delta) > 1) {
+        el.style.transform = `translateY(${delta}px)`;
+        el.style.transition = 'none';
+        moved.push(el);
+      }
+    });
+    if (moved.length) {
+      // Force layout once so the browser animates from the inverted position.
+      void list.offsetHeight;
+      requestAnimationFrame(() => {
+        moved.forEach((el) => {
+          el.style.transition = 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)';
+          el.style.transform = 'translateY(0)';
+          el.addEventListener('transitionend', () => {
+            el.style.removeProperty('transition');
+            el.style.removeProperty('transform');
+          }, { once: true });
+        });
+      });
+    }
+  }
+
+  lastPinPopId = '';
   renderHeader();
 }
 
@@ -549,8 +597,20 @@ function renderMessages() {
 
   if (sending && sending.chatId === activeId) {
     const stored = sorted.some((item) => item.role === 'user' && item.text === sending.text && item.createdAt >= sending.at - CLOCK_SKEW_MS);
-    if (!stored) log.append(messageNode({ role: 'user', text: sending.text, createdAt: sending.at }));
-    log.append(thinkingNode());
+    if (!stored) {
+      const userMsg = messageNode({ role: 'user', text: sending.text, createdAt: sending.at });
+      if (lastSentAnimId === sending.requestId) {
+        userMsg.classList.add('is-entering');
+        lastSentAnimId = '';
+      }
+      log.append(userMsg);
+    }
+    const thinkMsg = thinkingNode();
+    if (lastThinkAnimId === sending.requestId) {
+      thinkMsg.classList.add('is-entering');
+      lastThinkAnimId = '';
+    }
+    log.append(thinkMsg);
   }
 
   const isWelcome = !log.childElementCount && !activeId;
@@ -584,7 +644,14 @@ async function loadChats() {
   const namingRealId = sending && sending.phase === 'naming' && sending.realChatId ? sending.realChatId : '';
   const namingTitle = namingRealId ? chats.get(namingRealId)?.title : '';
   chats.clear();
-  (data.chats || []).forEach((chat) => chats.set(chat.id, chat));
+  (data.chats || []).forEach((chat) => {
+    const pending = pendingPins.get(chat.id);
+    if (pending) {
+      chat.pinned = pending.pinned;
+      chat.pinnedAt = pending.pinnedAt;
+    }
+    chats.set(chat.id, chat);
+  });
   if (pendingTemp) chats.set(pendingTemp.id, pendingTemp);
   if (namingRealId && chats.has(namingRealId)) {
     const current = chats.get(namingRealId);
@@ -631,26 +698,54 @@ async function openChat(id) {
 
 async function togglePin(id) {
   const chat = chats.get(id);
-  if (!chat) return;
-  const nextPinned = !chat.pinned;
+  if (!chat || chat.pending) return;
+
+  const seq = (pinSeq.get(id) || 0) + 1;
+  pinSeq.set(id, seq);
+
   const prevPinned = Boolean(chat.pinned);
   const prevPinnedAt = chat.pinnedAt || null;
+  const nextPinned = !prevPinned;
+  const nextPinnedAt = nextPinned ? Date.now() : null;
 
+  pendingPins.set(id, { seq, pinned: nextPinned, pinnedAt: nextPinnedAt });
   chat.pinned = nextPinned;
-  chat.pinnedAt = nextPinned ? Date.now() : null;
-  renderChats();
+  chat.pinnedAt = nextPinnedAt;
+  lastPinPopId = id;
+
+  const headerPin = $('ai-header-pin');
+  if (id === activeId && headerPin) {
+    headerPin.classList.remove('is-pin-pop');
+    void headerPin.offsetWidth;
+    headerPin.classList.add('is-pin-pop');
+  }
+
+  renderChats(true);
   saveCache();
 
   try {
     const res = await apiCall('', { action: 'pin', chatId: id, pinned: nextPinned });
-    chat.pinned = res.pinned;
-    chat.pinnedAt = res.pinnedAt;
-    renderChats();
-    saveCache();
+    if (pinSeq.get(id) !== seq) return;
+    pendingPins.delete(id);
+    const current = chats.get(id);
+    if (current) {
+      const changed = Boolean(current.pinned) !== Boolean(res.pinned);
+      current.pinned = res.pinned;
+      current.pinnedAt = res.pinnedAt;
+      if (changed) renderChats(true);
+      saveCache();
+    }
   } catch (err) {
-    chat.pinned = prevPinned;
-    chat.pinnedAt = prevPinnedAt;
-    renderChats();
+    if (pinSeq.get(id) !== seq) return;
+    pendingPins.delete(id);
+    const current = chats.get(id);
+    if (current) {
+      current.pinned = prevPinned;
+      current.pinnedAt = prevPinnedAt;
+      lastPinPopId = id;
+      renderChats(true);
+      saveCache();
+    }
     showError(err.message);
   }
 }
@@ -755,6 +850,14 @@ async function send(preset) {
     stopped: false
   };
   sending = request;
+  lastSentAnimId = requestId;
+  lastThinkAnimId = requestId;
+  const sendBtn = $('ai-send');
+  if (sendBtn) {
+    sendBtn.classList.remove('is-sending-launch');
+    void sendBtn.offsetWidth;
+    sendBtn.classList.add('is-sending-launch');
+  }
   if (preset === undefined) input.value = '';
   growInput();
   showError();
@@ -957,6 +1060,11 @@ function resetState() {
   chats.clear();
   store.clear();
   partial.clear();
+  pendingPins.clear();
+  pinSeq.clear();
+  lastPinPopId = '';
+  lastSentAnimId = '';
+  lastThinkAnimId = '';
   showError();
   showTermsError();
   closeRenameModal();
