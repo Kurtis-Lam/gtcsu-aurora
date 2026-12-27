@@ -323,7 +323,7 @@ async function beginChat({ db, chats, chat, existing, caller, payload, isAdminVi
     const name = caller.name || caller.email;
     const photo = typeof caller.picture === 'string' && caller.picture.startsWith('https://') ? caller.picture.slice(0, 500) : '';
     const now = Date.now();
-    const initialTitle = sanitizeChatTitle(message) || 'New chat';
+    const initialTitle = 'New chat';
     await chat.set({
         updatedAt: now,
         turns: FieldValue.increment(1),
@@ -667,6 +667,32 @@ export default route({
         if (payload.action === 'reply') {
             if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
             return res.status(200).json(await answerMessage({ key, db, chat, caller, payload }));
+        }
+
+        if (payload.action === 'title') {
+            if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
+            if (existing.data().titled !== false) {
+                return res.status(200).json({ ok: true, chatId: chat.id, title: existing.data().title || 'New chat', titled: true });
+            }
+            const text = typeof payload.text === 'string' ? clip(payload.text, MAX_MESSAGE) : '';
+            const items = text
+                ? [{ role: 'user', content: text }]
+                : (await readMessages(chat, 0, 4)).map((m) => ({
+                    role: m.role === 'assistant' ? 'assistant' : 'user',
+                    content: clip(m.text, 400)
+                })).filter((m) => m.content);
+            if (!items.length) {
+                return res.status(200).json({ ok: true, chatId: chat.id, title: existing.data().title || 'New chat', titled: false });
+            }
+            const title = await summarizeTitle(key, items, START_TITLE_TIMEOUT_MS).catch((err) => {
+                console.error('ai-beta title error:', err.message);
+                return '';
+            });
+            if (title) {
+                await writeTitle(db, chat, title);
+                return res.status(200).json({ ok: true, chatId: chat.id, title, titled: true });
+            }
+            return res.status(200).json({ ok: true, chatId: chat.id, title: existing.data().title || 'New chat', titled: false });
         }
 
         const begun = await beginChat({ db, chats, chat, existing, caller, payload, isAdminView });
