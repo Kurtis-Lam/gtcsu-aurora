@@ -3,7 +3,11 @@
 ## [5.23.1] - 2026-12-27
 
 ### Changed
-- Replaced the starburst icon next to the **Aurora AI (Beta)** welcome greeting with Aurora's logo (`assets/aurora-logo.png`) and removed the unused warm accent variable (`public/js/ai-page.js`, `public/css/ai.css`).
+- Made **Aurora AI (Beta)** a standalone full-screen page by hiding the shared top navbar and floating bottom-left info button, removing top navbar padding on desktop and mobile (`public/css/ai.css`).
+- Added an **Aurora AI** brand badge with the Aurora logo on the left in the top-right header (`public/ai.html`, `public/css/ai.css`).
+- Replaced the starburst icon next to the welcome greeting with Aurora's logo (`assets/aurora-logo.png`), removed the unused warm accent variable, and shifted the welcome greeting and composer card upward (`14vh` desktop, `10vh` mobile) so they sit centered (`public/js/ai-page.js`, `public/css/ai.css`).
+- Added a pool of English and Traditional Chinese welcome greetings and picked one at random per welcome view (including the seasonal greeting during late December rather than forcing it every time) (`public/js/ai-page.js`).
+- Removed the composer `+` quick-prompts button/menu and **Chat** mode pill, and moved the `xxx / 1000` character counter to the bottom left of the composer (kept visible on mobile too) (`public/ai.html`, `public/js/ai-page.js`, `public/css/ai.css`).
 
 ### Fixed
 - Fixed the oversized **New** chat button in the **Aurora AI (Beta)** sidebar by setting `flex: none;` on `.ai-new-btn` so it no longer stretches vertically inside the flex column (`public/css/ai.css`).
