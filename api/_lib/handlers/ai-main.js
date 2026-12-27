@@ -7,7 +7,7 @@ import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { toolsFor } from '../ai-tools.js';
-import { aiModel, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
+import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 
@@ -62,23 +62,19 @@ function parseReply(content) {
 
 const MAX_INPUT_TOKENS = 28000;
 
-async function complete(key, messages, tools, signal, maxTokens = 4000) {
+async function complete(keys, messages, tools, signal, maxTokens = 4000) {
     const trimmed = trimMessagesToTokenBudget(messages, MAX_INPUT_TOKENS);
     const startedAt = Date.now();
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Aurora Admin AI' },
-        body: JSON.stringify({
-            model: aiModel(),
+    const { data, message } = await aiChatComplete({
+        keys,
+        payload: {
             messages: trimmed,
             max_tokens: maxTokens,
             ...(tools.length && { tools: tools.map((item) => item.definition) })
-        }),
-        signal
+        },
+        signal,
+        title: 'Aurora Admin AI'
     });
-    const data = await response.json().catch(() => ({}));
-    const message = data.choices?.[0]?.message;
-    if (!response.ok || !message) throw new Error(`OpenRouter ${response.status}: ${data.error?.message || 'empty reply'}`);
     return { message, ms: Date.now() - startedAt, tokens: Number(data.usage?.completion_tokens) || 0 };
 }
 
@@ -470,8 +466,8 @@ export default route({
             return res.status(200).json({ ok: true });
         }
 
-        const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, '');
-        if (!key) {
+        const key = parseAiKeys();
+        if (!key.length) {
             logWarn('ai-main.missing_key', {});
             return res.status(503).json({ error: aiUnavailableMessage({ beta: false }) });
         }
