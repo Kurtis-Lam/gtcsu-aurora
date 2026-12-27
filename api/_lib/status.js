@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { getServices, withTimeout } from './firebase.js';
 import { isQuotaError, nextQuotaResetMs } from './quota.js';
+import { parseAiKeys, aiProviderLabel } from './ai-model.js';
 
 const CHECK_TIMEOUT_MS = 8000;
 const bootedAt = Date.now() - Math.round(process.uptime() * 1000);
@@ -17,7 +18,7 @@ const ENV_VARS = [
   { name: 'GMAIL_APP_PASSWORD', required: true },
   { name: 'IP_HASH_SECRET', required: false, minBytes: 32 },
   { name: 'WATERMARK_SECRET', required: false },
-  { name: 'OPENROUTER_API_KEY', required: false },
+  { name: 'AI_KEY', required: false },
   { name: 'AI_MODEL', required: false },
   { name: 'ALLOWED_ORIGINS', required: false },
   { name: 'APP_CHECK_MODE', required: false },
@@ -109,19 +110,51 @@ async function checkEmail() {
   return { detail: 'SMTP sign-in accepted' };
 }
 
-async function checkModeration() {
-  const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, '');
-  if (!key) return { state: 'off', detail: 'API key is not set' };
+async function checkSingleAiKey(entry) {
+  const signal = AbortSignal.timeout(7000);
+  if (entry.provider === 'gemini') {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(entry.key)}`, { signal });
+    if (!response.ok) return { ok: false, state: 'down', detail: `Gemini HTTP ${response.status}` };
+    return { ok: true, state: 'ok', detail: 'Gemini accepted' };
+  }
+  if (entry.provider === 'openai') {
+    const response = await fetch('https://api.openai.com/v1/models', {
+      headers: { Authorization: `Bearer ${entry.key}` },
+      signal
+    });
+    if (!response.ok) return { ok: false, state: 'down', detail: `OpenAI HTTP ${response.status}` };
+    return { ok: true, state: 'ok', detail: 'OpenAI accepted' };
+  }
   const response = await fetch('https://openrouter.ai/api/v1/key', {
-    headers: { Authorization: `Bearer ${key}` },
-    signal: AbortSignal.timeout(7000)
+    headers: { Authorization: `Bearer ${entry.key}` },
+    signal
   });
-  if (!response.ok) return { state: 'down', detail: `Replied HTTP ${response.status}` };
+  if (!response.ok) return { ok: false, state: 'down', detail: `OpenRouter HTTP ${response.status}` };
   const { data } = await response.json();
   const remaining = data?.limit_remaining;
+  const depleted = remaining !== null && remaining !== undefined && remaining <= 0;
   return {
-    state: remaining !== null && remaining !== undefined && remaining <= 0 ? 'warn' : 'ok',
-    detail: remaining === null || remaining === undefined ? 'Key accepted' : `Key accepted, ${remaining} credits left`
+    ok: !depleted,
+    state: depleted ? 'warn' : 'ok',
+    detail: remaining === null || remaining === undefined ? 'OpenRouter accepted' : `OpenRouter (${remaining} credits left)`
+  };
+}
+
+async function checkModeration() {
+  const keys = parseAiKeys();
+  if (!keys.length) return { state: 'off', detail: 'AI_KEY is not set' };
+  const results = await Promise.all(keys.map(async (entry) => {
+    try {
+      return await checkSingleAiKey(entry);
+    } catch (err) {
+      return { ok: false, state: 'down', detail: `${aiProviderLabel(entry.provider)} ${err?.name || 'error'}` };
+    }
+  }));
+  const okCount = results.filter((item) => item.ok).length;
+  const state = okCount === 0 ? 'down' : okCount < results.length ? 'warn' : 'ok';
+  return {
+    state,
+    detail: `${okCount}/${results.length} key(s) ready — ${results.map((item) => item.detail).join('; ')}`
   };
 }
 
@@ -182,7 +215,7 @@ export async function collectStatus({ deep = false, authMs = null } = {}) {
   ];
   if (deep) {
     tasks.push(runCheck('email', 'Gmail sending', checkEmail));
-    tasks.push(runCheck('moderation', 'Feedback moderation (OpenRouter)', checkModeration));
+    tasks.push(runCheck('moderation', 'Feedback moderation (AI)', checkModeration));
   }
   const services = await Promise.all(tasks);
   const runtime = await runtimeReport();
