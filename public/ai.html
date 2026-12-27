@@ -150,17 +150,6 @@
         </div>
 
         <div id="ai-chat-list" class="ai-chat-list"></div>
-
-        <div class="ai-sidebar-foot">
-          <span class="i18n"
-            data-en="Chats are saved to your school account and synced across devices. Readable by admins only to trace misuse."
-            data-zh="對話已同步至學校帳戶，可跨裝置查閱。管理員僅於追蹤濫用時查閱。">
-            Chats are saved to your school account and synced across devices. Readable by admins only to trace misuse.
-          </span>
-          <button id="ai-view-terms" class="ai-link-btn" type="button">
-            <span class="i18n" data-en="View Aurora AI Terms" data-zh="查看 Aurora AI 使用條款">View Aurora AI Terms</span>
-          </button>
-        </div>
       </aside>
 
       <div class="ai-main">
@@ -198,9 +187,16 @@
             </button>
           </div>
           <div class="ai-composer-meta">
-            <span class="i18n" data-en="Enter to send · Shift+Enter for new line" data-zh="Enter 發送 · Shift+Enter 換行">
-              Enter to send · Shift+Enter for new line
-            </span>
+            <div class="ai-disclaimer-row">
+              <span class="i18n"
+                data-en="Aurora AI can make mistakes. Please double check to verify."
+                data-zh="Aurora AI 可能會出錯，請自行核實重要資料。">
+                Aurora AI can make mistakes. Please double check to verify.
+              </span>
+              <button id="ai-view-terms" class="ai-link-btn" type="button">
+                <span class="i18n" data-en="View Aurora AI Terms" data-zh="查看 Aurora AI 使用條款">View Aurora AI Terms</span>
+              </button>
+            </div>
             <span id="ai-char-count">0 / 1000</span>
           </div>
         </form>
