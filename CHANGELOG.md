@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.0.5] - 2026-12-27
+
+### Changed
+- Filtered student chats (`source === 'web'` and other users' chats) out of **Aurora AI (Beta)** in the Admin Panel and bumped the admin cache key so they only appear in the dedicated Student Chats tab (`public/js/admin-ai-beta.js`).
+- Added smooth sending animations (send button launch, user message pop-in, and assistant thinking entrance) triggered once per sent message (`public/js/ai-page.js`, `public/css/ai.css`).
+
+### Fixed
+- Fixed pinning lag and race glitches by tracking per-chat pin sequence IDs and preserving in-flight pin state across background polls, and added FLIP row reordering plus pin dot/icon pop animations (`public/js/ai-page.js`, `public/css/ai.css`).
+
+### Removed
+- Removed the **Aurora AI Beta** label from the bottom-right corner of the composer (`public/ai.html`).
+
 ## [6.0.4] - 2026-12-27
 
 ### Changed
