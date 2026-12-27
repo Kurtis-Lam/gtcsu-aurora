@@ -1,5 +1,10 @@
 # Changelog
 
+## [5.22.1] - 2026-12-27
+
+### Fixed
+- Fixed CI failure in `tests/ai-beta.test.mjs` (where `npm test` runs without `npm install`) by extracting the dependency-free helpers (`AI_BETA_TERMS_VERSION`, `sanitizeChatTitle`, `sortUserChats`, `publicMessageView`) into `api/_lib/ai-beta-helpers.js` so unit tests no longer import `firebase-admin`.
+
 ## [5.22.0] - 2026-12-27
 
 ### Added
