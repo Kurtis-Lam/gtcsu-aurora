@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.23.1] - 2026-12-27
+
+### Changed
+- Replaced the starburst icon next to the **Aurora AI (Beta)** welcome greeting with Aurora's logo (`assets/aurora-logo.png`) and removed the unused warm accent variable (`public/js/ai-page.js`, `public/css/ai.css`).
+
+### Fixed
+- Fixed the oversized **New** chat button in the **Aurora AI (Beta)** sidebar by setting `flex: none;` on `.ai-new-btn` so it no longer stretches vertically inside the flex column (`public/css/ai.css`).
+
 ## [5.23.0] - 2026-12-27
 
 ### Added
