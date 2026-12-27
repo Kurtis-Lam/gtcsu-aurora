@@ -79,7 +79,6 @@ const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 const ICON_CHEVRON = '<svg class="ai-group-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const ICON_SORT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
-const ICON_STARBURST = '<svg class="ai-welcome-star" viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true"><path d="M16 2v28M2 16h28M6.1 6.1l19.8 19.8M25.9 6.1L6.1 25.9M16 16L10.6 3.1M16 16l5.4-12.9M16 16l12.9-5.4M16 16l12.9 5.4M16 16l5.4 12.9M16 16l-5.4 12.9M16 16L3.1 21.4M16 16L3.1 10.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 let currentUser = null;
 let termsAccepted = false;
@@ -455,8 +454,11 @@ function avatarNode(name, photo, large = false) {
 function welcomeNode() {
   const node = make('div', 'ai-welcome');
   const heading = make('h3', 'ai-welcome-greeting');
-  heading.insertAdjacentHTML('beforeend', ICON_STARBURST);
-  heading.append(make('span', '', greetingText()));
+  const logo = make('img', 'ai-welcome-logo');
+  logo.src = AURORA_LOGO;
+  logo.alt = '';
+  logo.setAttribute('aria-hidden', 'true');
+  heading.append(logo, make('span', '', greetingText()));
   node.append(heading);
   return node;
 }
