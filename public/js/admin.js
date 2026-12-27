@@ -17,6 +17,7 @@ import { initAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
 import { showAdminAi, resetAdminAi, preloadAdminAi } from './admin-ai.js';
 import { showAdminAiBeta, resetAdminAiBeta, preloadAdminAiBeta } from './admin-ai-beta.js';
+import { showAdminAiStudentChats, refreshAdminAiStudentChatsRoster, resetAdminAiStudentChats } from './admin-ai-student-chats.js';
 import { showAdminStatus, hideAdminStatus, resetAdminStatus, clearAdminStatusHistory } from './admin-status.js';
 import { loadStudentRoster, onStudentRosterChange, clearStudentRoster, forgetStudentRosterCache, studentLabelText, studentSearch } from './student-roster.js';
 import { readAccess } from './admin-panels.js';
@@ -97,6 +98,7 @@ const tabStudentsBtn = document.getElementById('tab-students-btn');
 const tabStatusBtn = document.getElementById('tab-status-btn');
 const tabAiBtn = document.getElementById('tab-ai-btn');
 const tabAiBetaBtn = document.getElementById('tab-ai-beta-btn');
+const tabAiStudentChatsBtn = document.getElementById('tab-ai-student-chats-btn');
 
 const analyticsSection = document.getElementById('analytics-section');
 const feedbackSection = document.getElementById('feedback-section');
@@ -109,6 +111,7 @@ const studentsSection = document.getElementById('students-section');
 const statusSection = document.getElementById('status-section');
 const aiSection = document.getElementById('ai-section');
 const aiBetaSection = document.getElementById('ai-beta-section');
+const aiStudentChatsSection = document.getElementById('ai-student-chats-section');
 
 const ALL_TABS = [
   {
@@ -150,6 +153,10 @@ const ALL_TABS = [
   {
     btn: tabAiBetaBtn, panel: 'ai', section: aiBetaSection, onShow: () => showAdminAiBeta({ auth }),
     title: 'Aurora AI (Beta)', sub: 'Test assistant that answers student questions about the Student Union and this website'
+  },
+  {
+    btn: tabAiStudentChatsBtn, panel: 'ai', section: aiStudentChatsSection, onShow: () => showAdminAiStudentChats({ auth }),
+    title: 'Student Chats', sub: 'Select a student to review their Aurora AI (Beta) conversations (misuse tracing only)'
   },
   {
     btn: tabAdminsBtn, panel: 'admins', section: adminsSection, onShow: () => adminAdmins.load(),
@@ -227,6 +234,7 @@ function stopListeners() {
   resetAdminStatus();
   resetAdminAi();
   resetAdminAiBeta();
+  resetAdminAiStudentChats();
   clearStudentRoster();
   photoAuditLoadedAt = 0;
   photoAuditLogs = [];
@@ -656,6 +664,7 @@ document.getElementById('photo-audit-export-btn').addEventListener('click', () =
 onStudentRosterChange(() => {
   if (photoAuditLogs.length) renderPhotoDownloadAudit();
   if (feedbackItems.length) renderFeedbackList();
+  refreshAdminAiStudentChatsRoster();
   adminLogs.refreshAfterRosterChange();
 });
 
