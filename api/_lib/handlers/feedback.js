@@ -4,7 +4,7 @@ import { getServices } from '../firebase.js';
 import { guard, body, bearerToken, hashIp } from '../http.js';
 import { verifySchoolUser } from '../auth.js';
 import { takeRateLimit, RATE_LIMITS } from '../ratelimit.js';
-import { aiModel } from '../ai-model.js';
+import { parseAiKeys, aiEndpointFor, aiModelFor, aiProviderLabel } from '../ai-model.js';
 
 // Change this string every time you edit the file. It is printed on every request,
 // so you can confirm in Vercel logs which version is actually deployed.
@@ -21,16 +21,15 @@ const MAX_DESC_CHARS = 3000;
 
 const MODERATION_TIMEOUT_MS = 8000;
 
-// Tried in order until one returns a valid verdict.
-// The model is AI_MODEL if set in Vercel, otherwise openrouter/free.
-// openrouter/free may route each request to a different free model, so a retry can succeed where the first attempt failed.
-const moderationAttempts = () => {
-  const model = aiModel();
-  return [
-    { model, jsonMode: true },
-    { model, jsonMode: false },
-    { model, jsonMode: false }
-  ];
+// Tried in order for each key in AI_KEY until one returns a valid verdict.
+const moderationAttempts = (keys) => {
+  const attempts = [];
+  for (const entry of keys) {
+    const model = aiModelFor(entry.provider);
+    attempts.push({ entry, model, jsonMode: true });
+    attempts.push({ entry, model, jsonMode: false });
+  }
+  return attempts;
 };
 
 const SYSTEM_PROMPT =
@@ -95,9 +94,10 @@ function localSpamCheck(title, description) {
 
 // ---------- moderation ----------
 
-// One attempt against one model. Throws an Error with a descriptive message on any failure.
-async function callModeration(apiKey, { model, jsonMode }, title, description, log) {
+// One attempt against one key/model. Throws an Error with a descriptive message on any failure.
+async function callModeration(entry, { model, jsonMode }, title, description, log) {
   const started = Date.now();
+  const providerLabel = aiProviderLabel(entry.provider);
 
   const payload = {
     model,
@@ -109,25 +109,29 @@ async function callModeration(apiKey, { model, jsonMode }, title, description, l
   };
   if (jsonMode) payload.response_format = { type: 'json_object' };
 
-  log.info('moderation:request', { model, jsonMode, timeoutMs: MODERATION_TIMEOUT_MS });
+  log.info('moderation:request', { provider: entry.provider, keyIndex: entry.index, model, jsonMode, timeoutMs: MODERATION_TIMEOUT_MS });
+
+  const headers = {
+    Authorization: `Bearer ${entry.key}`,
+    'Content-Type': 'application/json'
+  };
+  if (entry.provider === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://gtcsu-aurora.vercel.app';
+    headers['X-Title'] = 'Aurora SU Feedback';
+  }
 
   let response;
   try {
-    response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    response = await fetch(aiEndpointFor(entry.provider), {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://gtcsu-aurora.vercel.app',
-        'X-Title': 'Aurora SU Feedback'
-      },
+      headers,
       signal: AbortSignal.timeout(MODERATION_TIMEOUT_MS),
       body: JSON.stringify(payload)
     });
   } catch (err) {
     // Network failure, DNS, or timeout (err.name === 'TimeoutError')
     log.error('moderation:fetch-failed', {
-      model, name: err.name, message: err.message, cause: err.cause?.message, ms: Date.now() - started
+      provider: entry.provider, model, name: err.name, message: err.message, cause: err.cause?.message, ms: Date.now() - started
     });
     throw new Error(`fetch failed (${err.name}): ${err.message}`);
   }
@@ -138,12 +142,13 @@ async function callModeration(apiKey, { model, jsonMode }, title, description, l
     data = JSON.parse(rawText);
   } catch {
     log.error('moderation:non-json-body', {
-      model, status: response.status, ms: Date.now() - started, body: truncate(rawText, 500)
+      provider: entry.provider, model, status: response.status, ms: Date.now() - started, body: truncate(rawText, 500)
     });
     throw new Error(`HTTP ${response.status}: response body was not JSON`);
   }
 
   log.info('moderation:response', {
+    provider: entry.provider,
     model,
     status: response.status,
     ms: Date.now() - started,
@@ -152,10 +157,11 @@ async function callModeration(apiKey, { model, jsonMode }, title, description, l
     usage: data.usage || null
   });
 
-  // OpenRouter can return an error object with HTTP 200 or with a 4xx/5xx status.
+  // Providers can return an error object with HTTP 200 or with a 4xx/5xx status.
   if (!response.ok || data.error) {
     const e = data.error || {};
-    log.error('moderation:openrouter-error', {
+    log.error('moderation:provider-error', {
+      provider: entry.provider,
       model,
       httpStatus: response.status,
       code: e.code,
@@ -170,7 +176,7 @@ async function callModeration(apiKey, { model, jsonMode }, title, description, l
       }
     });
     const upstream = e.metadata?.raw ? ` | upstream: ${truncate(e.metadata.raw, 200)}` : '';
-    throw new Error(`HTTP ${response.status} ${e.code ?? ''}: ${e.message || 'unknown'}${upstream}`);
+    throw new Error(`${providerLabel} HTTP ${response.status} ${e.code ?? ''}: ${e.message || 'unknown'}${upstream}`);
   }
 
   const raw = data.choices?.[0]?.message?.content ?? '';
@@ -200,14 +206,18 @@ async function callModeration(apiKey, { model, jsonMode }, title, description, l
 
 // Returns { checked, isSpam, reason, model?, errors? }
 async function moderate(title, description, log) {
-  const rawKey = process.env.OPENROUTER_API_KEY;
-  const apiKey = rawKey?.trim().replace(/^["']|["']$/g, '');
+  const rawKey = process.env.AI_KEY;
+  const keys = parseAiKeys(rawKey);
 
-  log.info('moderation:env', { key: describeKey(rawKey) });
+  log.info('moderation:env', {
+    key: describeKey(rawKey),
+    count: keys.length,
+    providers: keys.map((entry) => entry.provider)
+  });
 
-  if (!apiKey) {
+  if (!keys.length) {
     log.error('moderation:no-api-key', {
-      hint: 'Env vars only apply to NEW deployments. Redeploy, and check the variable is enabled for this environment (Production/Preview).',
+      hint: 'Set AI_KEY in Vercel env vars and redeploy. Check the variable is enabled for this environment (Production/Preview).',
       vercelEnv: process.env.VERCEL_ENV,
       vercelUrl: process.env.VERCEL_URL,
       deploymentId: process.env.VERCEL_DEPLOYMENT_ID
@@ -216,10 +226,10 @@ async function moderate(title, description, log) {
   }
 
   const errors = [];
-  for (const attempt of moderationAttempts()) {
+  for (const attempt of moderationAttempts(keys)) {
     try {
-      const { verdict, model } = await callModeration(apiKey, attempt, title, description, log);
-      log.info('moderation:verdict', { model, isSpam: verdict.isSpam, reason: verdict.reason });
+      const { verdict, model } = await callModeration(attempt.entry, attempt, title, description, log);
+      log.info('moderation:verdict', { provider: attempt.entry.provider, keyIndex: attempt.entry.index, model, isSpam: verdict.isSpam, reason: verdict.reason });
       return {
         checked: true,
         isSpam: verdict.isSpam === true,
@@ -227,8 +237,8 @@ async function moderate(title, description, log) {
         model
       };
     } catch (err) {
-      errors.push(`${attempt.model}: ${err.message}`);
-      log.warn('moderation:attempt-failed', { model: attempt.model, message: err.message });
+      errors.push(`${attempt.entry.provider}#${attempt.entry.index + 1}/${attempt.model}: ${err.message}`);
+      log.warn('moderation:attempt-failed', { provider: attempt.entry.provider, keyIndex: attempt.entry.index, model: attempt.model, message: err.message });
     }
   }
 
