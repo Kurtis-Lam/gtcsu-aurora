@@ -1,6 +1,148 @@
 export const DEFAULT_AI_MODEL = 'openrouter/free';
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
+
+const PROVIDER_LABELS = {
+  openrouter: 'OpenRouter',
+  gemini: 'Gemini',
+  openai: 'OpenAI'
+};
+
+const PROVIDER_ENDPOINTS = {
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  openai: 'https://api.openai.com/v1/chat/completions'
+};
 
 export const aiModel = () => process.env.AI_MODEL?.trim() || DEFAULT_AI_MODEL;
+
+export function detectAiProvider(key) {
+  const value = String(key || '').trim();
+  if (/^sk-or-/i.test(value)) return 'openrouter';
+  if (/^AIza/.test(value)) return 'gemini';
+  if (/^sk-/i.test(value)) return 'openai';
+  return 'openrouter';
+}
+
+export function aiProviderLabel(provider) {
+  return PROVIDER_LABELS[provider] || 'AI';
+}
+
+export function aiEndpointFor(provider) {
+  return PROVIDER_ENDPOINTS[provider] || PROVIDER_ENDPOINTS.openrouter;
+}
+
+export function aiModelFor(provider) {
+  const configured = process.env.AI_MODEL?.trim();
+  if (provider === 'gemini') {
+    return configured && /^gemini-/i.test(configured) ? configured : DEFAULT_GEMINI_MODEL;
+  }
+  if (provider === 'openai') {
+    return configured && /^(gpt-|o1|o3|o4)/i.test(configured) ? configured : DEFAULT_OPENAI_MODEL;
+  }
+  return configured || DEFAULT_AI_MODEL;
+}
+
+/**
+ * Parse newline-separated API keys from AI_KEY.
+ * Supports raw keys (auto-detected by prefix) or optional `provider:key` lines.
+ */
+export function parseAiKeys(raw = process.env.AI_KEY) {
+  if (!raw || typeof raw !== 'string') return [];
+  const normalized = raw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\r\\n|\\n|\\r/g, '\n');
+
+  const entries = [];
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    const line = rawLine.trim().replace(/^["']|["']$/g, '').trim();
+    if (!line || line.startsWith('#')) continue;
+    const prefixMatch = line.match(/^(openrouter|gemini|openai):(.+)$/i);
+    const provider = prefixMatch ? prefixMatch[1].toLowerCase() : detectAiProvider(line);
+    const key = (prefixMatch ? prefixMatch[2] : line).trim();
+    if (!key) continue;
+    entries.push({ provider, key, index: entries.length });
+  }
+  return entries;
+}
+
+function buildHeaders(entry, title) {
+  const headers = {
+    Authorization: `Bearer ${entry.key}`,
+    'Content-Type': 'application/json'
+  };
+  if (entry.provider === 'openrouter' && title) {
+    headers['X-Title'] = title;
+  }
+  return headers;
+}
+
+async function sendCompletionRequest(entry, payload, signal, title, disableReasoning) {
+  const request = async (bodyPayload) => {
+    const response = await fetch(aiEndpointFor(entry.provider), {
+      method: 'POST',
+      headers: buildHeaders(entry, title),
+      body: JSON.stringify(bodyPayload),
+      signal
+    });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+  };
+
+  if (disableReasoning && entry.provider === 'openrouter') {
+    const result = await request({ ...payload, reasoning: { enabled: false } });
+    if (result.response.status === 400 && /reasoning|effort|thinking/i.test(String(result.data?.error?.message || ''))) {
+      return request(payload);
+    }
+    return result;
+  }
+  return request(payload);
+}
+
+/**
+ * Call the chat completions endpoint using the first key in `keys`, falling back
+ * to subsequent keys on HTTP errors, network errors, or empty responses.
+ */
+export async function aiChatComplete({
+  keys,
+  payload,
+  signal,
+  title = '',
+  disableReasoning = false
+}) {
+  const list = Array.isArray(keys) ? keys : parseAiKeys();
+  if (!list.length) {
+    throw new Error('AI_KEY is not configured.');
+  }
+
+  let lastError = null;
+  for (let i = 0; i < list.length; i++) {
+    if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
+    const entry = list[i];
+    const providerLabel = aiProviderLabel(entry.provider);
+    const model = payload.model || aiModelFor(entry.provider);
+    const bodyPayload = { ...payload, model };
+
+    try {
+      const { response, data } = await sendCompletionRequest(entry, bodyPayload, signal, title, disableReasoning);
+      const message = data.choices?.[0]?.message;
+      if (!response.ok || data.error || !message) {
+        const errMsg = data.error?.message || (response.ok ? 'empty reply' : `HTTP ${response.status}`);
+        throw new Error(`${providerLabel} ${response.status}: ${errMsg}`);
+      }
+      return { response, data, message, entry, model };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      lastError = err;
+      if (i < list.length - 1) {
+        console.warn(`ai key #${i + 1} (${entry.provider}) failed, falling back:`, err.message);
+      }
+    }
+  }
+
+  throw lastError || new Error('All configured AI keys failed.');
+}
 
 const CJK_RE = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]/g;
 
@@ -67,7 +209,7 @@ export function isAiUnavailableError(err) {
   if (!err) return false;
   if (err.name === 'TimeoutError' || err.name === 'AbortError') return true;
   const msg = String(err.message || '');
-  return /OpenRouter (402|408|429|5\d\d)\b/i.test(msg)
+  return /(?:OpenRouter|Gemini|OpenAI|AI) (402|408|429|5\d\d)\b/i.test(msg)
     || /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|network|unavailable|overloaded|rate limit/i.test(msg);
 }
 
