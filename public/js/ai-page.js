@@ -204,7 +204,6 @@ async function apiCall(query = '', payload, signal) {
 
 function setView(view) {
   $('ai-auth-gate').classList.toggle('hidden', view !== 'auth');
-  $('ai-loading-gate').classList.toggle('hidden', view !== 'loading');
   $('ai-terms-gate').classList.toggle('hidden', view !== 'terms');
   $('ai-workspace').classList.toggle('hidden', view !== 'workspace');
 }
@@ -824,7 +823,11 @@ async function poll() {
 }
 
 async function bootstrapWorkspace() {
-  setView('loading');
+  hydrateCache();
+  setView('workspace');
+  renderUserProfile();
+  renderChats();
+  renderMessages();
   showError();
   try {
     const data = await apiCall('?preload=1');
@@ -855,11 +858,6 @@ async function bootstrapWorkspace() {
     saveCache();
     if (!timer) timer = setInterval(poll, POLL_MS);
   } catch (err) {
-    setView('workspace');
-    hydrateCache();
-    renderUserProfile();
-    renderChats();
-    renderMessages();
     showError(err.message);
   }
 }
@@ -1021,8 +1019,14 @@ wireEvents();
 $('ai-input').placeholder = t().placeholder;
 
 const hint = AuroraAuth.authHint();
-if (hint === true) setView('loading');
-else setView('auth');
+if (hint === true) {
+  setView('workspace');
+  renderUserProfile();
+  renderChats();
+  renderMessages();
+} else {
+  setView('auth');
+}
 
 AuroraAuth.onChange((user) => {
   const prevUid = currentUser?.uid || null;
