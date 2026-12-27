@@ -1,5 +1,10 @@
 # Changelog
 
+## [6.0.1] - 2026-12-27
+
+### Added
+- Added the `/ai` route (**Aurora AI**) to client pageview tracking (`public/js/analytics.js`), the server pageview endpoint (`api/pageview.js`), and the Admin Panel Analytics charts, KPIs, destination filters, and activity logs (`public/js/admin-analytics.js`).
+
 ## [6.0.0] - 2026-12-27
 
 ### Changed
