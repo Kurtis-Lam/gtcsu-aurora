@@ -219,6 +219,10 @@
             <button id="ai-header-pin" class="ai-icon-btn" type="button" title="Pin chat" aria-label="Pin chat"></button>
             <button id="ai-header-rename" class="ai-icon-btn" type="button" title="Rename chat" aria-label="Rename chat"></button>
           </div>
+          <div class="ai-header-brand" aria-label="Aurora AI">
+            <img src="assets/aurora-logo.png" alt="" class="ai-header-brand-logo" aria-hidden="true">
+            <span class="ai-header-brand-text">Aurora AI</span>
+          </div>
         </div>
 
         <div class="ai-stage">
@@ -231,19 +235,10 @@
                 placeholder="How can I help you today?"></textarea>
               <div class="ai-composer-bar">
                 <div class="ai-composer-left">
-                  <div class="ai-prompt-wrap">
-                    <button id="ai-prompts-btn" class="ai-composer-icon-btn" type="button" aria-label="Quick prompts" title="Quick prompts" aria-haspopup="menu" aria-expanded="false">
-                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                        <path d="M12 5v14M5 12h14" />
-                      </svg>
-                    </button>
-                    <div id="ai-prompts-menu" class="ai-prompts-menu hidden" role="menu"></div>
-                  </div>
-                  <span class="ai-mode-pill i18n" data-en="Chat" data-zh="對話">Chat</span>
+                  <span id="ai-char-count" class="ai-char-count">0 / 1000</span>
                 </div>
                 <div class="ai-composer-right">
                   <span class="ai-model-label">Aurora AI <span class="ai-model-tier">Beta</span></span>
-                  <span id="ai-char-count" class="ai-char-count">0 / 1000</span>
                   <button id="ai-send" class="ai-send" type="submit" aria-label="Send message" title="Send" disabled>
                     <svg class="ai-send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
