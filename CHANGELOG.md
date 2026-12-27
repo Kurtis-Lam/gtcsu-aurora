@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.22.0] - 2026-12-27
+
+### Added
+- Added a dedicated **Student Chats** tab right below **Aurora AI (Beta)** in the Admin Panel (`public/admin-1277.html`, `public/js/admin-ai-student-chats.js`, `public/js/admin.js`, `public/js/admin-panels.js`, `public/css/admin-feature-widgets.css`) so authorised admins can search and select a student to inspect all of their Aurora AI (Beta) conversations read-only (with student roster matching, pinned/deleted indicators, and thinking steps).
+
+### Changed
+- Moved **Aurora AI** to the left of **About Us** in the navigation bar (`public/panel.html`) and gave it a highlighted aurora gradient pill style with a sparkle icon so it stands out across all pages.
+- Updated the public **Aurora AI (Beta)** chat workspace (`public/ai.html`, `public/css/ai.css`) to fill the full viewport edge-to-edge.
+- Replaced the composer footer shortcut hint with an AI accuracy reminder ("Aurora AI can make mistakes. Please double check to verify.") with **View Aurora AI Terms** placed directly to its right, and removed the footer notice and terms link from the left sidebar.
+- Increased the admin conversation list query limit in `api/_lib/handlers/ai-beta.js` from 100 to 300 so selecting students covers more conversations.
+
 ## [5.21.0] - 2026-12-27
 
 ### Added
