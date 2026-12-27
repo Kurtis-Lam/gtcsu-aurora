@@ -301,15 +301,19 @@
           <div class="ai-layout">
             <aside class="ai-side">
               <button class="nav-btn sm" id="ai-beta-new" type="button">New chat</button>
+              <input id="ai-beta-search" class="ai-beta-search" type="search" placeholder="Filter by student, email, or title…"
+                aria-label="Filter Aurora AI Beta conversations">
               <div id="ai-beta-chat-list" class="ai-chat-list"></div>
             </aside>
             <div class="ai-main">
               <div class="ai-bar">
                 <h2 id="ai-beta-title" class="ai-title">New chat</h2>
-                <span class="ai-beta-badge">Testing only</span>
+                <span id="ai-beta-owner" class="ai-beta-owner hidden"></span>
+                <span class="ai-beta-badge">Misuse tracing only</span>
               </div>
               <div id="ai-beta-log" class="ai-log" aria-live="polite"></div>
               <p id="ai-beta-error" class="ai-error hidden" role="alert"></p>
+              <p id="ai-beta-readonly-note" class="ai-beta-readonly hidden">Viewing a student conversation (read-only — for misuse tracing only).</p>
               <form id="ai-beta-form" class="ai-form">
                 <div class="ai-input-wrap">
                   <textarea id="ai-beta-input" rows="1" maxlength="1000" aria-label="Message"
