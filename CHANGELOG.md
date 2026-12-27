@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.23.3] - 2026-12-27
+
+### Changed
+- Made the **Aurora AI (Beta)** chat workspace visible by default in HTML (and hid `#ai-auth-gate` by default) so the sign-in screen no longer flashes before the chat interface renders (`public/ai.html`).
+
+### Removed
+- Removed the three-line sort button next to the date group header in the **Aurora AI (Beta)** sidebar (`public/js/ai-page.js`, `public/css/ai.css`).
+
 ## [5.23.2] - 2026-12-27
 
 ### Removed
