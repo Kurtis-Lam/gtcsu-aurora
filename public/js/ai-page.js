@@ -934,7 +934,6 @@ function wireEvents() {
     closeMenus();
     AuroraAuth.signOut();
   });
-  $('ai-sidebar-terms-btn').addEventListener('click', openTermsModal);
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.ai-sidebar-foot')) {
@@ -997,15 +996,10 @@ function wireEvents() {
 wireEvents();
 $('ai-input').placeholder = t().placeholder;
 
-const hint = AuroraAuth.authHint();
-if (hint === true) {
-  setView('workspace');
-  renderUserProfile();
-  renderChats();
-  renderMessages();
-} else {
-  setView('auth');
-}
+setView('workspace');
+renderUserProfile();
+renderChats();
+renderMessages();
 
 AuroraAuth.onChange((user) => {
   const prevUid = currentUser?.uid || null;
