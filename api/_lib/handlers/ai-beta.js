@@ -657,15 +657,13 @@ export default route({
 
         if (payload.action === 'delete') {
             if (!existing) return res.status(400).json({ error: 'Unknown chat.' });
+            if (!isAdminView || !isAdministrator(caller)) {
+                return res.status(403).json({ error: 'Chats cannot be deleted.' });
+            }
             const manageQuota = await takeRateLimit(db, RATE_LIMITS.aiBetaManage, String(caller.uid));
             if (!manageQuota.allowed) return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
-            if (isAdminView && isAdministrator(caller)) {
-                await db.recursiveDelete(chat);
-                return res.status(200).json({ ok: true, hardDeleted: true });
-            }
-            // Soft-delete for students so conversations remain readable by admins for misuse tracing.
-            await chat.update({ deletedByUser: true, deletedAt: Date.now(), pinned: false, pinnedAt: null });
-            return res.status(200).json({ ok: true, hardDeleted: false });
+            await db.recursiveDelete(chat);
+            return res.status(200).json({ ok: true, hardDeleted: true });
         }
 
         if (payload.action === 'stop') {
