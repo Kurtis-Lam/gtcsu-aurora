@@ -36,7 +36,8 @@ export function initAdminAnalytics({ db, auth, getCurrentUser, getFirstLoads }) 
     '/welfare',
     '/photos',
     '/feedbacks',
-    '/forms'
+    '/forms',
+    '/ai'
   ];
   const DESTINATION_LABELS = {
     '/': 'Home',
@@ -49,6 +50,7 @@ export function initAdminAnalytics({ db, auth, getCurrentUser, getFirstLoads }) 
     '/photos': 'Photos',
     '/feedbacks': 'Feedbacks',
     '/forms': 'Forms',
+    '/ai': 'Aurora AI',
     '/disclaimer': 'Disclaimer'
   };
 
@@ -71,6 +73,7 @@ export function initAdminAnalytics({ db, auth, getCurrentUser, getFirstLoads }) 
     '/feedbacks': '#25f46d',  // Green
     '/feedback': '#25f46d',
     '/forms': '#b6f425',      // Lime
+    '/ai': '#7b61ff',         // Violet
     '/disclaimer': '#ff9f1c'  // Amber
   };
 
@@ -107,6 +110,7 @@ export function initAdminAnalytics({ db, auth, getCurrentUser, getFirstLoads }) 
     '/feedbacks',
     '/feedback',
     '/forms',
+    '/ai',
     '/disclaimer',
     '/admin-1277'
   ]);
