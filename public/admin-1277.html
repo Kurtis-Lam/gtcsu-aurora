@@ -147,6 +147,16 @@
             </svg>
             <span>Aurora AI (Beta)</span>
           </button>
+          <button class="tab-btn" id="tab-ai-student-chats-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            <span>Student Chats</span>
+          </button>
 
           <div class="nav-label">Overview</div>
           <button class="tab-btn active" id="tab-analytics-btn" type="button">
@@ -328,6 +338,37 @@
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================  Student Chats (Aurora AI Beta Audit)  ================ -->
+        <section id="ai-student-chats-section" class="view hidden">
+          <div class="ai-layout ai-student-layout">
+            <aside class="ai-side">
+              <div class="ai-student-side-head">
+                <span id="ai-student-count" class="ai-student-count">0 students</span>
+                <button class="nav-btn sm" id="ai-student-refresh" type="button">Refresh</button>
+              </div>
+              <input id="ai-student-search" class="ai-beta-search" type="search"
+                placeholder="Search student, class, or email…" aria-label="Search students with Aurora AI chats">
+              <div id="ai-student-list" class="ai-chat-list"></div>
+            </aside>
+            <aside class="ai-side ai-student-chats-pane">
+              <div class="ai-student-pane-head">
+                <h3 id="ai-student-chats-heading" class="ai-student-pane-title">Select a student</h3>
+              </div>
+              <div id="ai-student-chats-list" class="ai-chat-list"></div>
+            </aside>
+            <div class="ai-main">
+              <div class="ai-bar">
+                <h2 id="ai-student-chat-title" class="ai-title">No conversation selected</h2>
+                <span id="ai-student-chat-owner" class="ai-beta-owner hidden"></span>
+                <span class="ai-beta-badge">Misuse tracing only</span>
+              </div>
+              <p id="ai-student-error" class="ai-error hidden" role="alert"></p>
+              <div id="ai-student-chat-log" class="ai-log" aria-live="polite"></div>
+              <p class="ai-beta-readonly">Read-only view of student conversations. Admins must only review chats to trace misuse of Aurora AI.</p>
             </div>
           </div>
         </section>
