@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.23.0] - 2026-12-27
+
+### Added
+- Added a collapsible left sidebar on desktop, collapsible date-grouped conversation sections (`Pinned`, recent dates, `Older`) with a sort-order toggle, a pinned bottom user profile menu (email, **Aurora AI Terms**, **Sign out**), and a `+` quick-prompts menu inside the composer (`public/ai.html`, `public/js/ai-page.js`, `public/css/ai.css`).
+
+### Changed
+- Redesigned the **Aurora AI (Beta)** workspace into a minimal, editorial layout (`Newsreader` serif brand and personalised greeting with starburst mark, sleek `+ New` button, clean dot-prefixed chat list, centred greeting + rounded composer card on the welcome screen, and borderless assistant replies) while keeping the animated Aurora background and omitting upgrade prompts, incognito mode, search, and projects.
+
 ## [5.22.3] - 2026-12-27
 
 ### Changed
