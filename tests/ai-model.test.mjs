@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_AI_MODEL,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_OPENAI_MODEL,
+  detectAiProvider,
+  aiModelFor,
+  parseAiKeys,
+  aiChatComplete,
   estimateTokens,
   trimMessagesToTokenBudget,
   isAiUnavailableError,
@@ -45,6 +52,8 @@ test('trimMessagesToTokenBudget drops orphaned leading tool messages', () => {
 test('isAiUnavailableError detects upstream outages and timeouts', () => {
   assert.equal(isAiUnavailableError(new Error('OpenRouter 503: Service Unavailable')), true);
   assert.equal(isAiUnavailableError(new Error('OpenRouter 429: Rate limit exceeded')), true);
+  assert.equal(isAiUnavailableError(new Error('Gemini 429: Quota exceeded')), true);
+  assert.equal(isAiUnavailableError(new Error('OpenAI 502: Bad Gateway')), true);
   assert.equal(isAiUnavailableError(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), true);
   assert.equal(isAiUnavailableError(new Error('OpenRouter 400: Invalid parameter')), false);
 });
@@ -66,4 +75,68 @@ test('extractReasoningText pulls string or detail arrays and clips long text', (
   const clipped = extractReasoningText({ reasoning: 'a'.repeat(100) }, 20);
   assert.equal(clipped.length, 21);
   assert.ok(clipped.endsWith('…'));
+});
+
+test('detectAiProvider and parseAiKeys handle multiline keys and prefixes', () => {
+  assert.equal(detectAiProvider('sk-or-v1-abc'), 'openrouter');
+  assert.equal(detectAiProvider('AIzaSyExampleKey'), 'gemini');
+  assert.equal(detectAiProvider('sk-proj-abc123'), 'openai');
+
+  const parsed = parseAiKeys('\n  sk-or-v1-first  \nAIzaSySecond\n\nopenai:sk-third\n# comment\n');
+  assert.deepEqual(parsed, [
+    { provider: 'openrouter', key: 'sk-or-v1-first', index: 0 },
+    { provider: 'gemini', key: 'AIzaSySecond', index: 1 },
+    { provider: 'openai', key: 'sk-third', index: 2 }
+  ]);
+
+  const escaped = parseAiKeys('sk-or-v1-one\\nAIzaSyTwo');
+  assert.equal(escaped.length, 2);
+  assert.equal(escaped[0].provider, 'openrouter');
+  assert.equal(escaped[1].provider, 'gemini');
+});
+
+test('aiModelFor picks provider-appropriate defaults', () => {
+  const previous = process.env.AI_MODEL;
+  delete process.env.AI_MODEL;
+  try {
+    assert.equal(aiModelFor('openrouter'), DEFAULT_AI_MODEL);
+    assert.equal(aiModelFor('gemini'), DEFAULT_GEMINI_MODEL);
+    assert.equal(aiModelFor('openai'), DEFAULT_OPENAI_MODEL);
+    process.env.AI_MODEL = 'openrouter/free';
+    assert.equal(aiModelFor('openrouter'), 'openrouter/free');
+    assert.equal(aiModelFor('gemini'), DEFAULT_GEMINI_MODEL);
+    assert.equal(aiModelFor('openai'), DEFAULT_OPENAI_MODEL);
+  } finally {
+    if (previous === undefined) delete process.env.AI_MODEL;
+    else process.env.AI_MODEL = previous;
+  }
+});
+
+test('aiChatComplete falls back from first key to next key on failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, auth: init.headers.Authorization });
+    if (calls.length === 1) {
+      return new Response(JSON.stringify({ error: { message: 'rate limited' } }), { status: 429 });
+    }
+    return new Response(JSON.stringify({
+      choices: [{ message: { role: 'assistant', content: 'Hello from fallback' } }]
+    }), { status: 200 });
+  };
+  try {
+    const keys = parseAiKeys('sk-or-v1-first\nAIzaSySecond');
+    const result = await aiChatComplete({
+      keys,
+      payload: { messages: [{ role: 'user', content: 'hi' }] },
+      disableReasoning: true
+    });
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].url, /openrouter\.ai/);
+    assert.match(calls[1].url, /generativelanguage\.googleapis\.com/);
+    assert.equal(result.entry.provider, 'gemini');
+    assert.equal(result.message.content, 'Hello from fallback');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
