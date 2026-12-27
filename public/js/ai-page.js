@@ -18,11 +18,12 @@ const I18N = {
   en: {
     newChat: 'New chat',
     pinned: 'Pinned',
-    recent: 'Recent',
+    older: 'Older',
     noChats: 'No conversations yet.',
-    welcomeTitle: 'Aurora AI (Beta)',
-    welcomeNote: 'Ask about Aurora (the Student Union), activities, welfare, forms, or how to use this website.',
-    placeholder: 'Ask Aurora AI (Beta) about the Student Union or this website…',
+    sortNewest: 'Sorted: newest first (click to reverse)',
+    sortOldest: 'Sorted: oldest first (click to reverse)',
+    placeholder: 'How can I help you today?',
+    quickPrompts: 'Quick prompts',
     starting: 'Starting chat…',
     thinking: 'Thinking…',
     send: 'Send',
@@ -30,6 +31,10 @@ const I18N = {
     pin: 'Pin chat',
     unpin: 'Unpin chat',
     rename: 'Rename chat',
+    seasonalGreeting: (name) => `Season’s greetings, ${name}`,
+    morningGreeting: (name) => `Good morning, ${name}`,
+    afternoonGreeting: (name) => `Good afternoon, ${name}`,
+    eveningGreeting: (name) => `Good evening, ${name}`,
     acceptedOn: (date) => `You accepted version ${TERMS_VERSION} on ${date}.`,
     acceptedCurrent: `You have accepted version ${TERMS_VERSION}.`,
     suggestions: [
@@ -42,11 +47,12 @@ const I18N = {
   zh: {
     newChat: '新對話',
     pinned: '已置頂',
-    recent: '最近對話',
+    older: '較早',
     noChats: '暫時未有對話紀錄。',
-    welcomeTitle: 'Aurora AI（測試版）',
-    welcomeNote: '查詢有關 Aurora 學生會、活動、福利、表格或網站使用方式的問題。',
-    placeholder: '向 Aurora AI（測試版）查詢學生會或網站相關問題…',
+    sortNewest: '排序：最新優先（點擊反轉）',
+    sortOldest: '排序：最舊優先（點擊反轉）',
+    placeholder: '今天有什麼可以幫到你？',
+    quickPrompts: '快速提問',
     starting: '正在建立對話…',
     thinking: '正在思考…',
     send: '發送',
@@ -54,6 +60,10 @@ const I18N = {
     pin: '置頂對話',
     unpin: '取消置頂',
     rename: '重新命名',
+    seasonalGreeting: (name) => `節日快樂，${name}`,
+    morningGreeting: (name) => `早安，${name}`,
+    afternoonGreeting: (name) => `午安，${name}`,
+    eveningGreeting: (name) => `晚上好，${name}`,
     acceptedOn: (date) => `你已於 ${date} 同意版本 ${TERMS_VERSION}。`,
     acceptedCurrent: `你已同意版本 ${TERMS_VERSION}。`,
     suggestions: [
@@ -67,6 +77,9 @@ const I18N = {
 
 const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
 const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const ICON_CHEVRON = '<svg class="ai-group-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const ICON_SORT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+const ICON_STARBURST = '<svg class="ai-welcome-star" viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true"><path d="M16 2v28M2 16h28M6.1 6.1l19.8 19.8M25.9 6.1L6.1 25.9M16 16L10.6 3.1M16 16l5.4-12.9M16 16l12.9-5.4M16 16l12.9 5.4M16 16l5.4 12.9M16 16l-5.4 12.9M16 16L3.1 21.4M16 16L3.1 10.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 let currentUser = null;
 let termsAccepted = false;
@@ -78,10 +91,13 @@ let timer = null;
 let ticker = null;
 let saveTimer = null;
 let polls = 0;
+let sortOrder = 'desc';
+let sidebarCollapsed = false;
 
 const chats = new Map();
 const store = new Map();
 const partial = new Set();
+const collapsedGroups = new Set();
 
 const lang = () => (localStorage.getItem('aurora_lang') === 'zh' ? 'zh' : 'en');
 const t = () => I18N[lang()];
@@ -189,6 +205,111 @@ function showTermsError(message = '') {
   el.classList.toggle('hidden', !message);
 }
 
+function firstName(user) {
+  const raw = String(user?.displayName || '').replace(/\(.*?\)/g, '').trim();
+  if (raw) return raw.split(/\s+/)[0];
+  const email = String(user?.email || '').split('@')[0].trim();
+  if (email) return email;
+  return lang() === 'zh' ? '同學' : 'there';
+}
+
+function greetingText() {
+  const name = firstName(currentUser);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Hong_Kong', month: 'numeric', day: 'numeric', hour: 'numeric', hour12: false
+  }).formatToParts(new Date());
+  const month = Number(parts.find((p) => p.type === 'month')?.value || 1);
+  const day = Number(parts.find((p) => p.type === 'day')?.value || 1);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value || 12);
+
+  if (month === 12 && day >= 20) return t().seasonalGreeting(name);
+  if (hour < 12) return t().morningGreeting(name);
+  if (hour < 18) return t().afternoonGreeting(name);
+  return t().eveningGreeting(name);
+}
+
+function hkDayParts(ms) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Hong_Kong', year: 'numeric', month: 'numeric', day: 'numeric'
+  }).formatToParts(new Date(ms));
+  const year = Number(parts.find((p) => p.type === 'year')?.value || 0);
+  const month = Number(parts.find((p) => p.type === 'month')?.value || 1);
+  const day = Number(parts.find((p) => p.type === 'day')?.value || 1);
+  return { year, month, day, key: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` };
+}
+
+function dateGroupInfo(ms) {
+  const now = hkDayParts(Date.now());
+  const item = hkDayParts(ms || Date.now());
+  const nowUtc = Date.UTC(now.year, now.month - 1, now.day);
+  const itemUtc = Date.UTC(item.year, item.month - 1, item.day);
+  const diffDays = Math.round((nowUtc - itemUtc) / 86400000);
+  if (diffDays <= 6) {
+    const label = new Date(ms || Date.now()).toLocaleDateString(lang() === 'zh' ? 'zh-HK' : 'en-US', {
+      timeZone: 'Asia/Hong_Kong', month: 'short', day: 'numeric'
+    });
+    return { key: item.key, label };
+  }
+  return { key: 'older', label: t().older };
+}
+
+function renderUserProfile() {
+  const nameEl = $('ai-user-name');
+  const avatarEl = $('ai-user-avatar');
+  const emailEl = $('ai-user-menu-email');
+  if (!nameEl || !avatarEl) return;
+  if (!currentUser) {
+    nameEl.textContent = 'Student';
+    avatarEl.textContent = '?';
+    if (emailEl) emailEl.textContent = '';
+    return;
+  }
+  const name = firstName(currentUser);
+  nameEl.textContent = name;
+  if (emailEl) emailEl.textContent = currentUser.email || '';
+  avatarEl.replaceChildren();
+  const initial = [...String(name || '?')][0].toUpperCase();
+  avatarEl.textContent = initial;
+  const photo = String(currentUser.photoURL || '');
+  if (photo.startsWith('https://')) {
+    const img = make('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.src = photo;
+    img.addEventListener('error', () => img.remove());
+    avatarEl.append(img);
+  }
+}
+
+function renderPromptsMenu() {
+  const menu = $('ai-prompts-menu');
+  if (!menu) return;
+  const nodes = t().suggestions.map((text) => {
+    const btn = make('button', 'ai-prompts-item', text);
+    btn.type = 'button';
+    btn.setAttribute('role', 'menuitem');
+    btn.addEventListener('click', () => {
+      closeMenus();
+      send(text);
+    });
+    return btn;
+  });
+  menu.replaceChildren(...nodes);
+}
+
+function closeMenus() {
+  $('ai-user-menu')?.classList.add('hidden');
+  $('ai-user-btn')?.setAttribute('aria-expanded', 'false');
+  $('ai-prompts-menu')?.classList.add('hidden');
+  $('ai-prompts-btn')?.setAttribute('aria-expanded', 'false');
+}
+
+function setSidebarCollapsed(collapsed) {
+  sidebarCollapsed = Boolean(collapsed);
+  $('ai-workspace')?.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+}
+
 function setDrawer(open) {
   $('ai-sidebar').classList.toggle('open', open);
   $('ai-drawer-overlay').classList.toggle('active', open);
@@ -196,7 +317,8 @@ function setDrawer(open) {
 
 function renderHeader() {
   const chat = chats.get(activeId);
-  $('ai-active-title').textContent = chat?.title || t().newChat;
+  const titleEl = $('ai-active-title');
+  titleEl.textContent = chat ? (chat.title || t().newChat) : '';
   const actions = $('ai-header-actions');
   actions.classList.toggle('hidden', !chat);
   if (!chat) return;
@@ -217,11 +339,11 @@ function chatRowNode(chat) {
   const row = make('div', `ai-chat-row${chat.id === activeId ? ' active' : ''}`);
   const openBtn = make('button', 'ai-chat-open');
   openBtn.type = 'button';
+  openBtn.title = chat.title || t().newChat;
 
-  const titleLine = make('span', 'ai-chat-title-line');
-  if (chat.pinned) titleLine.append(make('span', 'ai-pin-dot', '★'));
-  titleLine.append(make('span', 'ai-chat-title', chat.title || t().newChat));
-  openBtn.append(titleLine, make('span', 'ai-chat-meta', when(chat.updatedAt || Date.now())));
+  const dot = make('span', `ai-chat-bullet${chat.pinned ? ' pinned' : ''}`);
+  dot.setAttribute('aria-hidden', 'true');
+  openBtn.append(dot, make('span', 'ai-chat-title', chat.title || t().newChat));
   openBtn.addEventListener('click', () => {
     setDrawer(false);
     openChat(chat.id);
@@ -254,21 +376,62 @@ function chatRowNode(chat) {
   return row;
 }
 
+function groupHeaderNode(key, label, showSort) {
+  const isCollapsed = collapsedGroups.has(key);
+  const head = make('div', 'ai-chat-group-head');
+  const toggle = make('button', `ai-chat-group-label${isCollapsed ? ' collapsed' : ''}`);
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', String(!isCollapsed));
+  toggle.append(make('span', '', label));
+  toggle.insertAdjacentHTML('beforeend', ICON_CHEVRON);
+  toggle.addEventListener('click', () => {
+    if (collapsedGroups.has(key)) collapsedGroups.delete(key);
+    else collapsedGroups.add(key);
+    renderChats();
+  });
+  head.append(toggle);
+
+  if (showSort) {
+    const sortBtn = make('button', 'ai-sort-btn');
+    sortBtn.type = 'button';
+    sortBtn.title = sortOrder === 'desc' ? t().sortNewest : t().sortOldest;
+    sortBtn.setAttribute('aria-label', sortBtn.title);
+    sortBtn.innerHTML = ICON_SORT;
+    sortBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
+      renderChats();
+    });
+    head.append(sortBtn);
+  }
+  return head;
+}
+
 function renderChats() {
   const list = $('ai-chat-list');
   const sorted = sortChats(chats.values());
   const pinned = sorted.filter((c) => c.pinned);
-  const recent = sorted.filter((c) => !c.pinned);
+  const rest = sorted.filter((c) => !c.pinned);
+  if (sortOrder === 'asc') rest.reverse();
+
+  const groups = [];
+  if (pinned.length) groups.push({ key: 'pinned', label: t().pinned, items: pinned });
+
+  const byKey = new Map();
+  rest.forEach((chat) => {
+    const info = dateGroupInfo(chat.updatedAt || Date.now());
+    if (!byKey.has(info.key)) byKey.set(info.key, { key: info.key, label: info.label, items: [] });
+    byKey.get(info.key).items.push(chat);
+  });
+  byKey.forEach((group) => groups.push(group));
 
   const nodes = [];
-  if (pinned.length) {
-    nodes.push(make('div', 'ai-chat-group-label', t().pinned));
-    pinned.forEach((chat) => nodes.push(chatRowNode(chat)));
-  }
-  if (recent.length) {
-    if (pinned.length) nodes.push(make('div', 'ai-chat-group-label', t().recent));
-    recent.forEach((chat) => nodes.push(chatRowNode(chat)));
-  }
+  groups.forEach((group, idx) => {
+    nodes.push(groupHeaderNode(group.key, group.label, idx === 0));
+    if (!collapsedGroups.has(group.key)) {
+      group.items.forEach((chat) => nodes.push(chatRowNode(chat)));
+    }
+  });
   if (!nodes.length) nodes.push(make('p', 'ai-empty', t().noChats));
   list.replaceChildren(...nodes);
   renderHeader();
@@ -291,19 +454,10 @@ function avatarNode(name, photo, large = false) {
 
 function welcomeNode() {
   const node = make('div', 'ai-welcome');
-  node.append(
-    avatarNode('Aurora AI', AURORA_LOGO, true),
-    make('h3', '', t().welcomeTitle),
-    make('p', 'ai-welcome-note', t().welcomeNote)
-  );
-  const chips = make('div', 'ai-chips');
-  t().suggestions.forEach((text) => {
-    const chip = make('button', 'ai-chip', text);
-    chip.type = 'button';
-    chip.addEventListener('click', () => send(text));
-    chips.append(chip);
-  });
-  node.append(chips);
+  const heading = make('h3', 'ai-welcome-greeting');
+  heading.insertAdjacentHTML('beforeend', ICON_STARBURST);
+  heading.append(make('span', '', greetingText()));
+  node.append(heading);
   return node;
 }
 
@@ -389,7 +543,9 @@ function renderMessages() {
     log.append(thinkingNode());
   }
 
-  if (!log.childElementCount && !activeId) log.append(welcomeNode());
+  const isWelcome = !log.childElementCount && !activeId;
+  $('ai-workspace')?.classList.toggle('is-welcome', isWelcome);
+  if (isWelcome) log.append(welcomeNode());
   if (stick) log.scrollTop = log.scrollHeight;
   renderHeader();
   updateComposer();
@@ -670,6 +826,8 @@ async function bootstrapWorkspace() {
     });
     if (activeId && !chats.has(activeId)) activeId = '';
     setView('workspace');
+    renderUserProfile();
+    renderPromptsMenu();
     renderChats();
     renderMessages();
     saveCache();
@@ -677,6 +835,8 @@ async function bootstrapWorkspace() {
   } catch (err) {
     setView('workspace');
     hydrateCache();
+    renderUserProfile();
+    renderPromptsMenu();
     renderChats();
     renderMessages();
     showError(err.message);
@@ -721,12 +881,15 @@ function resetState() {
   showError();
   showTermsError();
   closeRenameModal();
+  closeMenus();
   $('ai-terms-modal').classList.add('hidden');
   setDrawer(false);
 }
 
 function syncDynamicLanguage() {
   $('ai-input').placeholder = t().placeholder;
+  renderUserProfile();
+  renderPromptsMenu();
   renderChats();
   renderMessages();
 }
@@ -740,13 +903,54 @@ function wireEvents() {
   $('ai-terms-decline').addEventListener('click', () => AuroraAuth.signOut());
 
   $('ai-new-chat').addEventListener('click', () => {
+    closeMenus();
     setDrawer(false);
     openChat('');
     $('ai-input').focus();
   });
-  $('ai-menu-btn').addEventListener('click', () => setDrawer(true));
+  $('ai-sidebar-toggle').addEventListener('click', () => {
+    if (window.matchMedia('(max-width: 900px)').matches) setDrawer(false);
+    else setSidebarCollapsed(!sidebarCollapsed);
+  });
+  $('ai-menu-btn').addEventListener('click', () => {
+    if (window.matchMedia('(max-width: 900px)').matches) setDrawer(true);
+    else setSidebarCollapsed(!sidebarCollapsed);
+  });
   $('ai-sidebar-close').addEventListener('click', () => setDrawer(false));
   $('ai-drawer-overlay').addEventListener('click', () => setDrawer(false));
+
+  $('ai-user-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('ai-user-menu');
+    const willOpen = menu.classList.contains('hidden');
+    closeMenus();
+    menu.classList.toggle('hidden', !willOpen);
+    $('ai-user-btn').setAttribute('aria-expanded', String(willOpen));
+  });
+  $('ai-user-menu-terms').addEventListener('click', () => {
+    closeMenus();
+    openTermsModal();
+  });
+  $('ai-user-menu-signout').addEventListener('click', () => {
+    closeMenus();
+    AuroraAuth.signOut();
+  });
+  $('ai-sidebar-terms-btn').addEventListener('click', openTermsModal);
+
+  $('ai-prompts-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('ai-prompts-menu');
+    const willOpen = menu.classList.contains('hidden');
+    closeMenus();
+    menu.classList.toggle('hidden', !willOpen);
+    $('ai-prompts-btn').setAttribute('aria-expanded', String(willOpen));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.ai-prompt-wrap') && !e.target.closest('.ai-sidebar-foot')) {
+      closeMenus();
+    }
+  });
 
   $('ai-header-pin').addEventListener('click', () => { if (activeId) togglePin(activeId); });
   $('ai-header-rename').addEventListener('click', () => { if (activeId) openRenameModal(activeId); });
@@ -766,6 +970,7 @@ function wireEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeRenameModal();
+      closeMenus();
       $('ai-terms-modal').classList.add('hidden');
       setDrawer(false);
     }
