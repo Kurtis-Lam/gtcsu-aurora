@@ -1,0 +1,860 @@
+import { AuroraAuth } from './load-components.js';
+import { apiFetch } from './api-config.js';
+import { renderMarkdown } from './ai-markdown.js';
+
+const $ = (id) => document.getElementById(id);
+
+const TERMS_VERSION = '2026-12-v1';
+const POLL_MS = 8000;
+const OVERLAP_MS = 10000;
+const CLOCK_SKEW_MS = 120000;
+const CACHE_PREFIX = 'aurora_web_ai_beta_v1:';
+const CACHE_CHATS = 8;
+const CACHE_MESSAGES = 60;
+const STOP_REFRESH_MS = [2000, 4500];
+const AURORA_LOGO = 'assets/aurora-logo.png';
+
+const I18N = {
+  en: {
+    newChat: 'New chat',
+    pinned: 'Pinned',
+    recent: 'Recent',
+    noChats: 'No conversations yet.',
+    welcomeTitle: 'Aurora AI (Beta)',
+    welcomeNote: 'Ask about Aurora (the Student Union), activities, welfare, forms, or how to use this website.',
+    placeholder: 'Ask Aurora AI (Beta) about the Student Union or this website…',
+    starting: 'Starting chat…',
+    thinking: 'Thinking…',
+    send: 'Send',
+    stop: 'Stop',
+    pin: 'Pin chat',
+    unpin: 'Unpin chat',
+    rename: 'Rename chat',
+    del: 'Delete chat',
+    confirmDelete: (title) => `Remove "${title}" from your chat list?`,
+    acceptedOn: (date) => `You accepted version ${TERMS_VERSION} on ${date}.`,
+    acceptedCurrent: `You have accepted version ${TERMS_VERSION}.`,
+    suggestions: [
+      'Who is on the Student Union?',
+      'What welfare can I get this winter?',
+      'How do I download photos from the gallery?',
+      'How do I send feedback to the SU?'
+    ]
+  },
+  zh: {
+    newChat: '新對話',
+    pinned: '已置頂',
+    recent: '最近對話',
+    noChats: '暫時未有對話紀錄。',
+    welcomeTitle: 'Aurora AI（測試版）',
+    welcomeNote: '查詢有關 Aurora 學生會、活動、福利、表格或網站使用方式的問題。',
+    placeholder: '向 Aurora AI（測試版）查詢學生會或網站相關問題…',
+    starting: '正在建立對話…',
+    thinking: '正在思考…',
+    send: '發送',
+    stop: '停止',
+    pin: '置頂對話',
+    unpin: '取消置頂',
+    rename: '重新命名',
+    del: '刪除對話',
+    confirmDelete: (title) => `確定要從列表中移除「${title}」嗎？`,
+    acceptedOn: (date) => `你已於 ${date} 同意版本 ${TERMS_VERSION}。`,
+    acceptedCurrent: `你已同意版本 ${TERMS_VERSION}。`,
+    suggestions: [
+      '學生會有哪些成員？',
+      '冬天有什麼校園福利？',
+      '怎樣從相冊下載相片？',
+      '怎樣向學生會提交意見？'
+    ]
+  }
+};
+
+const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
+
+let currentUser = null;
+let termsAccepted = false;
+let termsAcceptedAtMs = null;
+let activeId = '';
+let renameTargetId = '';
+let sending = null;
+let timer = null;
+let ticker = null;
+let saveTimer = null;
+let polls = 0;
+
+const chats = new Map();
+const store = new Map();
+const partial = new Set();
+
+const lang = () => (localStorage.getItem('aurora_lang') === 'zh' ? 'zh' : 'en');
+const t = () => I18N[lang()];
+const make = (tag, className, textContent) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (textContent !== undefined) node.textContent = textContent;
+  return node;
+};
+const when = (ms) => new Date(ms).toLocaleString(lang() === 'zh' ? 'zh-HK' : 'en-GB', {
+  timeZone: 'Asia/Hong_Kong', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+});
+const newestOf = (map, field) => Math.max(0, ...[...map.values()].map((item) => item[field] || 0));
+const currentMessages = () => store.get(activeId) || new Map();
+
+function duration(ms) {
+  const seconds = Math.max(0, ms) / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  return `${Math.floor(seconds / 60)}m ${String(Math.floor(seconds % 60)).padStart(2, '0')}s`;
+}
+
+function sortChats(list) {
+  return [...list].sort((a, b) => {
+    const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+    if (pinDiff !== 0) return pinDiff;
+    if (a.pinned && b.pinned) {
+      const pDiff = (Number(b.pinnedAt) || Number(b.updatedAt) || 0) - (Number(a.pinnedAt) || Number(a.updatedAt) || 0);
+      if (pDiff !== 0) return pDiff;
+    }
+    return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+  });
+}
+
+function storage() {
+  try { return window.sessionStorage; } catch { return null; }
+}
+
+function saveCache() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    if (!currentUser || !termsAccepted) return;
+    const sorted = sortChats(chats.values());
+    const messages = {};
+    sorted.slice(0, CACHE_CHATS).forEach((chat) => {
+      const map = store.get(chat.id);
+      if (map) messages[chat.id] = [...map.values()].sort((a, b) => a.createdAt - b.createdAt).slice(-CACHE_MESSAGES);
+    });
+    try {
+      storage()?.setItem(`${CACHE_PREFIX}${currentUser.uid}`, JSON.stringify({ chats: sorted, messages }));
+    } catch {}
+  }, 350);
+}
+
+function hydrateCache() {
+  if (!currentUser || chats.size) return;
+  try {
+    const cached = JSON.parse(storage()?.getItem(`${CACHE_PREFIX}${currentUser.uid}`) || 'null');
+    if (!cached || !Array.isArray(cached.chats)) return;
+    cached.chats.forEach((chat) => chats.set(chat.id, chat));
+    Object.entries(cached.messages || {}).forEach(([id, list]) => {
+      store.set(id, new Map(list.map((item) => [item.id, item])));
+      partial.add(id);
+    });
+  } catch {}
+}
+
+async function apiCall(query = '', payload, signal) {
+  if (!currentUser) throw new Error('Please sign in with your school account.');
+  const token = await currentUser.getIdToken();
+  const response = await apiFetch(`/api/ai-beta${query}`, {
+    method: payload ? 'POST' : 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(payload && { 'Content-Type': 'application/json' })
+    },
+    body: payload ? JSON.stringify(payload) : undefined,
+    signal
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(data.error || 'The request failed.');
+    err.code = data.code || '';
+    err.status = response.status;
+    throw err;
+  }
+  return data;
+}
+
+function setView(view) {
+  $('ai-auth-gate').classList.toggle('hidden', view !== 'auth');
+  $('ai-loading-gate').classList.toggle('hidden', view !== 'loading');
+  $('ai-terms-gate').classList.toggle('hidden', view !== 'terms');
+  $('ai-workspace').classList.toggle('hidden', view !== 'workspace');
+}
+
+function showError(message = '') {
+  const el = $('ai-error');
+  el.textContent = message;
+  el.classList.toggle('hidden', !message);
+}
+
+function showTermsError(message = '') {
+  const el = $('ai-terms-error');
+  el.textContent = message;
+  el.classList.toggle('hidden', !message);
+}
+
+function setDrawer(open) {
+  $('ai-sidebar').classList.toggle('open', open);
+  $('ai-drawer-overlay').classList.toggle('active', open);
+}
+
+function renderHeader() {
+  const chat = chats.get(activeId);
+  $('ai-active-title').textContent = chat?.title || t().newChat;
+  const actions = $('ai-header-actions');
+  actions.classList.toggle('hidden', !chat);
+  if (!chat) return;
+
+  const pinBtn = $('ai-header-pin');
+  pinBtn.innerHTML = ICON_PIN;
+  pinBtn.classList.toggle('pinned', Boolean(chat.pinned));
+  pinBtn.title = chat.pinned ? t().unpin : t().pin;
+  pinBtn.setAttribute('aria-label', pinBtn.title);
+
+  const renameBtn = $('ai-header-rename');
+  renameBtn.innerHTML = ICON_EDIT;
+  renameBtn.title = t().rename;
+  renameBtn.setAttribute('aria-label', t().rename);
+
+  const delBtn = $('ai-header-delete');
+  delBtn.innerHTML = ICON_TRASH;
+  delBtn.title = t().del;
+  delBtn.setAttribute('aria-label', t().del);
+}
+
+function chatRowNode(chat) {
+  const row = make('div', `ai-chat-row${chat.id === activeId ? ' active' : ''}`);
+  const openBtn = make('button', 'ai-chat-open');
+  openBtn.type = 'button';
+
+  const titleLine = make('span', 'ai-chat-title-line');
+  if (chat.pinned) titleLine.append(make('span', 'ai-pin-dot', '★'));
+  titleLine.append(make('span', 'ai-chat-title', chat.title || t().newChat));
+  openBtn.append(titleLine, make('span', 'ai-chat-meta', when(chat.updatedAt || Date.now())));
+  openBtn.addEventListener('click', () => {
+    setDrawer(false);
+    openChat(chat.id);
+  });
+
+  const actions = make('div', 'ai-chat-actions');
+
+  const pinBtn = make('button', `ai-icon-btn${chat.pinned ? ' pinned' : ''}`);
+  pinBtn.type = 'button';
+  pinBtn.innerHTML = ICON_PIN;
+  pinBtn.title = chat.pinned ? t().unpin : t().pin;
+  pinBtn.setAttribute('aria-label', pinBtn.title);
+  pinBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePin(chat.id);
+  });
+
+  const renameBtn = make('button', 'ai-icon-btn');
+  renameBtn.type = 'button';
+  renameBtn.innerHTML = ICON_EDIT;
+  renameBtn.title = t().rename;
+  renameBtn.setAttribute('aria-label', t().rename);
+  renameBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openRenameModal(chat.id);
+  });
+
+  const delBtn = make('button', 'ai-icon-btn danger');
+  delBtn.type = 'button';
+  delBtn.innerHTML = ICON_TRASH;
+  delBtn.title = t().del;
+  delBtn.setAttribute('aria-label', t().del);
+  delBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    deleteChat(chat.id);
+  });
+
+  actions.append(pinBtn, renameBtn, delBtn);
+  row.append(openBtn, actions);
+  return row;
+}
+
+function renderChats() {
+  const list = $('ai-chat-list');
+  const sorted = sortChats(chats.values());
+  const pinned = sorted.filter((c) => c.pinned);
+  const recent = sorted.filter((c) => !c.pinned);
+
+  const nodes = [];
+  if (pinned.length) {
+    nodes.push(make('div', 'ai-chat-group-label', t().pinned));
+    pinned.forEach((chat) => nodes.push(chatRowNode(chat)));
+  }
+  if (recent.length) {
+    if (pinned.length) nodes.push(make('div', 'ai-chat-group-label', t().recent));
+    recent.forEach((chat) => nodes.push(chatRowNode(chat)));
+  }
+  if (!nodes.length) nodes.push(make('p', 'ai-empty', t().noChats));
+  list.replaceChildren(...nodes);
+  renderHeader();
+}
+
+function avatarNode(name, photo, large = false) {
+  const node = make('span', `ai-avatar${large ? ' large' : ''}`, [...String(name || '?')][0].toUpperCase());
+  node.setAttribute('aria-hidden', 'true');
+  if (String(photo).startsWith('https://') || photo === AURORA_LOGO) {
+    const img = make('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.src = photo;
+    img.addEventListener('error', () => img.remove());
+    node.append(img);
+  }
+  return node;
+}
+
+function welcomeNode() {
+  const node = make('div', 'ai-welcome');
+  node.append(
+    avatarNode('Aurora AI', AURORA_LOGO, true),
+    make('h3', '', t().welcomeTitle),
+    make('p', 'ai-welcome-note', t().welcomeNote)
+  );
+  const chips = make('div', 'ai-chips');
+  t().suggestions.forEach((text) => {
+    const chip = make('button', 'ai-chip', text);
+    chip.type = 'button';
+    chip.addEventListener('click', () => send(text));
+    chips.append(chip);
+  });
+  node.append(chips);
+  return node;
+}
+
+function messageNode(item) {
+  const assistant = item.role !== 'user';
+  const node = make('article', `ai-msg ${item.role}${assistant ? '' : ' mine'}`);
+  const photo = assistant ? AURORA_LOGO : (currentUser?.photoURL || item.byPhoto || '');
+  const bubble = make('div', 'ai-bubble');
+
+  if (assistant) {
+    const head = make('header');
+    head.append(make('strong', '', 'Aurora AI (Beta)'), make('span', '', when(item.createdAt || Date.now())));
+    bubble.append(head);
+    bubble.append(renderMarkdown(item.text));
+    if (item.ms) bubble.append(make('footer', 'ai-stats', `${duration(item.ms)}`));
+  } else {
+    bubble.append(make('div', 'ai-text', String(item.text || '')));
+    bubble.append(make('time', 'ai-time', when(item.createdAt || Date.now())));
+  }
+
+  node.append(avatarNode(assistant ? 'Aurora AI' : (currentUser?.displayName || 'You'), photo), bubble);
+  return node;
+}
+
+function thinkingNode() {
+  const node = make('article', 'ai-msg assistant');
+  const bubble = make('div', 'ai-bubble');
+  const head = make('header');
+  head.append(make('strong', '', 'Aurora AI (Beta)'));
+  const line = make('div', 'ai-think');
+  const spinner = make('span', 'ai-spinner');
+  spinner.setAttribute('aria-hidden', 'true');
+  const label = sending.phase === 'starting' ? t().starting : t().thinking;
+  const elapsed = duration(Date.now() - (sending.phase === 'starting' ? sending.startAt : sending.thinkAt));
+  line.append(spinner, make('span', '', label), make('span', 'ai-think-time', elapsed));
+  bubble.append(head, line);
+  node.append(avatarNode('Aurora AI', AURORA_LOGO), bubble);
+  return node;
+}
+
+function startTicker() {
+  clearInterval(ticker);
+  ticker = setInterval(() => {
+    const label = document.querySelector('#ai-log .ai-think-time');
+    if (label && sending) {
+      const since = sending.phase === 'starting' ? sending.startAt : sending.thinkAt;
+      label.textContent = duration(Date.now() - since);
+    }
+  }, 150);
+}
+
+function stopTicker() {
+  clearInterval(ticker);
+  ticker = null;
+}
+
+function updateComposer() {
+  const input = $('ai-input');
+  const button = $('ai-send');
+  $('ai-char-count').textContent = `${input.value.length} / 1000`;
+  button.disabled = sending ? false : !input.value.trim();
+  button.classList.toggle('stop', Boolean(sending));
+  button.title = sending ? t().stop : t().send;
+  button.setAttribute('aria-label', button.title);
+}
+
+function growInput() {
+  const input = $('ai-input');
+  input.style.height = 'auto';
+  if (input.scrollHeight > 0) input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+  else input.style.removeProperty('height');
+}
+
+function renderMessages() {
+  const log = $('ai-log');
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+  const sorted = [...currentMessages().values()].sort((a, b) => a.createdAt - b.createdAt);
+  log.replaceChildren(...sorted.map(messageNode));
+
+  if (sending && sending.chatId === activeId) {
+    const stored = sorted.some((item) => item.role === 'user' && item.text === sending.text && item.createdAt >= sending.at - CLOCK_SKEW_MS);
+    if (!stored) log.append(messageNode({ role: 'user', text: sending.text, createdAt: sending.at }));
+    log.append(thinkingNode());
+  }
+
+  if (!log.childElementCount && !activeId) log.append(welcomeNode());
+  if (stick) log.scrollTop = log.scrollHeight;
+  renderHeader();
+  updateComposer();
+}
+
+function mergeMessages(id, list, full) {
+  const map = store.get(id) || new Map();
+  if (!store.has(id)) store.set(id, map);
+  let changed = false;
+  list.forEach((item) => {
+    if (!map.has(item.id)) changed = true;
+    map.set(item.id, item);
+  });
+  if (full) partial.delete(id);
+  return changed;
+}
+
+async function loadChats() {
+  const data = await apiCall('');
+  if (data.terms && !data.terms.accepted) {
+    termsAccepted = false;
+    setView('terms');
+    return;
+  }
+  chats.clear();
+  (data.chats || []).forEach((chat) => chats.set(chat.id, chat));
+  if (activeId && !chats.has(activeId)) {
+    activeId = '';
+    renderMessages();
+  }
+  renderChats();
+  saveCache();
+}
+
+async function loadMessages(full = false, id = activeId) {
+  if (!id) return;
+  const map = store.get(id);
+  const since = full || !map ? 0 : Math.max(0, newestOf(map, 'createdAt') - OVERLAP_MS);
+  const data = await apiCall(`?chat=${id}${since ? `&since=${since}` : ''}`);
+  const changed = mergeMessages(id, data.messages || [], since === 0);
+  saveCache();
+  if (id === activeId && changed) renderMessages();
+}
+
+async function openChat(id) {
+  activeId = id;
+  showError();
+  renderChats();
+  renderMessages();
+  $('ai-log').scrollTop = $('ai-log').scrollHeight;
+  if (!id) return;
+  try {
+    await loadMessages(partial.has(id) || !store.has(id), id);
+    if (id === activeId) $('ai-log').scrollTop = $('ai-log').scrollHeight;
+  } catch (err) {
+    if (err.code === 'TERMS_REQUIRED') {
+      termsAccepted = false;
+      setView('terms');
+      return;
+    }
+    showError(err.message);
+  }
+}
+
+async function togglePin(id) {
+  const chat = chats.get(id);
+  if (!chat) return;
+  const nextPinned = !chat.pinned;
+  const prevPinned = Boolean(chat.pinned);
+  const prevPinnedAt = chat.pinnedAt || null;
+
+  chat.pinned = nextPinned;
+  chat.pinnedAt = nextPinned ? Date.now() : null;
+  renderChats();
+  saveCache();
+
+  try {
+    const res = await apiCall('', { action: 'pin', chatId: id, pinned: nextPinned });
+    chat.pinned = res.pinned;
+    chat.pinnedAt = res.pinnedAt;
+    renderChats();
+    saveCache();
+  } catch (err) {
+    chat.pinned = prevPinned;
+    chat.pinnedAt = prevPinnedAt;
+    renderChats();
+    showError(err.message);
+  }
+}
+
+function openRenameModal(id) {
+  const chat = chats.get(id);
+  if (!chat) return;
+  renameTargetId = id;
+  const input = $('ai-rename-input');
+  input.value = chat.title || '';
+  $('ai-rename-modal').classList.remove('hidden');
+  input.focus();
+  input.select();
+}
+
+function closeRenameModal() {
+  renameTargetId = '';
+  $('ai-rename-modal').classList.add('hidden');
+}
+
+async function submitRename(event) {
+  event.preventDefault();
+  const id = renameTargetId;
+  const title = $('ai-rename-input').value.trim();
+  if (!id || !title) return;
+  const chat = chats.get(id);
+  const prevTitle = chat?.title || '';
+  closeRenameModal();
+
+  if (chat) {
+    chat.title = title;
+    renderChats();
+    saveCache();
+  }
+  try {
+    const res = await apiCall('', { action: 'rename', chatId: id, title });
+    if (chat) {
+      chat.title = res.title;
+      renderChats();
+      saveCache();
+    }
+  } catch (err) {
+    if (chat) {
+      chat.title = prevTitle;
+      renderChats();
+    }
+    showError(err.message);
+  }
+}
+
+async function deleteChat(id) {
+  const chat = chats.get(id);
+  if (!chat) return;
+  if (!window.confirm(t().confirmDelete(chat.title || t().newChat))) return;
+  try {
+    await apiCall('', { action: 'delete', chatId: id });
+    chats.delete(id);
+    store.delete(id);
+    partial.delete(id);
+    if (activeId === id) activeId = '';
+    renderChats();
+    renderMessages();
+    saveCache();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+
+function refreshSoon(chatId) {
+  STOP_REFRESH_MS.forEach((ms) => setTimeout(() => {
+    if (!chatId || !currentUser || !termsAccepted) return;
+    loadMessages(false, chatId).catch(() => {});
+  }, ms));
+}
+
+function stopSending() {
+  const request = sending;
+  if (!request || request.stopped) return;
+  request.stopped = true;
+  request.controller.abort();
+  if (request.chatId) {
+    apiCall('', { action: 'stop', chatId: request.chatId, requestId: request.requestId }).catch(() => {});
+    refreshSoon(request.chatId);
+  }
+  sending = null;
+  stopTicker();
+  renderMessages();
+}
+
+async function send(preset) {
+  const input = $('ai-input');
+  const text = String(preset ?? input.value).trim();
+  if (!text || sending || !currentUser || !termsAccepted) return;
+
+  const now = Date.now();
+  const request = {
+    chatId: activeId,
+    text,
+    at: now,
+    startAt: now,
+    startMs: 0,
+    thinkAt: now,
+    phase: 'starting',
+    requestId: newRequestId(),
+    controller: new AbortController(),
+    stopped: false
+  };
+  sending = request;
+  if (preset === undefined) input.value = '';
+  growInput();
+  showError();
+  renderMessages();
+  $('ai-log').scrollTop = $('ai-log').scrollHeight;
+  startTicker();
+
+  let started = null;
+  try {
+    started = await apiCall('', { action: 'start', chatId: request.chatId || undefined, text }, request.controller.signal);
+    const stayed = activeId === request.chatId;
+    const fresh = !request.chatId;
+    request.chatId = started.chatId;
+    if (stayed) activeId = started.chatId;
+    if (fresh) {
+      chats.set(started.chatId, {
+        id: started.chatId,
+        title: started.title,
+        pinned: false,
+        pinnedAt: null,
+        turns: 1,
+        updatedAt: Date.now()
+      });
+    }
+    request.startMs = Math.max(1, Date.now() - request.startAt);
+    request.thinkAt = Date.now();
+    request.phase = 'thinking';
+    renderChats();
+    renderMessages();
+
+    await apiCall('', {
+      action: 'reply',
+      chatId: started.chatId,
+      messageId: started.messageId,
+      requestId: request.requestId,
+      startMs: request.startMs
+    }, request.controller.signal);
+  } catch (err) {
+    if (!request.stopped) {
+      if (err.code === 'TERMS_REQUIRED') {
+        termsAccepted = false;
+        setView('terms');
+      } else {
+        if (!started && !input.value) {
+          input.value = text;
+          growInput();
+        }
+        showError(err.message);
+      }
+    }
+  }
+
+  if (sending === request) {
+    sending = null;
+    stopTicker();
+  }
+  if (termsAccepted && currentUser) {
+    try {
+      await loadChats();
+      if (request.chatId) await loadMessages(!store.has(request.chatId), request.chatId);
+    } catch (err) {
+      console.warn('AI Beta refresh failed:', err.message);
+    }
+  }
+  renderMessages();
+}
+
+async function poll() {
+  if (!currentUser || !termsAccepted || document.hidden) return;
+  polls += 1;
+  try {
+    if (activeId) await loadMessages(false, activeId);
+    if (polls % 4 === 0) await loadChats();
+  } catch {}
+}
+
+async function bootstrapWorkspace() {
+  setView('loading');
+  showError();
+  try {
+    const data = await apiCall('?preload=1');
+    termsAccepted = Boolean(data.terms?.accepted);
+    termsAcceptedAtMs = data.terms?.acceptedAtMs || null;
+    if (!termsAccepted) {
+      $('ai-terms-checkbox').checked = false;
+      $('ai-terms-accept').disabled = true;
+      showTermsError();
+      setView('terms');
+      return;
+    }
+
+    chats.clear();
+    store.clear();
+    partial.clear();
+    (data.chats || []).forEach((chat) => chats.set(chat.id, chat));
+    Object.entries(data.messages || {}).forEach(([id, list]) => {
+      mergeMessages(id, list, false);
+      if (list.length >= (data.limit || 0)) partial.add(id);
+      else partial.delete(id);
+    });
+    if (activeId && !chats.has(activeId)) activeId = '';
+    setView('workspace');
+    renderChats();
+    renderMessages();
+    saveCache();
+    if (!timer) timer = setInterval(poll, POLL_MS);
+  } catch (err) {
+    setView('workspace');
+    hydrateCache();
+    renderChats();
+    renderMessages();
+    showError(err.message);
+  }
+}
+
+async function acceptTerms() {
+  const btn = $('ai-terms-accept');
+  if (!$('ai-terms-checkbox').checked || btn.disabled) return;
+  btn.disabled = true;
+  showTermsError();
+  try {
+    const res = await apiCall('', { action: 'accept-terms', accepted: true, version: TERMS_VERSION });
+    termsAccepted = Boolean(res.terms?.accepted);
+    termsAcceptedAtMs = res.terms?.acceptedAtMs || Date.now();
+    await bootstrapWorkspace();
+  } catch (err) {
+    showTermsError(err.message);
+    btn.disabled = !$('ai-terms-checkbox').checked;
+  }
+}
+
+function openTermsModal() {
+  const meta = $('ai-terms-accepted-meta');
+  meta.textContent = termsAcceptedAtMs ? t().acceptedOn(when(termsAcceptedAtMs)) : t().acceptedCurrent;
+  $('ai-terms-modal').classList.remove('hidden');
+}
+
+function resetState() {
+  clearInterval(timer);
+  clearTimeout(saveTimer);
+  stopTicker();
+  timer = null;
+  sending?.controller.abort();
+  sending = null;
+  termsAccepted = false;
+  termsAcceptedAtMs = null;
+  activeId = '';
+  chats.clear();
+  store.clear();
+  partial.clear();
+  showError();
+  showTermsError();
+  closeRenameModal();
+  $('ai-terms-modal').classList.add('hidden');
+  setDrawer(false);
+}
+
+function syncDynamicLanguage() {
+  $('ai-input').placeholder = t().placeholder;
+  renderChats();
+  renderMessages();
+}
+
+function wireEvents() {
+  $('ai-signin-btn').addEventListener('click', () => AuroraAuth.signIn());
+  $('ai-terms-checkbox').addEventListener('change', (e) => {
+    $('ai-terms-accept').disabled = !e.target.checked;
+  });
+  $('ai-terms-accept').addEventListener('click', acceptTerms);
+  $('ai-terms-decline').addEventListener('click', () => AuroraAuth.signOut());
+
+  $('ai-new-chat').addEventListener('click', () => {
+    setDrawer(false);
+    openChat('');
+    $('ai-input').focus();
+  });
+  $('ai-menu-btn').addEventListener('click', () => setDrawer(true));
+  $('ai-sidebar-close').addEventListener('click', () => setDrawer(false));
+  $('ai-drawer-overlay').addEventListener('click', () => setDrawer(false));
+
+  $('ai-header-pin').addEventListener('click', () => { if (activeId) togglePin(activeId); });
+  $('ai-header-rename').addEventListener('click', () => { if (activeId) openRenameModal(activeId); });
+  $('ai-header-delete').addEventListener('click', () => { if (activeId) deleteChat(activeId); });
+
+  $('ai-rename-form').addEventListener('submit', submitRename);
+  $('ai-rename-cancel').addEventListener('click', closeRenameModal);
+  $('ai-rename-modal').addEventListener('click', (e) => {
+    if (e.target === $('ai-rename-modal')) closeRenameModal();
+  });
+
+  $('ai-view-terms').addEventListener('click', openTermsModal);
+  $('ai-terms-modal-close').addEventListener('click', () => $('ai-terms-modal').classList.add('hidden'));
+  $('ai-terms-modal').addEventListener('click', (e) => {
+    if (e.target === $('ai-terms-modal')) $('ai-terms-modal').classList.add('hidden');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeRenameModal();
+      $('ai-terms-modal').classList.add('hidden');
+      setDrawer(false);
+    }
+  });
+
+  $('ai-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (sending) stopSending();
+    else send();
+  });
+
+  $('ai-input').addEventListener('input', () => {
+    growInput();
+    updateComposer();
+  });
+
+  $('ai-input').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!sending) send();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && currentUser && termsAccepted) {
+      loadChats().catch(() => {});
+      if (activeId) loadMessages(false, activeId).catch(() => {});
+    }
+  });
+
+  window.addEventListener('aurora:langchange', syncDynamicLanguage);
+}
+
+wireEvents();
+$('ai-input').placeholder = t().placeholder;
+
+const hint = AuroraAuth.authHint();
+if (hint === true) setView('loading');
+else setView('auth');
+
+AuroraAuth.onChange((user) => {
+  const prevUid = currentUser?.uid || null;
+  currentUser = user;
+  if (!user) {
+    resetState();
+    setView('auth');
+    return;
+  }
+  if (prevUid !== user.uid) {
+    resetState();
+    bootstrapWorkspace();
+  }
+});
