@@ -10,7 +10,7 @@ import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailable
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { scopeRefusal, SITE_URL } from '../aurora-knowledge.js';
-import { buildPassages, livePassage, selectionPrompt, selectionRequest, parseSelection, renderAnswer, greetingReply } from '../ai-grounding.js';
+import { buildPassages, livePassage, answerFromWebsite, greetingReply } from '../ai-grounding.js';
 import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../ai-beta-helpers.js';
 
 export { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView };
@@ -25,7 +25,7 @@ const LIVE_CACHE_MS = 60 * 1000;
 const NEWS_LIMIT = 12;
 const FORM_LIMIT = 16;
 const NEWS_BODY_MAX = 1500;
-const DEADLINE_MS = 60 * 1000;
+const DEADLINE_MS = 90 * 1000;
 const TITLE_TIMEOUT_MS = 12 * 1000;
 const START_TITLE_TIMEOUT_MS = 8 * 1000;
 const STOP_POLL_MS = 1500;
@@ -37,7 +37,7 @@ const MESSAGE_ID = /^[A-Za-z0-9]{20}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 let liveCache = { at: 0, news: [], forms: [] };
 
-const hkt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', dateStyle: 'medium', timeStyle: 'short' }) + ' HKT';
+const hkt = (ms, zh = false) => new Date(ms).toLocaleString(zh ? 'zh-HK' : 'en-GB', { timeZone: 'Asia/Hong_Kong', dateStyle: zh ? 'long' : 'medium', timeStyle: 'short' }) + (zh ? '（香港時間）' : ' HKT');
 const clip = (value, max) => String(value ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
 const millis = (value) => value?.toMillis?.() || 0;
 const rows = (snapshot) => snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
@@ -72,36 +72,41 @@ const shorten = (value, max) => {
     return text.length > max ? `${text.slice(0, max)}…` : text;
 };
 
-async function liveData(db, zh) {
+function newsText(item, zh) {
+    const title = (zh && item.titleZh) || item.titleEn;
+    const bodyText = (zh && item.bodyZh) || item.bodyEn;
+    const date = millis(item.publishedAt) ? hkt(millis(item.publishedAt), zh) : '';
+    const link = FORM_ID.test(String(item.formId || '')) ? `\n\n${SITE_URL}/forms/${item.formId}` : '';
+    return `**${shorten(title, 150)}**${date ? ` (${date})` : ''}\n${shorten(bodyText, NEWS_BODY_MAX)}${link}`;
+}
+
+function formText(form, zh, now) {
+    const deadline = millis(form.deadline);
+    const limit = Number(form.maxResponses) || 0;
+    const count = Number(form.responseCount) || 0;
+    const full = limit > 0 && count >= limit;
+    const open = form.status === 'published' && !full && (!deadline || deadline > now);
+    const questions = (Array.isArray(form.fields) ? form.fields : [])
+        .filter((field) => field?.label).slice(0, 30)
+        .map((field) => `${clip(field.label, 90)}${field.required ? (zh ? '（必填）' : ' (required)') : ''}`);
+    const left = Math.max(0, limit - count);
+    return [
+        `**${shorten(form.title, 120)}**: ${open ? (zh ? '開放中' : 'OPEN') : (zh ? '已截止' : 'CLOSED')}`,
+        `${zh ? '連結' : 'Link'}: ${SITE_URL}/forms/${form.id}`,
+        form.description ? `${zh ? '簡介' : 'About'}: ${shorten(form.description, 500)}` : '',
+        deadline ? `${zh ? '截止時間' : 'Deadline'}: ${hkt(deadline, zh)}` : (zh ? '沒有截止時間' : 'No deadline'),
+        limit ? (zh ? `餘下名額: ${left} / ${limit}` : `Spots left: ${left} of ${limit}`) : (zh ? '沒有回應上限' : 'No response limit'),
+        questions.length ? `${zh ? '題目' : 'Questions'}: ${questions.join('; ')}` : ''
+    ].filter(Boolean).join('\n');
+}
+
+async function liveData(db) {
     const { news, forms } = await liveRecords(db);
-    const newsPassages = news.map((item) => {
-        const title = (zh && item.titleZh) || item.titleEn;
-        const bodyText = (zh && item.bodyZh) || item.bodyEn;
-        const date = millis(item.publishedAt) ? hkt(millis(item.publishedAt)) : '';
-        const link = FORM_ID.test(String(item.formId || '')) ? `\n\n${SITE_URL}/forms/${item.formId}` : '';
-        return livePassage('news', `**${shorten(title, 150)}**${date ? ` (${date})` : ''}\n${shorten(bodyText, NEWS_BODY_MAX)}${link}`);
-    });
-
     const now = Date.now();
-    const formPassages = forms.map((form) => {
-        const deadline = millis(form.deadline);
-        const limit = Number(form.maxResponses) || 0;
-        const count = Number(form.responseCount) || 0;
-        const full = limit > 0 && count >= limit;
-        const open = form.status === 'published' && !full && (!deadline || deadline > now);
-        const questions = (Array.isArray(form.fields) ? form.fields : [])
-            .filter((field) => field?.label).slice(0, 30).map((field) => `${clip(field.label, 90)}${field.required ? ' (required)' : ''}`);
-        return livePassage('forms', [
-            `**${shorten(form.title, 120)}**: ${open ? 'OPEN' : 'CLOSED'}`,
-            `Link: ${SITE_URL}/forms/${form.id}`,
-            form.description ? `About: ${shorten(form.description, 500)}` : '',
-            deadline ? `Deadline: ${hkt(deadline)}` : 'No deadline',
-            limit ? `Spots left: ${Math.max(0, limit - count)} of ${limit}` : 'No response limit',
-            questions.length ? `Questions: ${questions.join('; ')}` : ''
-        ].filter(Boolean).join('\n'));
-    });
-
-    return [...newsPassages, ...formPassages];
+    return [
+        ...news.map((item) => livePassage('news', newsText(item, false), newsText(item, true))),
+        ...forms.map((form) => livePassage('forms', formText(form, false, now), formText(form, true, now)))
+    ];
 }
 
 function extractReplyContent(message) {
@@ -365,29 +370,25 @@ async function answerMessage({ key, db, chat, caller, payload }) {
         if (!greeting) {
             let liveFailed = false;
             const liveStart = Date.now();
-            const live = await liveData(db, zh).catch((err) => {
+            const live = await liveData(db).catch((err) => {
                 console.error('ai-beta live data error:', err.message);
                 liveFailed = true;
                 return [];
             });
             steps.push({ label: 'Looked up live news & forms', ...(liveFailed && { detail: 'failed' }), ms: Math.max(1, Date.now() - liveStart) });
 
-            const passages = buildPassages(live);
-            const request = [
-                { role: 'system', content: selectionPrompt(passages) },
-                { role: 'user', content: selectionRequest(history) }
-            ];
-            let picks = null;
-            for (let attempt = 0; attempt < 2 && !picks; attempt++) {
-                result = await complete(key, request, signal);
-                steps.push({ label: 'Selected website passages', ms: result.ms });
-                picks = parseSelection(result.reply, passages);
-            }
-            if (picks) {
-                text = renderAnswer(picks, zh);
-                if (liveFailed) text += zh ? '\n\n（暫時無法讀取最新消息及表格資料。）' : '\n\nLive news and forms could not be read just now.';
-            }
+            const reply = await answerFromWebsite({
+                passages: buildPassages(live),
+                history,
+                zh,
+                generate: (messages) => complete(key, messages, signal)
+            });
+            steps.push(...reply.steps);
+            result = reply;
+            text = reply.text;
+            if (text && liveFailed) text += zh ? '\n\n（暫時無法讀取最新消息及表格資料。）' : '\n\nLive news and forms could not be read just now.';
         }
+        if (stopped) throw new Error('Stopped.');
         if (!text) {
             answer = { text: aiUnavailableMessage({ beta: true, zh }), failed: true, steps };
         } else {
