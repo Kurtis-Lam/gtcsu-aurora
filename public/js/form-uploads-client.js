@@ -1,5 +1,5 @@
 // Student image and file uploads for forms, secure image display and response
-// file downloads. Uploads live in Cloudinary (type=authenticated); images and
+// file downloads. Uploads live privately in Firebase Storage; images and
 // downloads are served through /api/photo-image, which checks who is asking.
 import { API_BASE, apiFetch } from './api-config.js';
 import { sleep } from './util.js';
@@ -161,7 +161,7 @@ export async function prepareImage(file) {
     return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
 }
 
-async function signUpload(formId, fieldId, getToken) {
+async function signUpload(formId, fieldId, file, getToken) {
     let last = fail('server');
     for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
@@ -169,7 +169,7 @@ async function signUpload(formId, fieldId, getToken) {
             const response = await apiFetch(`${API_BASE}/api/sign-upload`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ formId, fieldId })
+                body: JSON.stringify({ formId, fieldId, contentType: file.type || '', fileName: file.name || '' })
             });
             const data = await response.json().catch(() => ({}));
             if (response.ok) return data;
@@ -187,28 +187,25 @@ async function signUpload(formId, fieldId, getToken) {
     throw last;
 }
 
-function sendToCloudinary(file, signed, resourceType, onProgress, register) {
-    const form = new FormData();
-    form.append('file', file);
-    form.append('api_key', signed.apiKey);
-    ['timestamp', 'signature', 'folder', 'public_id', 'overwrite', 'type', 'allowed_formats']
-        .forEach((key) => { if (signed[key] !== undefined) form.append(key, String(signed[key])); });
+function sendToStorage(file, signed, isImage, onProgress, register) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         register(() => xhr.abort());
-        xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/${resourceType}/upload`);
+        xhr.open('PUT', signed.uploadUrl);
+        xhr.setRequestHeader('Content-Type', signed.contentType || file.type || 'application/octet-stream');
+        if (signed.maxBytes) xhr.setRequestHeader('x-goog-content-length-range', `1,${signed.maxBytes}`);
         xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100)); };
         xhr.onload = () => {
             if (xhr.status >= 200 && xhr.status < 300) {
-                try { resolve(JSON.parse(xhr.responseText)); } catch { reject(fail('server')); }
+                resolve();
             } else {
-                reject(fail(resourceType === 'image' && xhr.status === 400 ? 'type' : 'server', { status: xhr.status }));
+                reject(fail(isImage && xhr.status === 400 ? 'type' : 'server', { status: xhr.status }));
             }
         };
         xhr.onerror = () => reject(fail('network'));
         xhr.ontimeout = () => reject(fail('network'));
         xhr.onabort = () => reject(fail('aborted'));
-        xhr.send(form);
+        xhr.send(file);
     });
 }
 
@@ -216,9 +213,9 @@ async function uploadImage(file, { formId, fieldId, getToken, onProgress, regist
     let lastError = fail('network');
     for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-            const signed = await signUpload(formId, fieldId, getToken);
-            const result = await sendToCloudinary(file, signed, 'image', onProgress, register);
-            if (result.public_id !== signed.publicId) throw fail('server');
+            const signed = await signUpload(formId, fieldId, file, getToken);
+            if (!signed?.uploadUrl || !signed?.publicId) throw fail('server');
+            await sendToStorage(file, signed, true, onProgress, register);
             return signed.publicId;
         } catch (error) {
             lastError = error;
@@ -360,19 +357,11 @@ async function uploadFile(file, { formId, fieldId, getToken, onProgress, registe
     if (!file.size) throw fail('empty');
     const kind = fileKind(file.name);
     if (file.size > fileByteLimit(kind)) throw fail('size', { max: fileByteLimit(kind) });
-    const request = { formId, fieldId, fileName: file.name, fileSize: file.size };
-    let signed = await signFile(request, getToken);
-    let result;
-    try {
-        result = await sendToCloudinary(file, signed, signed.resourceType, onProgress, register);
-    } catch (error) {
-        if (signed.resourceType !== 'video' || error.status !== 400) throw error;
-        if (file.size > fileByteLimit('raw')) throw fail('size', { max: fileByteLimit('raw') });
-        signed = await signFile({ ...request, asRaw: true }, getToken);
-        result = await sendToCloudinary(file, signed, signed.resourceType, onProgress, register);
-    }
-    if (result.public_id !== signed.publicId) throw fail('server');
-    return { id: signed.publicId, rt: signed.resourceType, format: result.format || '', size: file.size };
+    const request = { formId, fieldId, fileName: file.name, fileSize: file.size, contentType: file.type || '' };
+    const signed = await signFile(request, getToken);
+    if (!signed?.uploadUrl || !signed?.publicId) throw fail('server');
+    await sendToStorage(file, signed, false, onProgress, register);
+    return { id: signed.publicId, rt: signed.resourceType, format: signed.format || '', size: file.size };
 }
 
 function bindFileUploads(root, { formId, getToken, getLang = () => 'en' }) {
@@ -468,7 +457,12 @@ export function bindUploads(root, options) {
 
 export async function downloadFormFile(file, getToken) {
     const token = await getToken();
-    const query = new URLSearchParams({ fileId: file.id, rt: file.rt || 'raw', format: file.format || '' });
+    const query = new URLSearchParams({
+        fileId: file.id,
+        rt: file.rt || 'raw',
+        format: file.format || '',
+        ...(file.name ? { name: file.name } : {})
+    });
     const response = await apiFetch(`${API_BASE}/api/photo-image?${query}`, {
         headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit'
     });
@@ -524,7 +518,7 @@ export function bindFileDownloads(root, getToken, onError) {
         const { dataset } = button.closest('.file-item');
         button.disabled = true;
         try {
-            await downloadFormFile({ id: dataset.fid, rt: dataset.rt, format: dataset.format }, getToken);
+            await downloadFormFile({ id: dataset.fid, rt: dataset.rt, format: dataset.format, name: dataset.name }, getToken);
         } catch (error) {
             onError(error.message);
         }
