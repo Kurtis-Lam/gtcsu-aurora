@@ -20,6 +20,7 @@ test('scopeRefusal allows legitimate student SU and website usage questions', ()
   assert.equal(scopeRefusal('How do I download photos from the gallery?'), '');
   assert.equal(scopeRefusal('What welfare can I get this winter?'), '');
   assert.equal(scopeRefusal('How do I delete my personal data?'), '');
+  assert.equal(scopeRefusal('Does OpenRouter train on my messages?'), '');
   assert.equal(scopeRefusal('請問怎樣登入網站？'), '');
 });
 
