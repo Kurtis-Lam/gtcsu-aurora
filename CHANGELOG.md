@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.2.0] - 2026-12-28
+
+### Added
+- Added an **AI Provider** tab below **Student Chats** in the Admin Panel (`public/admin-1277.html`, `public/js/admin-ai-provider.js`, `public/js/admin.js`, `public/css/admin-feature-widgets.css`) showing OpenRouter credits remaining, total/daily/weekly/monthly usage, key limits, rate limits, tier/key info, and active model configuration (with masked key previews only).
+- Added the admin-only `GET /api/ai-provider` route (`api/_lib/handlers/ai-provider.js`, routed via `api/ai.js` and `vercel.json`) to fetch live OpenRouter key and credit information from `/api/v1/key` and `/api/v1/credits` without exposing API keys.
+
+### Changed
+- Updated the `ai` panel description in `public/js/admin-panels.js` to include AI Provider usage.
+
 ## [7.1.9] - 2026-12-28
 
 ### Changed
