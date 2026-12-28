@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPassages, livePassage, splitTopLevel, parseSelection, isGrounded, answerFromWebsite, greetingReply, notFoundReply, selectionPrompt, selectionRequest } from '../api/_lib/ai-grounding.js';
+import { buildPassages, livePassage, splitTopLevel, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, greetingReply, notFoundReply, selectionPrompt, selectionRequest } from '../api/_lib/ai-grounding.js';
 import { SITE_KNOWLEDGE, SITE_KNOWLEDGE_ZH, CONTACT_EMAIL, INSTAGRAM_URL } from '../api/_lib/aurora-knowledge.js';
 import { aiUnavailableMessage } from '../api/_lib/ai-model.js';
 
@@ -173,4 +173,19 @@ test('greetings work in both languages', () => {
     assert.match(greetingReply('你好', true), /^你好/);
     assert.equal(greetingReply('Hello, who is the president?', false), '');
     assert.equal(greetingReply('你好，主席是誰？', true), '');
+});
+
+test('casual acknowledgements reply naturally instead of not-found', async () => {
+    assert.deepEqual(parseSelectionResult('{"ids":[],"chat":true}', passages), { picks: [], chat: true });
+    assert.deepEqual(parseSelectionResult('{"ids":[]}', passages), { picks: [], chat: false });
+
+    const enModel = fakeModel('{"ids":[],"chat":true}', 'Got it! Let me know if you want to check anything else about Aurora.');
+    const en = await ask('mhm', enModel, false);
+    assert.equal(en.text, 'Got it! Let me know if you want to check anything else about Aurora.');
+    assert.equal(enModel.calls.length, 2);
+
+    const zhModel = fakeModel('{"ids":[],"chat":true}', '好呀！有咩想再問學生會或者網站都可以隨時講。');
+    const zh = await ask('嗯', zhModel, true);
+    assert.equal(zh.text, '好呀！有咩想再問學生會或者網站都可以隨時講。');
+    assert.equal(zhModel.calls.length, 2);
 });
