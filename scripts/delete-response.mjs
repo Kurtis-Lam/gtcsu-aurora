@@ -1,5 +1,5 @@
 // Deletes form responses from your own computer, together with the files that
-// student uploaded. The student can then submit the form again.
+// student uploaded in Firebase Storage. The student can then submit the form again.
 //
 // Usage:
 //   node scripts/delete-response.mjs --forms                     list forms and their IDs
@@ -10,21 +10,20 @@
 // Options:
 //   --dry-run      show what would be deleted without changing anything
 //   --yes          do not ask for confirmation
-//   --keep-files   leave the uploaded files in Cloudinary
-//   --local-env    read Cloudinary keys from .env.local only
+//   --keep-files   leave the uploaded files in Firebase Storage
 //
-// Uses credentials/service-account.json. Cloudinary keys come from Vercel
-// (VERCEL_TOKEN) or .env.local.
+// Uses credentials/service-account.json.
 
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { initializeFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
-import { loadVercelEnv, LOCAL_ENV_FLAG } from './_vercel-env.js';
 
 const ID_RE = /^R-[0-9A-F]{12}$/;
-const FLAGS = ['--forms', '--list', '--backfill', '--dry-run', '--yes', '--keep-files', LOCAL_ENV_FLAG];
+const FLAGS = ['--forms', '--list', '--backfill', '--dry-run', '--yes', '--keep-files'];
 
 function fail(message) {
     process.stderr.write(`${message}\n`);
@@ -38,8 +37,11 @@ const has = (flag) => argv.includes(flag);
 const values = argv.filter((arg) => !arg.startsWith('--'));
 
 const serviceAccountPath = path.join(process.cwd(), 'credentials/service-account.json');
-const app = getApps()[0] ?? initializeApp({ credential: cert(serviceAccountPath) });
-const db = getFirestore(app);
+const account = JSON.parse(readFileSync(serviceAccountPath, 'utf8'));
+const bucketName = process.env.FIREBASE_STORAGE_BUCKET || `${account.project_id}.firebasestorage.app`;
+const app = getApps()[0] ?? initializeApp({ credential: cert(account), storageBucket: bucketName });
+const db = initializeFirestore(app, { preferRest: true });
+const bucket = getStorage(app).bucket(bucketName);
 
 const when = (value) => value?.toDate?.().toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong' }) || '—';
 
@@ -85,25 +87,10 @@ async function findResponses(ids) {
     return found;
 }
 
-async function cloudinaryClient() {
-    await loadVercelEnv(['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']);
-    const { v2 } = await import('cloudinary');
-    v2.config({
-        cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-        api_key: process.env.CLOUDINARY_API_KEY,
-        api_secret: process.env.CLOUDINARY_API_SECRET,
-        secure: true
-    });
-    return v2;
-}
-
-async function deleteUploads(cloudinary, formId, uid) {
+async function deleteUploads(formId, uid) {
     const prefix = `aurora/forms/${formId}/${uid}/`;
-    for (const resourceType of ['image', 'video', 'raw']) {
-        let result;
-        do {
-            result = await cloudinary.api.delete_resources_by_prefix(prefix, { type: 'authenticated', resource_type: resourceType });
-        } while (result?.partial);
+    for (const target of [prefix, `aurora/forms-variants/thumb/${prefix}`, `aurora/forms-variants/view/${prefix}`]) {
+        await bucket.deleteFiles({ prefix: target, force: true });
     }
 }
 
@@ -144,9 +131,8 @@ async function remove(ids) {
         }
     }
 
-    const cloudinary = has('--keep-files') ? null : await cloudinaryClient();
     for (const { form, response } of found) {
-        if (cloudinary) await deleteUploads(cloudinary, form.id, response.id);
+        if (!has('--keep-files')) await deleteUploads(form.id, response.id);
         await deleteResponse(form, response);
         console.log(`Deleted ${response.data().responseId}`);
     }
