@@ -37,19 +37,18 @@ async function request(url, method) {
 export async function recordSample() {
   const now = Date.now();
   const { db } = getServices();
-  const [api, site, auth, cloudinary] = await Promise.all([
+  const [api, site, auth, storage] = await Promise.all([
     measure('api', () => request(API_PING_URL, 'GET')),
     measure('site', () => request(SITE_URL, 'HEAD')),
     measure('auth', () => getServices().auth.listUsers(1)),
-    measure('cloudinary', async () => {
-      const module = await import('./cloudinary-gallery.js');
-      await module.cloudinaryClient.api.ping();
+    measure('storage', async () => {
+      await getServices().bucket.getMetadata();
     })
   ]);
   const { FieldValue } = await import('firebase-admin/firestore');
   const collection = db.collection(COLLECTION);
   await withTimeout(collection.doc(dayId(now)).set({
-    samples: FieldValue.arrayUnion([Math.round(now / 1000), api, site, auth, cloudinary].join(','))
+    samples: FieldValue.arrayUnion([Math.round(now / 1000), api, site, auth, storage].join(','))
   }, { merge: true }), CHECK_TIMEOUT_MS, 'history write');
 
   const date = new Date(now);
@@ -57,7 +56,7 @@ export async function recordSample() {
     await Promise.all([1, 2].map((extra) => collection.doc(dayId(now - (RETENTION_DAYS + extra) * DAY_MS)).delete()))
       .catch((error) => console.warn('history cleanup failed:', error?.message || error));
   }
-  return { api, site, auth, cloudinary };
+  return { api, site, auth, storage };
 }
 
 export async function readHistory(days) {
