@@ -66,7 +66,7 @@ public/                        # served by Firebase Hosting
     └── api-config.js          # API base URL
 
 api/                           # Vercel serverless functions (feedback, news, photos, admin)
-└── _lib/                      # shared helpers: auth, http/CORS, rate limits, Firebase, cloudinary-gallery, watermark
+└── _lib/                      # shared helpers: auth, http/CORS, rate limits, Firebase, storage-gallery, watermark
 scripts/                       # maintenance scripts (CSP hashes, admin claims, watermark extraction)
 firestore.rules                # database access rules
 firebase.json, vercel.json     # hosting config and security headers (incl. CSP)
