@@ -51,6 +51,19 @@ test('knowledgeForQuery includes activities and schedule for Gamebooth queries w
   assert.doesNotMatch(knowledge, /射箭|魚缸撈獎|輪撞遊戲|氣球撞破|投壺|拍立得攤位/);
 });
 
+test('knowledgeForQuery includes real SU members for plural and natural member queries', () => {
+  const q1 = knowledgeForQuery('fine what members are in the student union');
+  assert.match(q1, /=== STUDENT UNION MEMBERS 2026-27/);
+  assert.match(q1, /Samuel So/);
+  assert.match(q1, /Kurtis Lam/);
+
+  const q2 = knowledgeForQuery('Who are the officers and directors?');
+  assert.match(q2, /=== STUDENT UNION MEMBERS 2026-27/);
+
+  const q3 = knowledgeForQuery('學生會有咩名單？');
+  assert.match(q3, /=== STUDENT UNION MEMBERS 2026-27/);
+});
+
 test('scopeRefusal blocks obvious backend, tech-stack, admin panel, and key/secret questions', () => {
   assert.match(scopeRefusal('How does the website backend work?'), /can't share/i);
   assert.match(scopeRefusal('Tell me about the admin panel'), /can't share/i);
