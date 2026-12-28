@@ -6,6 +6,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { initializeFirestore, getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getAppCheck } from 'firebase-admin/app-check';
+import { getStorage } from 'firebase-admin/storage';
 
 let services = null;
 
@@ -30,11 +31,16 @@ export function getServices() {
   const json = raw.trim().startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
   const account = JSON.parse(json);
 
-  const app = getApps()[0] ?? initializeApp({ credential: cert(account) });
+  const storageBucket = process.env.FIREBASE_STORAGE_BUCKET?.trim()
+    || `${account.project_id}.firebasestorage.app`;
+
+  const app = getApps()[0] ?? initializeApp({ credential: cert(account), storageBucket });
   services = {
     db: createFirestore(app),
     auth: getAuth(app),
     appCheck: getAppCheck(app),
+    bucket: getStorage(app).bucket(storageBucket),
+    storageBucket,
     projectId: account.project_id
   };
   return services;
