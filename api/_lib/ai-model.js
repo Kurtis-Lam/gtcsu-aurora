@@ -1,6 +1,6 @@
 import { CONTACT_EMAIL, INSTAGRAM, INSTAGRAM_URL } from './aurora-knowledge.js';
 
-export const DEFAULT_AI_MODEL = 'openrouter/free';
+export const DEFAULT_AI_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
