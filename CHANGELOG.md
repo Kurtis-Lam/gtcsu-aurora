@@ -1,5 +1,22 @@
 # Changelog
 
+## [7.0.0] - 2026-12-28
+
+### Added
+- Added Firebase Storage gallery and variant management (`api/_lib/storage-gallery.js`) and dependency-free storage validation helpers (`api/_lib/storage-helpers.js`) with unit tests (`tests/storage-helpers.test.mjs`).
+- Added an offline, resumable, uncompressed migration script (`scripts/migrate-cloudinary-to-firebase.mjs`) to configure bucket CORS, copy all gallery photos, form uploads, and member profile avatars from Cloudinary into Firebase Storage without compressing originals, and pre-generate 480 px JPEG preview thumbnails.
+
+### Changed
+- Migrated all gallery photo storage, direct browser uploads, thumbnail/view preview generation and caching, full-resolution watermarked downloads, and photo deletion from Cloudinary to Firebase Storage (`api/_lib/firebase.js`, `api/_lib/handlers/sign-upload.js`, `api/_lib/handlers/list-photos.js`, `api/_lib/handlers/photo-image.js`, `api/_lib/handlers/photo-download.js`, `api/_lib/handlers/delete-photo.js`, `public/js/admin-gallery.js`).
+- Removed client-side image compression on gallery uploads so admin uploads store original files uncompressed up to 40 MB while uploading an optional 480 px JPEG preview thumbnail in parallel (`public/js/admin-gallery.js`).
+- Migrated student form image and file uploads, verification, signed downloads, confirmation-email thumbnails, retention purges, and response cleanup tooling to Firebase Storage (`api/_lib/form-uploads.js`, `api/_lib/form-confirmation-email.js`, `api/_lib/handlers/submit-form.js`, `api/_lib/retention.js`, `public/js/form-uploads-client.js`, `public/js/forms-core.js`, `scripts/delete-response.mjs`).
+- Migrated member profile avatars and their upload helper script to Firebase Storage (`public/aboutus.html`, `scripts/upload-profiles.mjs`).
+- Replaced Cloudinary health, uptime history, and usage checks with Firebase Storage bucket health and per-prefix storage usage monitoring in the Admin Status dashboard (`api/_lib/status.js`, `api/_lib/history.js`, `public/js/admin-status.js`, `public/admin-1277.html`).
+- Updated Content Security Policy headers, privacy disclosure, and contributor documentation for Firebase Storage (`vercel.json`, `firebase.json`, `public/disclaimer.html`, `CONTRIBUTING.md`).
+
+### Removed
+- Removed the `cloudinary` npm package and `api/_lib/cloudinary-gallery.js`, along with the required `CLOUDINARY_*` environment variables (`package.json`, `package-lock.json`, `api/_lib/status.js`).
+
 ## [6.0.6] - 2026-12-27
 
 ### Fixed
