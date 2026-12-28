@@ -1,5 +1,5 @@
 import { parseAiKeys, aiChatComplete, hasChineseText } from '../api/_lib/ai-model.js';
-import { buildPassages, answerFromWebsite, notFoundReply } from '../api/_lib/ai-grounding.js';
+import { buildPassages, answerDirectly, notFoundReply } from '../api/_lib/ai-grounding.js';
 
 const CASES = [
     ['Who is the president?', /Samuel So|蘇南榮/],
@@ -44,7 +44,7 @@ for (const [question, expected] of CASES) {
     let text = '';
     let steps = [];
     try {
-        ({ text, steps } = await answerFromWebsite({ passages, history: [{ role: 'user', content: question }], zh, generate }));
+        ({ text, steps } = await answerDirectly({ passages, history: [{ role: 'user', content: question }], zh, generate }));
     } catch (err) {
         text = `Error: ${err.message}`;
     }
