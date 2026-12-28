@@ -99,6 +99,10 @@
       "destination": "/api/ai?handler=ai-beta"
     },
     {
+      "source": "/api/ai-provider",
+      "destination": "/api/ai?handler=ai-provider"
+    },
+    {
       "source": "/api/list-photos",
       "destination": "/api/photos?handler=list-photos"
     },
