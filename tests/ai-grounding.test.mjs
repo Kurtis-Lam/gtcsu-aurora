@@ -248,6 +248,13 @@ test('rankPassages puts matching passages in the top candidates including follow
         { role: 'user', content: 'How much is the prize budget for it?' }
     ], 10);
     assert.ok(followUpBooth.some((p) => /Gamebooth Day prizes \$3,000/.test(p.text)));
+
+    const followUpExternalVp = rankPassages(passages, [
+        { role: 'user', content: 'whos the internal vp of aurora' },
+        { role: 'assistant', content: 'The internal vice president of Aurora is Jerry Xu, 11A (25).' },
+        { role: 'user', content: 'what about external' }
+    ], 5);
+    assert.ok(followUpExternalVp[0] && /External Vice President: Gian Pang/.test(followUpExternalVp[0].text));
 });
 
 test('parseSelectionResult accepts bare passage ID arrays and retries with format reminder', async () => {
