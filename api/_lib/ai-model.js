@@ -1,6 +1,7 @@
 import { CONTACT_EMAIL, INSTAGRAM, INSTAGRAM_URL } from './aurora-knowledge.js';
 
 export const DEFAULT_AI_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
+export const FALLBACK_OPENROUTER_MODEL = 'openrouter/free';
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -105,6 +106,8 @@ async function sendCompletionRequest(entry, payload, signal, title, disableReaso
 /**
  * Call the chat completions endpoint using the first key in `keys`, falling back
  * to subsequent keys on HTTP errors, network errors, or empty responses.
+ * If every key fails and any OpenRouter key was using a non-free model, retry
+ * with `FALLBACK_OPENROUTER_MODEL` (`openrouter/free`).
  */
 export async function aiChatComplete({
   keys,
@@ -118,12 +121,22 @@ export async function aiChatComplete({
     throw new Error('AI_KEY is not configured.');
   }
 
+  const attempts = list.map((entry) => ({
+    entry,
+    model: payload.model || aiModelFor(entry.provider)
+  }));
+  for (const entry of list) {
+    const primary = payload.model || aiModelFor(entry.provider);
+    if (entry.provider === 'openrouter' && primary !== FALLBACK_OPENROUTER_MODEL) {
+      attempts.push({ entry, model: FALLBACK_OPENROUTER_MODEL });
+    }
+  }
+
   let lastError = null;
-  for (let i = 0; i < list.length; i++) {
+  for (let i = 0; i < attempts.length; i++) {
     if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
-    const entry = list[i];
+    const { entry, model } = attempts[i];
     const providerLabel = aiProviderLabel(entry.provider);
-    const model = payload.model || aiModelFor(entry.provider);
     const bodyPayload = { ...payload, model };
 
     try {
@@ -137,8 +150,8 @@ export async function aiChatComplete({
     } catch (err) {
       if (signal?.aborted) throw err;
       lastError = err;
-      if (i < list.length - 1) {
-        console.warn(`ai key #${i + 1} (${entry.provider}) failed, falling back:`, err.message);
+      if (i < attempts.length - 1) {
+        console.warn(`ai attempt #${i + 1} (${entry.provider} / ${model}) failed, falling back:`, err.message);
       }
     }
   }
