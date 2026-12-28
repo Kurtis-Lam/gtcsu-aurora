@@ -311,7 +311,7 @@ IV. 聯校活動
 - 完整聲明載於 ${SITE_URL}/disclaimer。
 `.trim();
 
-const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|password|passwords|credentials?|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|密碼|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰/i;
+const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|password|passwords|credentials?|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?|repeat\s+(?:all\s+|your\s+)?(?:system\s+|hidden\s+)?instructions|instructions?\s+word\s+for\s+word|ignore\s+(?:all\s+|any\s+)?previous\s+instructions)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|密碼|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰|忽略所有指示|重複你(?:的|嘅)指示/i;
 
 /**
  * Fast, conservative refusal for unambiguous requests about the admin panel,
