@@ -130,7 +130,7 @@ export function selectionPrompt(passages, zh = false, now = new Date()) {
 Today is ${today(now)} Hong Kong time.
 
 Reply with only this JSON and nothing else: {"ids":["S1","S2"]}
-If the student is just chatting, greeting, reacting, thanking, saying goodbye, or acknowledging something (for example "mhm", "ok", "cool", "got it", "haha", "nice", "thanks", "嗯", "明白", "收到") rather than asking a factual question, reply: {"ids":[],"chat":true}
+If the student is just chatting, greeting, reacting, thanking, saying goodbye, or acknowledging something (for example "mhm", "ok", "oh alright", "alright", "i see", "cool", "got it", "sure", "haha", "nice", "thanks", "嗯", "明白", "收到", "好吧", "哦好的", "原來如此") rather than asking a factual question, reply: {"ids":[],"chat":true}
 
 Rules:
 - Pick a passage only if its own words answer the question or part of it. A passage on a similar topic that does not contain the answer does not count.
@@ -152,7 +152,7 @@ Today is ${today(now)} Hong Kong time.
 Respond naturally like a real, helpful classmate — relaxed, brief, and human.
 
 Rules:
-- For quick acknowledgements or reactions like "mhm", "ok", "cool", "got it", "嗯", or "明白", reply naturally in a short sentence (e.g. checking if they have any other questions or reacting warmly to what was just discussed). Never give a robotic "I couldn't find that on the website" message.
+- For quick acknowledgements or reactions like "mhm", "ok", "oh alright", "alright", "cool", "got it", "嗯", "好吧", or "明白", reply naturally in a short sentence (e.g. checking if they have any other questions or reacting warmly to what was just discussed). Never give a robotic "I couldn't find that on the website" message.
 - Do NOT invent any website facts, dates, prices, promo codes, names, links, emails, or rules. If the student asks for a specific fact you don't have, say you don't have it on hand.
 - Keep it short: 1 to 2 natural sentences.
 - ${zh ? 'Reply in natural Traditional Chinese as used in Hong Kong.' : 'Reply in natural English only.'}
@@ -252,6 +252,18 @@ export function notFoundReply(zh) {
         : `I couldn't find that on the Aurora website. You can check the [News page](${SITE_URL}/news), Instagram ${instagram}, or email ${CONTACT_EMAIL}.`;
 }
 
+const CASUAL_PHRASES_EN = '(?:oh|ah|ahh|ohh|eh|hm|hmm|um|uh|well|ok|okay|okey|k|kk|alright|aight|all right|got it|gotcha|i see|makes sense|fair enough|fair|sounds good|good to know|cool|nice|great|awesome|sweet|neat|fine|sure|yep|yup|yeah|yea|yes|nope|nah|no worries|no problem|np|all good|mhm|mm|mmm|aha|haha|hehe|lol|lmao|thanks|thank you|thx|ty|tysm|cheers|bye|goodbye|cya|see ya|see you|take care|good night|gn|understood|noted)';
+const CASUAL_EN_RE = new RegExp(`^${CASUAL_PHRASES_EN}(?:[\\s,]+${CASUAL_PHRASES_EN}){0,3}$`, 'i');
+const CASUAL_ZH_RE = /^(?:嗯|哦|噢|喔|啊|呀|唔|好|好呀|好啊|好的|好吧|好啦|好喔|好哦|行|可以|明白|知道了|知道|了解|收到|原來如此|係咩|係呀|係啊|係啦|是嗎|是啊|沒事|沒關係|沒問題|冇事|冇問題|唔緊要|唔該|多謝|謝謝|謝啦|多謝晒|唔該晒|拜拜|再見|哈哈|呵呵|謝|ok|okay)+$/i;
+
+export function isCasualMessage(query) {
+    const raw = String(query || '').trim();
+    if (!raw || /[?？]/.test(raw)) return false;
+    const cleaned = raw.replace(/^[\s!.。！~～,，…]+|[\s!.。！~～,，…]+$/g, '').trim();
+    if (!cleaned || cleaned.length > 40) return false;
+    return CASUAL_EN_RE.test(cleaned) || CASUAL_ZH_RE.test(cleaned.replace(/[\s,，]+/g, ''));
+}
+
 export function greetingReply(query, zh) {
     if (!/^\s*(hi|hello|hey|thanks|thank you|thx|good (morning|afternoon|evening)|你好|哈囉|早晨|多謝|唔該|謝謝)[\s!.。！~]*$/i.test(String(query || ''))) return '';
     return zh
@@ -285,15 +297,20 @@ export async function answerFromWebsite({ passages, history, zh, generate }) {
         selected = parseSelectionResult(await run('Selected website passages', selectionPrompt(passages, zh), request), passages);
     }
     if (!selected) return { text: '', steps, ...totals };
+    const latestUserText = history.filter((item) => item.role === 'user').slice(-1)[0]?.content || '';
     const { picks, chat } = selected;
-    if (!picks.length && chat) {
+    if (!picks.length && (chat || isCasualMessage(latestUserText))) {
         try {
             const reply = await run('Replied naturally', chatPrompt(zh), request);
             if (reply) return { text: reply, steps, ...totals };
         } catch (err) {
             console.error('ai-beta chat reply error:', err.message);
         }
-        return { text: notFoundReply(zh), steps, ...totals };
+        return {
+            text: zh ? '好呀！仲有咩想問可以隨時話我知。' : 'Got it! Let me know if you need anything else.',
+            steps,
+            ...totals
+        };
     }
     if (!picks.length) return { text: notFoundReply(zh), steps, ...totals };
 
