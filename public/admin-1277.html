@@ -157,6 +157,15 @@
             </svg>
             <span>Student Chats</span>
           </button>
+          <button class="tab-btn" id="tab-ai-provider-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect x="2" y="6" width="20" height="12" rx="2" />
+              <path d="M2 10h20" />
+              <path d="M6 14h4" />
+            </svg>
+            <span>AI Provider</span>
+          </button>
 
           <div class="nav-label">Overview</div>
           <button class="tab-btn active" id="tab-analytics-btn" type="button">
@@ -375,6 +384,57 @@
               <p class="ai-beta-readonly">Read-only view of student conversations. Admins must only review chats to trace misuse of Aurora AI.</p>
             </div>
           </div>
+        </section>
+
+        <!-- ================  AI Provider (OpenRouter Usage & Credits)  ================ -->
+        <section id="ai-provider-section" class="view hidden">
+          <div class="ai-provider-toolbar">
+            <span id="ai-provider-updated" class="ai-provider-updated">Not loaded yet</span>
+            <button class="nav-btn sm" id="ai-provider-refresh" type="button">Refresh</button>
+          </div>
+          <p id="ai-provider-error" class="ai-error hidden" role="alert"></p>
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="2" />
+                  <path d="M2 10h20" />
+                </svg></span>
+              <span class="kpi-title">Credits Remaining</span>
+              <span class="kpi-value" id="ai-provider-kpi-remaining">—</span>
+              <span class="kpi-subtitle" id="ai-provider-kpi-remaining-sub">OpenRouter balance</span>
+            </div>
+            <div class="kpi-card k-cyan">
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                </svg></span>
+              <span class="kpi-title">Total Usage</span>
+              <span class="kpi-value" id="ai-provider-kpi-usage">—</span>
+              <span class="kpi-subtitle" id="ai-provider-kpi-usage-sub">Total spend</span>
+            </div>
+            <div class="kpi-card k-violet">
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v18h18" />
+                  <path d="M7 15l4-5 3 3 5-7" />
+                </svg></span>
+              <span class="kpi-title">Usage (This Month)</span>
+              <span class="kpi-value" id="ai-provider-kpi-monthly">—</span>
+              <span class="kpi-subtitle" id="ai-provider-kpi-monthly-sub">Daily / weekly breakdown</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
+                  <path d="M6 14h12l-1 6H7l-1-6z" />
+                </svg></span>
+              <span class="kpi-title">Active Model</span>
+              <span class="kpi-value ai-provider-model-value" id="ai-provider-kpi-model">—</span>
+              <span class="kpi-subtitle" id="ai-provider-kpi-model-sub">Configured AI model</span>
+            </div>
+          </div>
+          <div id="ai-provider-keys" class="ai-provider-grid"></div>
         </section>
 
         <!-- ================  Site Analytics  ================ -->
