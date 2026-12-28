@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildPassages, livePassage, splitTopLevel, parseSelection, isGrounded, answerFromWebsite, greetingReply, notFoundReply, selectionPrompt, selectionRequest } from '../api/_lib/ai-grounding.js';
+import { SITE_KNOWLEDGE, SITE_KNOWLEDGE_ZH, CONTACT_EMAIL, INSTAGRAM_URL } from '../api/_lib/aurora-knowledge.js';
+import { aiUnavailableMessage } from '../api/_lib/ai-model.js';
+
+const passages = buildPassages();
+const find = (pattern) => passages.find((passage) => pattern.test(passage.text));
+const facts = (text) => (text.match(/https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+|@[A-Za-z0-9._]+|\d+(?:,\d{3})*/g) || [])
+    .map((value) => value.replace(/[.,;]+$/, ''));
+
+const president = find(/President: Samuel So/);
+const trip = find(/26KKAURORA\./);
+const pick = (passage) => `{"ids":["${passage.id}"]}`;
+
+function fakeModel(...replies) {
+    const calls = [];
+    const generate = async (messages) => {
+        calls.push(messages);
+        const reply = replies.shift();
+        if (reply instanceof Error) throw reply;
+        return { reply, ms: 1, tokens: 1 };
+    };
+    return { generate, calls };
+}
+
+const ask = (question, model, zh = false) => answerFromWebsite({
+    passages, history: [{ role: 'user', content: question }], zh, generate: model.generate
+});
+
+test('every English passage has a Chinese one with the same numbers, links and handles', () => {
+    for (const passage of passages) {
+        assert.match(passage.textZh, /[\u4e00-\u9fff]/, passage.text);
+        const chinese = new Set(facts(passage.textZh));
+        assert.deepEqual(facts(passage.text).filter((fact) => !chinese.has(fact)), [], passage.text);
+    }
+});
+
+test('both languages carry the official contacts and no old ones', () => {
+    for (const knowledge of [SITE_KNOWLEDGE, SITE_KNOWLEDGE_ZH]) {
+        assert.ok(knowledge.includes(CONTACT_EMAIL));
+        assert.ok(knowledge.includes(INSTAGRAM_URL));
+        assert.doesNotMatch(knowledge, /aurora@gtcollege|gtcsu_aurora/);
+    }
+    for (const zh of [false, true]) {
+        for (const text of [notFoundReply(zh), aiUnavailableMessage({ beta: true, zh })]) {
+            assert.ok(text.includes(CONTACT_EMAIL));
+            assert.ok(text.includes(INSTAGRAM_URL));
+        }
+    }
+});
+
+test('passages carry no prompt instructions or unpublished claims', () => {
+    assert.equal(find(/do not guess|openrouter|model training/i), undefined);
+});
+
+test('shop lists split per shop without breaking brackets, in both languages', () => {
+    assert.deepEqual(splitTopLevel('a (b; c); d'), ['a (b; c)', 'd']);
+    assert.deepEqual(splitTopLevel('甲（乙；丙）；丁'), ['甲（乙；丙）', '丁']);
+    const printing = find(/^@inbudget_printing/);
+    assert.match(printing.text, /free mockups and draft conversion/);
+    assert.match(printing.textZh, /免費設計圖及手稿轉換/);
+});
+
+test('the search step reads passages in the language of the question', () => {
+    assert.match(selectionPrompt(passages), /President: Samuel So/);
+    assert.match(selectionPrompt(passages, true), /主席（President）：蘇南榮/);
+    const request = selectionRequest([{ role: 'user', content: '主席是誰？' }, { role: 'assistant', content: '蘇南榮' }, { role: 'user', content: '他讀哪班？' }]);
+    assert.match(request, /主席是誰/);
+    assert.match(request, /Current question: 他讀哪班？/);
+});
+
+test('English: a supported reply is conversational and cites its page', async () => {
+    const model = fakeModel(pick(president), 'Our President is Samuel So from 11A.', 'SUPPORTED');
+    const { text } = await ask('Who is the president?', model);
+    assert.match(text, /^Our President is Samuel So from 11A\./);
+    assert.match(text, /Sources: \[Student Union members\]\(https:\/\/gtcsu-aurora\.web\.app\/aboutus\)/);
+    assert.match(model.calls[1][0].content, /President: Samuel So/);
+});
+
+test('Chinese: a supported reply is conversational and cites its page', async () => {
+    const model = fakeModel(pick(president), '學生會主席是 11A 班的蘇南榮。', 'SUPPORTED');
+    const { text } = await ask('主席是誰？', model, true);
+    assert.match(text, /^學生會主席是 11A 班的蘇南榮。/);
+    assert.match(text, /來源：\[學生會成員\]/);
+    assert.match(model.calls[1][0].content, /Traditional Chinese/);
+});
+
+test('English: made-up numbers, codes, names, links and dates are caught', () => {
+    assert.ok(isGrounded('You get 5% off with code 26KKAURORA.', [trip]));
+    for (const draft of [
+        'You get 50% off with code 26KKAURORA.',
+        'Use the code SAVE5 for 5% off.',
+        'The president is Alex Chan.',
+        'Buy it at https://example.com today.',
+        'Email help@example.com about it.',
+        'The offer ends in March.'
+    ]) assert.equal(isGrounded(draft, [trip]), false, draft);
+});
+
+test('Chinese: made-up numbers, codes, handles and English names are caught', () => {
+    assert.ok(isGrounded('用優惠碼 26KKAURORA 可享 95 折。', [trip], true));
+    for (const draft of ['用優惠碼 26KKAURORA 可享 85 折。', '請輸入 AURORA99。', '可追蹤 @fake_shop。', '可向 Alex 查詢。']) {
+        assert.equal(isGrounded(draft, [trip], true), false, draft);
+    }
+});
+
+for (const [language, zh, question, invented, shown] of [
+    ['English', false, 'Who is the president?', 'The president is Samuel So from 12B.', /President: Samuel So, 11A \(20\)/],
+    ['Chinese', true, '主席是誰？', '主席是 12B 班的蘇南榮。', /主席（President）：蘇南榮 Samuel So，11A（20）/]
+]) {
+    test(`${language}: an invented detail is replaced by the website text`, async () => {
+        const model = fakeModel(pick(president), invented);
+        const { text } = await ask(question, model, zh);
+        assert.match(text, shown);
+        assert.doesNotMatch(text, /12B/);
+        assert.equal(model.calls.length, 2);
+    });
+
+    test(`${language}: a reply the fact checker rejects is not shown`, async () => {
+        const draft = zh ? '蘇南榮是財政。' : 'Samuel So is the one.';
+        const { text } = await ask(question, fakeModel(pick(president), draft, 'UNSUPPORTED'), zh);
+        assert.match(text, shown);
+        assert.ok(!text.includes(draft));
+    });
+
+    test(`${language}: a failed writing step still shows the website text`, async () => {
+        const { text } = await ask(question, fakeModel(pick(president), new Error('timeout')), zh);
+        assert.match(text, shown);
+    });
+
+    test(`${language}: nothing found says so without writing a reply`, async () => {
+        const model = fakeModel('{"ids":[]}');
+        const { text } = await ask(zh ? '學校有泳池嗎？' : 'Does the school have a pool?', model, zh);
+        assert.equal(text, notFoundReply(zh));
+        assert.equal(model.calls.length, 1);
+    });
+}
+
+test('an unreadable search reply is retried once and never shown', async () => {
+    const model = fakeModel('It is Alex.', 'It is Alex.');
+    const { text } = await ask('Who is the president?', model);
+    assert.equal(text, '');
+    assert.equal(model.calls.length, 2);
+    assert.equal(parseSelection('The president is Alex Chan.', passages), null);
+    assert.deepEqual(parseSelection('{"ids":["S99999"]}', passages), []);
+});
+
+test('live news is searched and shown in the asked language', async () => {
+    const all = buildPassages([livePassage('news', 'Singing Contest moved to Room 101', '歌唱比賽改到 101 室')]);
+    const news = all[all.length - 1];
+    const model = fakeModel(pick(news), '歌唱比賽改到 999 室。');
+    const { text } = await answerFromWebsite({ passages: all, history: [{ role: 'user', content: '歌唱比賽在哪？' }], zh: true, generate: model.generate });
+    assert.match(text, /歌唱比賽改到 101 室/);
+    assert.doesNotMatch(text, /Room|999/);
+});
+
+test('greetings work in both languages', () => {
+    assert.match(greetingReply('Hello!', false), /^Hi!/);
+    assert.match(greetingReply('你好', true), /^你好/);
+    assert.equal(greetingReply('Hello, who is the president?', false), '');
+    assert.equal(greetingReply('你好，主席是誰？', true), '');
+});
