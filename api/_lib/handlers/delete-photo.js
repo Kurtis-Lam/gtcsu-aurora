@@ -2,7 +2,7 @@ import { body } from '../http.js';
 import { route } from '../route.js';
 import { verifiedAdmin, hasPerm } from '../auth.js';
 import { getServices } from '../firebase.js';
-import { cloudinaryClient, GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, removeFromGalleryIndex } from '../cloudinary-gallery.js';
+import { GALLERY_ID_PATTERN, IMAGE_DOC_ID_PATTERN, deleteGalleryObjects, removeFromGalleryIndex } from '../storage-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -43,12 +43,7 @@ async function deleteMany(db, res, admin, imageIds) {
 
   let outcome = {};
   if (publicIds.length) {
-    const result = await cloudinaryClient.api.delete_resources(publicIds, {
-      type: 'authenticated',
-      resource_type: 'image',
-      invalidate: true
-    });
-    outcome = result?.deleted || {};
+    outcome = await deleteGalleryObjects(publicIds);
   }
 
   const failed = [];
@@ -56,7 +51,7 @@ async function deleteMany(db, res, admin, imageIds) {
   const removed = [];
   for (const { id, image } of found) {
     const publicId = storedPublicId(image);
-    if (publicId && !['deleted', 'not_found'].includes(outcome[publicId])) {
+    if (publicId && outcome[publicId] !== 'deleted') {
       failed.push(id);
       continue;
     }
@@ -102,12 +97,8 @@ export default route({
     const image = snapshot.data() || {};
 
     if (typeof image.publicId === 'string' && GALLERY_ID_PATTERN.test(image.publicId)) {
-      const result = await cloudinaryClient.uploader.destroy(image.publicId, {
-        type: 'authenticated',
-        resource_type: 'image',
-        invalidate: true
-      });
-      if (!['ok', 'not found'].includes(result?.result)) {
+      const outcome = await deleteGalleryObjects([image.publicId]);
+      if (outcome[image.publicId] !== 'deleted') {
         return res.status(502).json({ error: 'The photo provider could not delete this file.' });
       }
     }
