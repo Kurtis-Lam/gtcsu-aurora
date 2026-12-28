@@ -1,5 +1,18 @@
 # Changelog
 
+## [7.0.4] - 2026-12-28
+
+### Changed
+- Aurora AI (Beta) no longer writes its own answers. The model only selects passages from the website knowledge base and the live news and forms. The reply shows those passages unchanged with a source link, or says the information was not found.
+- Aurora AI (Beta) now searches the whole knowledge base and the live news and forms for every question instead of matching keywords first.
+
+### Fixed
+- Corrected the Instagram handle and contact email in the AI unavailable message.
+
+### Removed
+- Removed the model training statement from the AI knowledge base because the website does not publish it.
+- Removed the hardcoded winter welfare fallback reply.
+
 ## [7.0.3] - 2026-12-28
 
 ### Fixed
