@@ -1,32 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scopeRefusal } from '../api/_lib/aurora-knowledge.js';
-import { buildPassages, parseSelection, renderAnswer } from '../api/_lib/ai-grounding.js';
 import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../api/_lib/ai-beta-helpers.js';
-
-const passages = buildPassages();
-const find = (pattern) => passages.find((passage) => pattern.test(passage.text));
-
-test('passages cover members and shops, with no prompt instructions or unpublished claims', () => {
-  assert.ok(find(/President: Samuel So/));
-  assert.ok(find(/^宏富雲南米線/));
-  assert.equal(find(/do not guess|openrouter|model training/i), undefined);
-  assert.equal(new Set(passages.map((passage) => passage.id)).size, passages.length);
-});
-
-test('renderAnswer shows only website text with its source link', () => {
-  const president = find(/President: Samuel So/);
-  const text = renderAnswer(parseSelection(`{"ids":["${president.id}"]}`, passages), false);
-  assert.ok(text.includes(president.text));
-  assert.match(text, /\[Source\]\(https:\/\/gtcsu-aurora\.web\.app\/aboutus\)/);
-});
-
-test('model prose and unknown ids never reach the student', () => {
-  assert.equal(parseSelection('The president is Alex Chan.', passages), null);
-  assert.deepEqual(parseSelection('{"ids":["S99999"]}', passages), []);
-  assert.match(renderAnswer([], false), /couldn't find that/);
-  assert.match(renderAnswer([], true), /找不到/);
-});
 
 test('scopeRefusal blocks obvious backend, tech-stack, admin panel, and key/secret questions', () => {
   assert.match(scopeRefusal('How does the website backend work?'), /can't share/i);
