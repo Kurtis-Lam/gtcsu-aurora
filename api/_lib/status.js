@@ -4,14 +4,15 @@ import { isQuotaError, nextQuotaResetMs } from './quota.js';
 import { parseAiKeys, aiProviderLabel } from './ai-model.js';
 
 const CHECK_TIMEOUT_MS = 8000;
+const STORAGE_USAGE_CACHE_MS = 10 * 60 * 1000;
+const STORAGE_FREE_TIER_BYTES = 5 * 1024 * 1024 * 1024;
 const bootedAt = Date.now() - Math.round(process.uptime() * 1000);
 let requestsServed = 0;
+let storageUsageCache = null;
 
 const ENV_VARS = [
   { name: 'FIREBASE_SERVICE_ACCOUNT', required: true },
-  { name: 'CLOUDINARY_CLOUD_NAME', required: true },
-  { name: 'CLOUDINARY_API_KEY', required: true },
-  { name: 'CLOUDINARY_API_SECRET', required: true },
+  { name: 'FIREBASE_STORAGE_BUCKET', required: false },
   { name: 'ANALYTICS_HMAC_SECRET', required: true, minBytes: 32 },
   { name: 'NEWS_UNSUBSCRIBE_SECRET', required: true, minBytes: 32 },
   { name: 'GMAIL_USER', required: true },
@@ -25,10 +26,10 @@ const ENV_VARS = [
   { name: 'CRON_SECRET', required: false, minBytes: 32 }
 ];
 
-async function runCheck(id, name, task) {
+async function runCheck(id, name, task, timeoutMs = CHECK_TIMEOUT_MS) {
   const startedAt = Date.now();
   try {
-    const result = await withTimeout(Promise.resolve().then(task), CHECK_TIMEOUT_MS, name);
+    const result = await withTimeout(Promise.resolve().then(task), timeoutMs, name);
     return { id, name, state: 'ok', detail: '', ...result, latencyMs: Date.now() - startedAt };
   } catch (error) {
     const quota = isQuotaError(error);
@@ -54,39 +55,84 @@ async function checkAuth() {
   return { detail: 'Listed one account' };
 }
 
-async function cloudinaryClient() {
-  const module = await import('./cloudinary-gallery.js');
-  return module.cloudinaryClient;
+async function checkStorage() {
+  const { bucket, storageBucket } = getServices();
+  const [meta] = await bucket.getMetadata();
+  const location = meta?.location || 'unknown';
+  const storageClass = meta?.storageClass || 'STANDARD';
+  return { detail: `${storageBucket} (${location}, ${storageClass})` };
 }
 
-async function checkCloudinary() {
-  const client = await cloudinaryClient();
-  const result = await client.api.ping();
-  return { detail: `Admin API replied ${result?.status || 'ok'}` };
+async function sumPrefix(bucket, prefix) {
+  let count = 0;
+  let bytes = 0;
+  let pageToken;
+  do {
+    const [, nextQuery, apiResponse] = await bucket.getFiles({
+      prefix,
+      autoPaginate: false,
+      maxResults: 1000,
+      fields: 'items(name,size),nextPageToken',
+      ...(pageToken ? { pageToken } : {})
+    });
+    const items = Array.isArray(apiResponse?.items) ? apiResponse.items : [];
+    for (const item of items) {
+      count += 1;
+      bytes += Number(item?.size) || 0;
+    }
+    pageToken = nextQuery?.pageToken || apiResponse?.nextPageToken;
+  } while (pageToken);
+  return { count, bytes };
 }
 
-async function checkCloudinaryUsage(report) {
-  const client = await cloudinaryClient();
-  const usage = await client.api.usage();
-  report.cloudinary = {
-    plan: usage.plan ?? null,
-    lastUpdated: usage.last_updated ?? null,
-    creditsUsed: usage.credits?.usage ?? null,
-    creditsLimit: usage.credits?.limit ?? null,
-    creditsPercent: usage.credits?.used_percent ?? null,
-    storageBytes: usage.storage?.usage ?? null,
-    bandwidthBytes: usage.bandwidth?.usage ?? null,
-    transformations: usage.transformations?.usage ?? null,
-    requests: usage.requests ?? null,
-    resources: usage.resources ?? null,
-    derivedResources: usage.derived_resources ?? null,
-    apiLimit: usage.rate_limit_allowed ?? null,
-    apiRemaining: usage.rate_limit_remaining ?? null
+async function computeStorageUsage() {
+  if (storageUsageCache && storageUsageCache.expiresAt > Date.now()) return storageUsageCache.value;
+  const { bucket, storageBucket } = getServices();
+  const [[meta], gallery, galleryVariants, forms, formVariants, profiles] = await Promise.all([
+    bucket.getMetadata(),
+    sumPrefix(bucket, 'aurora/gallery/'),
+    sumPrefix(bucket, 'aurora/gallery-variants/'),
+    sumPrefix(bucket, 'aurora/forms/'),
+    sumPrefix(bucket, 'aurora/forms-variants/'),
+    sumPrefix(bucket, 'aurora/profiles/')
+  ]);
+
+  const originalFiles = gallery.count + forms.count + profiles.count;
+  const originalBytes = gallery.bytes + forms.bytes + profiles.bytes;
+  const derivedFiles = galleryVariants.count + formVariants.count;
+  const derivedBytes = galleryVariants.bytes + formVariants.bytes;
+  const totalBytes = originalBytes + derivedBytes;
+  const value = {
+    bucket: storageBucket,
+    location: meta?.location ?? null,
+    storageClass: meta?.storageClass ?? null,
+    corsConfigured: Array.isArray(meta?.cors) && meta.cors.length > 0,
+    totalBytes,
+    originalBytes,
+    derivedBytes,
+    originalFiles,
+    derivedFiles,
+    galleryFiles: gallery.count,
+    formFiles: forms.count,
+    profileFiles: profiles.count,
+    freeTierLimitBytes: STORAGE_FREE_TIER_BYTES,
+    freeTierPercent: Math.round((totalBytes / STORAGE_FREE_TIER_BYTES) * 1000) / 10,
+    checkedAt: Date.now()
   };
-  const percent = report.cloudinary.creditsPercent;
-  return percent === null
-    ? { detail: 'Usage loaded' }
-    : { state: percent >= 90 ? 'warn' : 'ok', detail: `${percent}% of monthly credits used` };
+  storageUsageCache = { value, expiresAt: Date.now() + STORAGE_USAGE_CACHE_MS };
+  return value;
+}
+
+async function checkStorageUsage(report) {
+  const usage = await computeStorageUsage();
+  report.storage = usage;
+  const gb = (usage.totalBytes / (1024 ** 3)).toFixed(2);
+  return {
+    state: usage.corsConfigured ? 'ok' : 'warn',
+    detail: usage.corsConfigured
+      ? `${gb} GB across ${usage.originalFiles} originals + ${usage.derivedFiles} cached previews`
+      : `${gb} GB used (bucket CORS not configured)`
+  };
 }
 
 async function checkEmail() {
@@ -206,12 +252,12 @@ async function runtimeReport() {
 export async function collectStatus({ deep = false, authMs = null } = {}) {
   requestsServed += 1;
   const startedAt = Date.now();
-  const report = { cloudinary: null };
+  const report = { storage: null };
   const tasks = [
     runCheck('firestore', 'Firestore database', checkFirestore),
     runCheck('auth', 'Firebase Authentication', checkAuth),
-    runCheck('cloudinary', 'Cloudinary API', checkCloudinary),
-    runCheck('cloudinary-usage', 'Cloudinary usage', () => checkCloudinaryUsage(report))
+    runCheck('storage', 'Firebase Storage', checkStorage),
+    runCheck('storage-usage', 'Firebase Storage usage', () => checkStorageUsage(report), 20000)
   ];
   if (deep) {
     tasks.push(runCheck('email', 'Gmail sending', checkEmail));
@@ -226,7 +272,7 @@ export async function collectStatus({ deep = false, authMs = null } = {}) {
     processingMs: Date.now() - startedAt,
     services,
     runtime,
-    cloudinary: report.cloudinary,
+    storage: report.storage,
     environment: envReport()
   };
 }
