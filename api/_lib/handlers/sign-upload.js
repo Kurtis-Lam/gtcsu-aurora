@@ -1,21 +1,17 @@
 // POST /api/sign-upload  (admins only)
-// Returns a signed Cloudinary upload payload. Uploads are stored with
-// type=authenticated, so they can only be displayed through signed URLs that
-// Browsers receive images only through the authenticated server-side photo proxy.
+// Returns signed Firebase Storage PUT URLs for a gallery photo (stored
+// uncompressed at its original resolution) and an optional 480 px preview
+// thumbnail. The bucket is locked down by default; browsers read photos only
+// through server-authorised endpoints or short-lived signed URLs.
 import { randomUUID } from 'node:crypto';
-import { v2 as cloudinary } from 'cloudinary';
 import { body, bearerToken } from '../http.js';
 import { route } from '../route.js';
 import { signFormUpload } from '../form-uploads.js';
 import { verifiedAdmin, hasPerm } from '../auth.js';
 import { getServices, withTimeout } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET
-});
+import { createGalleryUploadPayload } from '../storage-gallery.js';
+import { normaliseGalleryMime } from '../storage-helpers.js';
 
 export default route({ methods: 'POST', appCheck: true }, async function handler(req, res) {
   const payload = body(req);
@@ -32,21 +28,19 @@ export default route({ methods: 'POST', appCheck: true }, async function handler
       return res.status(429).json({ error: 'Too many upload signatures requested.' });
     }
 
-    const params = {
-      timestamp: Math.round(Date.now() / 1000),
-      folder: 'aurora/gallery',
-      public_id: `img_${randomUUID().replace(/-/g, '')}`,
-      overwrite: false,
-      type: 'authenticated',
-      allowed_formats: 'jpg,jpeg,png,webp'
-    };
-    const signature = cloudinary.utils.api_sign_request(params, process.env.CLOUDINARY_API_SECRET);
+    const contentType = payload.contentType || payload.fileName
+      ? normaliseGalleryMime(payload.contentType, payload.fileName)
+      : 'image/jpeg';
+    if (!contentType) {
+      return res.status(400).json({ error: 'Only JPG, PNG and WebP images are supported.' });
+    }
+
+    const publicId = `aurora/gallery/img_${randomUUID().replace(/-/g, '')}`;
+    const signed = await createGalleryUploadPayload(publicId, contentType);
 
     return res.status(200).json({
-      ...params,
-      signature,
-      cloudName: process.env.CLOUDINARY_CLOUD_NAME,
-      apiKey: process.env.CLOUDINARY_API_KEY
+      provider: 'firebase',
+      ...signed
     });
   } catch (err) {
     console.error('sign-upload error:', err.message);
