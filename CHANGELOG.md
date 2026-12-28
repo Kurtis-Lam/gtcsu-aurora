@@ -1,5 +1,19 @@
 # Changelog
 
+## [7.1.0] - 2026-12-28
+
+### Added
+- Added a Traditional Chinese version of the Aurora AI (Beta) knowledge base, matched passage by passage with the English version.
+- Added English and Chinese tests for Aurora AI (Beta) grounding, and `scripts/eval-ai.mjs` to check answers against a live model.
+
+### Changed
+- Aurora AI (Beta) now writes a conversational reply from the website passages it finds. A code check and a second model check must both pass, otherwise the reply shows the website text instead.
+- Added the official Instagram link to the AI knowledge base, not found reply and unavailable message.
+
+### Fixed
+- Corrected the contact email in the home page structured data.
+- Fixed the shop list being split inside brackets in AI replies.
+
 ## [7.0.4] - 2026-12-28
 
 ### Changed
