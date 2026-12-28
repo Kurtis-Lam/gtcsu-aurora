@@ -2,7 +2,7 @@ import { bearerToken } from '../http.js';
 import { route } from '../route.js';
 import { authenticateGalleryUser } from '../auth.js';
 import { getServices } from '../firebase.js';
-import { getGalleryImageForDelivery, getOrCreatePhotoVariantUrl, fetchCloudinaryImage } from '../cloudinary-gallery.js';
+import { getGalleryImageForDelivery, getGalleryVariant } from '../storage-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { serveFormImage } from '../form-uploads.js';
 
@@ -29,8 +29,7 @@ export default route({ methods: 'GET', appCheck: true }, async function handler(
     const image = await getGalleryImageForDelivery(imageId);
     if (!image) return res.status(404).json({ error: 'Photo not found.' });
 
-    const variantUrl = await getOrCreatePhotoVariantUrl(image, variant);
-    const delivered = await fetchCloudinaryImage(variantUrl);
+    const delivered = await getGalleryVariant(image, variant);
     res.setHeader('Content-Type', delivered.contentType);
     res.setHeader('Content-Length', String(delivered.buffer.length));
     res.setHeader('Content-Disposition', 'inline; filename="aurora-photo"');
@@ -46,6 +45,7 @@ export default route({ methods: 'GET', appCheck: true }, async function handler(
     return res.status(200).send(delivered.buffer);
   } catch (err) {
     console.error('photo-image error:', err.message);
+    if (err?.code === 'STORAGE_NOT_FOUND') return res.status(404).json({ error: 'Photo not found.' });
     return res.status(502).json({ error: 'Could not retrieve photo.' });
   }
 });
