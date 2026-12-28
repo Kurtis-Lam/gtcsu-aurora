@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPassages, livePassage, splitTopLevel, rankPassages, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, greetingReply, isCasualMessage, notFoundReply, selectionPrompt, selectionRequest, composePrompt, verifyPrompt } from '../api/_lib/ai-grounding.js';
+import { buildPassages, livePassage, splitTopLevel, rankPassages, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, answerDirectly, directPrompt, greetingReply, isCasualMessage, notFoundReply, selectionPrompt, selectionRequest, composePrompt, verifyPrompt } from '../api/_lib/ai-grounding.js';
 import { SITE_KNOWLEDGE, SITE_KNOWLEDGE_ZH, CONTACT_EMAIL, INSTAGRAM_URL } from '../api/_lib/aurora-knowledge.js';
 import { aiUnavailableMessage } from '../api/_lib/ai-model.js';
 
@@ -276,4 +276,43 @@ test('composePrompt and verifyPrompt enforce member-info no-IG and class-number 
     assert.match(verified, /QUESTION/);
     assert.match(verified, /@gteyc_aurora2627/);
     assert.match(verified, /class number/i);
+});
+
+test('answerDirectly passes full website knowledge and multi-turn history in a single call', async () => {
+    const prompt = directPrompt(passages, false);
+    assert.match(prompt, /President: Samuel So/);
+    assert.match(prompt, /External Vice President: Gian Pang/);
+    assert.match(prompt, /NOT_FOUND/);
+    assert.match(prompt, /Do NOT mention any Instagram handle/i);
+
+    const history = [
+        { role: 'user', content: 'whos the internal vp of aurora' },
+        { role: 'assistant', content: 'The internal vice president of Aurora is Jerry Xu, 11A (25).' },
+        { role: 'user', content: 'what about external' }
+    ];
+    const okModel = fakeModel('The external vice president of Aurora is Gian Pang, 11A (17).');
+    const ok = await answerDirectly({ passages, history, zh: false, generate: okModel.generate });
+    assert.equal(ok.text, 'The external vice president of Aurora is Gian Pang, 11A (17).');
+    assert.equal(okModel.calls.length, 1);
+    assert.equal(okModel.calls[0].length, 4);
+    assert.equal(okModel.calls[0][0].role, 'system');
+    assert.equal(okModel.calls[0][3].content, 'what about external');
+
+    const nfModel = fakeModel('NOT_FOUND');
+    const nf = await answerDirectly({
+        passages,
+        history: [{ role: 'user', content: 'hows hong kong weather tdy' }],
+        zh: false,
+        generate: nfModel.generate
+    });
+    assert.equal(nf.text, notFoundReply(false));
+
+    const casualModel = fakeModel('NOT_FOUND');
+    const casual = await answerDirectly({
+        passages,
+        history: [{ role: 'user', content: 'oh alright' }],
+        zh: false,
+        generate: casualModel.generate
+    });
+    assert.equal(casual.text, 'Got it! Let me know if you need anything else.');
 });
