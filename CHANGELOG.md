@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.2.1] - 2026-12-28
+
+### Added
+- Added automatic fallback to `openrouter/free` (`FALLBACK_OPENROUTER_MODEL`) in `aiChatComplete()` (`api/_lib/ai-model.js`) whenever OpenRouter calls fail on the primary model (such as `deepseek/deepseek-v4.1-flash-1214`) across all configured keys.
+- Added a unit test in `tests/ai-model.test.mjs` verifying fallback from `DEFAULT_AI_MODEL` to `openrouter/free` on a 402 error.
+
 ## [7.2.0] - 2026-12-28
 
 ### Added
