@@ -1,38 +1,66 @@
-import { v2 as cloudinary } from 'cloudinary';
-import { existsSync } from 'node:fs';
+// Uploads a member profile photo uncompressed to Firebase Storage and prints
+// its public download URL for public/aboutus.html.
+//
+// Usage:
+//   node scripts/upload-profiles.mjs <path-to-image> <username>
+//
+// Uses credentials/service-account.json.
 
-const imagePath = process.argv[2];
+import crypto from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { getStorage } from 'firebase-admin/storage';
 
-if (!imagePath || !existsSync(imagePath)) {
-  console.error('Usage: node upload-profiles.mjs <path-to-image>');
+const [imagePath, username] = process.argv.slice(2);
+
+if (!imagePath || !existsSync(imagePath) || !username || !/^[A-Za-z0-9._-]+$/.test(username)) {
+  console.error('Usage: node scripts/upload-profiles.mjs <path-to-image> <username>');
   process.exit(1);
 }
 
-const { CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
-const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'dl2xijhcd';
-
-if (!CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
-  console.error('Set CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET environment variables first.');
+const MIME = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp'
+};
+const ext = path.extname(imagePath).toLowerCase();
+const contentType = MIME[ext];
+if (!contentType) {
+  console.error('Supported formats: .jpg, .jpeg, .png, .webp');
   process.exit(1);
 }
 
-cloudinary.config({
-  cloud_name: cloudName,
-  api_key: CLOUDINARY_API_KEY,
-  api_secret: CLOUDINARY_API_SECRET,
-  secure: true
+const serviceAccountPath = path.join(process.cwd(), 'credentials/service-account.json');
+const account = JSON.parse(readFileSync(serviceAccountPath, 'utf8'));
+const bucketName = process.env.FIREBASE_STORAGE_BUCKET || `${account.project_id}.firebasestorage.app`;
+const app = getApps()[0] ?? initializeApp({ credential: cert(account), storageBucket: bucketName });
+const bucket = getStorage(app).bucket(bucketName);
+
+const objectPath = `aurora/profiles/${username}`;
+const file = bucket.file(objectPath);
+
+let token = crypto.randomUUID();
+try {
+  const [meta] = await file.getMetadata();
+  if (meta?.metadata?.firebaseStorageDownloadTokens) {
+    token = String(meta.metadata.firebaseStorageDownloadTokens).split(',')[0];
+  }
+} catch {
+  // New profile object
+}
+
+const buffer = readFileSync(imagePath);
+await file.save(buffer, {
+  resumable: false,
+  contentType,
+  metadata: {
+    cacheControl: 'public, max-age=31536000',
+    metadata: { firebaseStorageDownloadTokens: token }
+  }
 });
 
-try {
-  const result = await cloudinary.uploader.upload(imagePath, {
-    public_id: 'aurora/profiles/{username}',
-    overwrite: true,
-    invalidate: true,
-    resource_type: 'image'
-  });
-  console.log('Uploaded:', result.public_id);
-  console.log('URL:', result.secure_url);
-} catch (err) {
-  console.error('Upload failed:', err.message || err);
-  process.exit(1);
-}
+const url = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucketName)}/o/${encodeURIComponent(objectPath)}?alt=media&token=${encodeURIComponent(token)}`;
+console.log('Uploaded:', objectPath);
+console.log('URL:', url);
