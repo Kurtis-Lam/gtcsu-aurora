@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.1.6] - 2026-12-28
+
+### Fixed
+- Improved elliptical follow-up handling (such as `what about external` or `外務呢？` after asking about the internal VP) in `api/_lib/ai-grounding.js`: expanded `vp` / `內務` / `外務` matching in `TOPIC_EXPANSIONS`, updated `selectionPrompt()` and `composePrompt()` with short follow-up guidance, stopped `TOPIC_EXPANSIONS` from re-introducing stopwords into `extractTerms()`, and weighted body text matches above boilerplate section/label text in `scorePassage()` so `External welfare` partner shops no longer crowd out `Student Union members`.
+- Added a regression test in `tests/ai-grounding.test.mjs` verifying `Student Union members` ranks #1 for `what about external` following `whos the internal vp of aurora`.
+
 ## [7.1.5] - 2026-12-28
 
 ### Changed
