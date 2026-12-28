@@ -22,9 +22,11 @@ const MAX_TURNS_PER_CHAT = 100;
 const MAX_CHATS_PER_USER = 100;
 const MAX_MESSAGE = 1000;
 const LIVE_CACHE_MS = 60 * 1000;
-const NEWS_LIMIT = 12;
-const FORM_LIMIT = 16;
-const NEWS_BODY_MAX = 1500;
+const NEWS_BODY_MAX = 4000;
+const FORM_DESC_MAX = 2000;
+const FORM_FIELD_LABEL_MAX = 200;
+const FORM_FIELD_DESC_MAX = 400;
+const FORM_OPTION_MAX = 120;
 const DEADLINE_MS = 90 * 1000;
 const TITLE_TIMEOUT_MS = 12 * 1000;
 const START_TITLE_TIMEOUT_MS = 8 * 1000;
@@ -49,20 +51,20 @@ class Reject extends Error {
     }
 }
 
-// Only what any signed-in student can already see on the website: published news
-// and published or closed forms.
+// Only what any signed-in student can already see on the website: all published news
+// and all published or closed forms (never form responses, activity logs, or admin data).
 async function liveRecords(db) {
     if (Date.now() - liveCache.at < LIVE_CACHE_MS) return liveCache;
 
     const [newsSnap, formSnap] = await Promise.all([
-        db.collection('news').where('status', '==', 'published').where('deleted', '==', false).limit(100).get(),
-        db.collection('forms').where('status', 'in', ['published', 'closed']).limit(100).get()
+        db.collection('news').where('status', '==', 'published').where('deleted', '==', false).get(),
+        db.collection('forms').where('status', 'in', ['published', 'closed']).get()
     ]);
     liveCache = {
         at: Date.now(),
-        news: rows(newsSnap).sort((a, b) => millis(b.publishedAt) - millis(a.publishedAt)).slice(0, NEWS_LIMIT),
+        news: rows(newsSnap).sort((a, b) => millis(b.publishedAt) - millis(a.publishedAt)),
         forms: rows(formSnap).filter((form) => FORM_ID.test(form.id))
-            .sort((a, b) => millis(b.publishedAt || b.updatedAt) - millis(a.publishedAt || a.updatedAt)).slice(0, FORM_LIMIT)
+            .sort((a, b) => millis(b.publishedAt || b.updatedAt) - millis(a.publishedAt || a.updatedAt))
     };
     return liveCache;
 }
@@ -80,6 +82,18 @@ function newsText(item, zh) {
     return `**${shorten(title, 150)}**${date ? ` (${date})` : ''}\n${shorten(bodyText, NEWS_BODY_MAX)}${link}`;
 }
 
+function formatFormField(field, zh) {
+    const label = clip(field.label, FORM_FIELD_LABEL_MAX);
+    const desc = field.description ? ` — ${clip(field.description, FORM_FIELD_DESC_MAX)}` : '';
+    if (field.type === 'section') return `[${label}${desc}]`;
+    const req = field.required ? (zh ? '（必填）' : ' (required)') : '';
+    const options = Array.isArray(field.options)
+        ? field.options.map((opt) => clip(opt, FORM_OPTION_MAX)).filter(Boolean)
+        : [];
+    const opts = options.length ? ` [${zh ? '選項' : 'options'}: ${options.join(' / ')}]` : '';
+    return `${label}${req}${desc}${opts}`;
+}
+
 function formText(form, zh, now) {
     const deadline = millis(form.deadline);
     const limit = Number(form.maxResponses) || 0;
@@ -87,13 +101,13 @@ function formText(form, zh, now) {
     const full = limit > 0 && count >= limit;
     const open = form.status === 'published' && !full && (!deadline || deadline > now);
     const questions = (Array.isArray(form.fields) ? form.fields : [])
-        .filter((field) => field?.label).slice(0, 30)
-        .map((field) => `${clip(field.label, 90)}${field.required ? (zh ? '（必填）' : ' (required)') : ''}`);
+        .filter((field) => field?.label)
+        .map((field) => formatFormField(field, zh));
     const left = Math.max(0, limit - count);
     return [
-        `**${shorten(form.title, 120)}**: ${open ? (zh ? '開放中' : 'OPEN') : (zh ? '已截止' : 'CLOSED')}`,
+        `**${shorten(form.title, 150)}**: ${open ? (zh ? '開放中' : 'OPEN') : (zh ? '已截止' : 'CLOSED')}`,
         `${zh ? '連結' : 'Link'}: ${SITE_URL}/forms/${form.id}`,
-        form.description ? `${zh ? '簡介' : 'About'}: ${shorten(form.description, 500)}` : '',
+        form.description ? `${zh ? '簡介' : 'About'}: ${shorten(form.description, FORM_DESC_MAX)}` : '',
         deadline ? `${zh ? '截止時間' : 'Deadline'}: ${hkt(deadline, zh)}` : (zh ? '沒有截止時間' : 'No deadline'),
         limit ? (zh ? `餘下名額: ${left} / ${limit}` : `Spots left: ${left} of ${limit}`) : (zh ? '沒有回應上限' : 'No response limit'),
         questions.length ? `${zh ? '題目' : 'Questions'}: ${questions.join('; ')}` : ''
