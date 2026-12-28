@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.3] - 2026-12-28
+
+### Fixed
+- Fixed plural and natural-phrasing matching gaps across `KNOWLEDGE_RULES` in `api/_lib/aurora-knowledge.js` (notably `member` failing to match `members`, which omitted the `STUDENT UNION MEMBERS 2026-27` section and caused fabricated names).
+- Tightened `systemPrompt` in `api/_lib/handlers/ai-beta.js` to explicitly forbid inventing people's names, roles, classes, or handles, enforce the reply language of the latest user message (English vs Traditional Chinese), and lower completion `temperature` from `0.2` to `0` for stricter website-only grounding.
+- Added unit tests for plural and natural SU member queries (`tests/ai-beta.test.mjs`).
+
 ## [7.0.2] - 2026-12-28
 
 ### Changed
