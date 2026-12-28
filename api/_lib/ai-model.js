@@ -216,7 +216,17 @@ export function isAiUnavailableError(err) {
 }
 
 export function hasChineseText(text) {
-  return /[\u4e00-\u9fff]/.test(String(text || ''));
+  const cleaned = String(text || '')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, ' ')
+    .replace(/@[A-Za-z0-9._]+/g, ' ');
+  const cjkCount = (cleaned.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (!cjkCount) return false;
+  const latinWords = (cleaned.match(/[A-Za-z]{2,}/g) || []).length;
+  if (!latinWords) return true;
+  // Treat mixed queries as Chinese only when CJK is substantial (~2 CJK chars per English word)
+  // so English questions mentioning a Chinese shop or person name stay in English.
+  return cjkCount >= latinWords * 2;
 }
 
 /**
