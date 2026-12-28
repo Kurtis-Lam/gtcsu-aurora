@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.1.1] - 2026-12-28
+
+### Changed
+- Removed source lines (`Sources:` / `來源：`) from Aurora AI (Beta) replies.
+- Added that Aurora AI (Beta) uses OpenRouter as its AI backend and that the training option is disabled so messages will not be used for AI model training (in both English and Traditional Chinese), and allowed OpenRouter questions through `scopeRefusal()` while continuing to block key/secret/backend probes.
+
+### Fixed
+- Grouped all 12 Student Union members into a single knowledge passage and raised `MAX_PICKS` from 6 to 20 so list questions no longer truncate members or other lists at 6 items.
+
 ## [7.1.0] - 2026-12-28
 
 ### Added
