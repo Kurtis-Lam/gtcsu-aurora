@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.1.4] - 2026-12-28
+
+### Fixed
+- Gated the conversational chat path in `api/_lib/ai-grounding.js` strictly on `isCasualMessage()` so non-casual requests (off-topic questions, live weather, coding homework, and prompt injections) return `notFoundReply()` even if the selector wrongly sets `chat:true`.
+- Added `admin password` / `credentials` (and `管理員密碼`) to `scopeRefusal()` in `api/_lib/aurora-knowledge.js`.
+
 ## [7.1.3] - 2026-12-28
 
 ### Fixed
