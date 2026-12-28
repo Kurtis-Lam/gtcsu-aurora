@@ -44,7 +44,7 @@ export const FIELD_TYPES = {
   section: { name: 'Title & text', hint: 'A heading with no answer', display: true }
 };
 
-// Uploaded images are stored in Cloudinary under aurora/forms/<form>/<student>/.
+// Uploaded images are stored in Firebase Storage under aurora/forms/<form>/<student>/.
 export const IMAGE_ID_RE = /^aurora\/forms\/[a-z0-9]{12}\/[A-Za-z0-9_-]{1,128}\/img_[a-f0-9]{32}$/;
 export const isFormImageId = (value) => typeof value === 'string' && IMAGE_ID_RE.test(value);
 export const imageLimit = (field) => (Number.isInteger(field?.maxImages) ? Math.min(LIMITS.maxImages, Math.max(1, field.maxImages)) : 1);
