@@ -21,14 +21,14 @@ const ROUTES = [
 const SERVER_SERVICES = [
   ['firestore', 'Firestore database'],
   ['auth', 'Firebase Authentication'],
-  ['cloudinary', 'Cloudinary API'],
-  ['cloudinary-usage', 'Cloudinary usage'],
+  ['storage', 'Firebase Storage'],
+  ['storage-usage', 'Firebase Storage usage'],
   ['email', 'Gmail sending'],
   ['moderation', 'Feedback moderation (AI)']
 ];
 const BROWSER_SERVICES = [
   ['hosting', 'Website hosting'],
-  ['cdn', 'Cloudinary image delivery'],
+  ['cdn', 'Firebase Storage delivery'],
   ['client-firestore', 'Firestore from this browser'],
   ['token', 'Sign-in token refresh'],
   ['appcheck', 'App Check token']
@@ -204,8 +204,8 @@ async function browserChecks(run) {
       : { state: 'down', latencyMs: null, detail: result.error });
   };
   await Promise.all([
-    timed(() => fetch(`https://res.cloudinary.com/demo/image/upload/w_1/sample.jpg?ping=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' }))
-      .then((result) => record('cdn', result, 'res.cloudinary.com reachable')),
+    timed(() => fetch(`https://storage.googleapis.com/generate_204?ping=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' }))
+      .then((result) => record('cdn', result, 'storage.googleapis.com reachable')),
     timed(() => getDocFromServer(doc(context.db, 'photoDownloadStats', 'summary')))
       .then((result) => record('client-firestore', result, 'Read one document')),
     timed(() => context.auth.currentUser.getIdToken(true))
@@ -405,18 +405,16 @@ function renderDetails() {
     ['Firestore quota resets', formatTime(r.quotaResetAt)]
   ]) : emptyList(state.reportError || 'Not loaded yet');
 
-  const c = state.report?.cloudinary;
-  $('st-cloudinary').innerHTML = c ? list([
-    ['Plan', c.plan],
-    ['Monthly credits', c.creditsUsed === null ? null : `${c.creditsUsed} of ${c.creditsLimit ?? 'unlimited'} (${c.creditsPercent ?? 0}%)`],
-    ['Storage', formatBytes(c.storageBytes)],
-    ['Bandwidth', formatBytes(c.bandwidthBytes)],
-    ['Transformations', c.transformations],
-    ['Requests', c.requests],
-    ['Original files', c.resources],
-    ['Derived files', c.derivedResources],
-    ['Admin API calls left this hour', c.apiRemaining === null ? null : `${c.apiRemaining} of ${c.apiLimit}`],
-    ['Figures updated', c.lastUpdated]
+  const s = state.report?.storage;
+  $('st-storage').innerHTML = s ? list([
+    ['Bucket', s.bucket],
+    ['Location / class', s.location ? `${s.location} (${s.storageClass || 'STANDARD'})` : null],
+    ['Browser upload CORS', s.corsConfigured ? 'Configured' : 'Not configured'],
+    ['Total stored', `${formatBytes(s.totalBytes)} (${s.freeTierPercent ?? 0}% of 5 GB free tier)`],
+    ['Original files', `${s.originalFiles ?? 0} (${formatBytes(s.originalBytes)})`],
+    ['Cached previews', `${s.derivedFiles ?? 0} (${formatBytes(s.derivedBytes)})`],
+    ['Breakdown', `${s.galleryFiles ?? 0} gallery · ${s.formFiles ?? 0} form · ${s.profileFiles ?? 0} profiles`],
+    ['Figures updated', formatTime(s.checkedAt)]
   ]) : emptyList('Not loaded yet');
 
   const connection = navigator.connection;
@@ -495,7 +493,7 @@ function renderCloud(data, message = '') {
   if (!window.Chart) return;
   const rows = bucketSamples(samples, cloudDays);
   const labels = rows.map((row) => new Date(row[0] * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false, ...(cloudDays === 7 ? { day: '2-digit', month: '2-digit' } : {}), hour: '2-digit', minute: '2-digit' }));
-  const datasets = [['API', '#2fe6b8'], ['Website', '#9a97f5'], ['Sign-in', '#ffc857'], ['Cloudinary', '#6ec3ff']]
+  const datasets = [['API', '#2fe6b8'], ['Website', '#9a97f5'], ['Sign-in', '#ffc857'], ['Storage', '#6ec3ff']]
     .map(([label, color], i) => line(label, color, rows.map((row) => row[i + 1])));
   cloudChart?.destroy();
   cloudChart = lineChart('st-cloud-chart', labels, datasets);
