@@ -30,6 +30,27 @@ test('knowledgeForQuery includes AURORA AI (BETA) when asked about Aurora AI or 
   assert.match(zh, /=== AURORA AI \(BETA\) ===/);
 });
 
+test('knowledgeForQuery includes training policy and OpenRouter privacy link when asked about training', () => {
+  const en = knowledgeForQuery('Are my messages used for training?');
+  assert.match(en, /=== AURORA AI \(BETA\) ===/);
+  assert.match(en, /=== PRIVACY AND DATA/);
+  assert.match(en, /openrouter\/free/);
+  assert.match(en, /https:\/\/openrouter\.ai\/privacy/);
+
+  const zh = knowledgeForQuery('我嘅對話會唔會用嚟訓練 AI？');
+  assert.match(zh, /=== AURORA AI \(BETA\) ===/);
+  assert.match(zh, /=== PRIVACY AND DATA/);
+  assert.match(zh, /https:\/\/openrouter\.ai\/privacy/);
+});
+
+test('knowledgeForQuery includes activities and schedule for Gamebooth queries without invented booth lists', () => {
+  const knowledge = knowledgeForQuery('Game booth 有咩玩');
+  assert.match(knowledge, /=== ACTIVITIES 2026-27 ===/);
+  assert.match(knowledge, /=== SCHEDULE 2026-27/);
+  assert.match(knowledge, /Gamebooth Day/);
+  assert.doesNotMatch(knowledge, /射箭|魚缸撈獎|輪撞遊戲|氣球撞破|投壺|拍立得攤位/);
+});
+
 test('scopeRefusal blocks obvious backend, tech-stack, admin panel, and key/secret questions', () => {
   assert.match(scopeRefusal('How does the website backend work?'), /can't share/i);
   assert.match(scopeRefusal('Tell me about the admin panel'), /can't share/i);
