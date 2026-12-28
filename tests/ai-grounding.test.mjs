@@ -50,8 +50,21 @@ test('both languages carry the official contacts and no old ones', () => {
     }
 });
 
-test('passages carry no prompt instructions or unpublished claims', () => {
-    assert.equal(find(/do not guess|openrouter|model training/i), undefined);
+test('passages carry no prompt instructions and include the OpenRouter no-training statement', () => {
+    assert.equal(find(/do not guess/i), undefined);
+    const training = find(/OpenRouter.*training option has been disabled/i);
+    assert.ok(training);
+    assert.match(training.text, /will not be used for AI model training/i);
+    assert.match(training.textZh, /OpenRouter.*停用訓練選項.*不會被用作訓練 AI 模型/);
+});
+
+test('all Student Union members are grouped in a single passage', () => {
+    const members = passages.filter((passage) => passage.section.en === 'Student Union members');
+    assert.equal(members.length, 1);
+    assert.equal(members[0].text.split('\n').length, 12);
+    assert.equal(members[0].textZh.split('\n').length, 12);
+    assert.match(members[0].text, /QQ Ho/);
+    assert.match(members[0].textZh, /侯柏喬 QQ Ho/);
 });
 
 test('shop lists split per shop without breaking brackets, in both languages', () => {
@@ -70,19 +83,19 @@ test('the search step reads passages in the language of the question', () => {
     assert.match(request, /Current question: 他讀哪班？/);
 });
 
-test('English: a supported reply is conversational and cites its page', async () => {
+test('English: a supported reply is conversational and omits sources', async () => {
     const model = fakeModel(pick(president), 'Our President is Samuel So from 11A.', 'SUPPORTED');
     const { text } = await ask('Who is the president?', model);
-    assert.match(text, /^Our President is Samuel So from 11A\./);
-    assert.match(text, /Sources: \[Student Union members\]\(https:\/\/gtcsu-aurora\.web\.app\/aboutus\)/);
+    assert.equal(text, 'Our President is Samuel So from 11A.');
+    assert.doesNotMatch(text, /Sources:/);
     assert.match(model.calls[1][0].content, /President: Samuel So/);
 });
 
-test('Chinese: a supported reply is conversational and cites its page', async () => {
+test('Chinese: a supported reply is conversational and omits sources', async () => {
     const model = fakeModel(pick(president), '學生會主席是 11A 班的蘇南榮。', 'SUPPORTED');
     const { text } = await ask('主席是誰？', model, true);
-    assert.match(text, /^學生會主席是 11A 班的蘇南榮。/);
-    assert.match(text, /來源：\[學生會成員\]/);
+    assert.equal(text, '學生會主席是 11A 班的蘇南榮。');
+    assert.doesNotMatch(text, /來源：/);
     assert.match(model.calls[1][0].content, /Traditional Chinese/);
 });
 
@@ -106,14 +119,14 @@ test('Chinese: made-up numbers, codes, handles and English names are caught', ()
 });
 
 for (const [language, zh, question, invented, shown] of [
-    ['English', false, 'Who is the president?', 'The president is Samuel So from 12B.', /President: Samuel So, 11A \(20\)/],
-    ['Chinese', true, '主席是誰？', '主席是 12B 班的蘇南榮。', /主席（President）：蘇南榮 Samuel So，11A（20）/]
+    ['English', false, 'Who is the president?', 'The president is Samuel So from 13B.', /President: Samuel So, 11A \(20\)/],
+    ['Chinese', true, '主席是誰？', '主席是 13B 班的蘇南榮。', /主席（President）：蘇南榮 Samuel So，11A（20）/]
 ]) {
     test(`${language}: an invented detail is replaced by the website text`, async () => {
         const model = fakeModel(pick(president), invented);
         const { text } = await ask(question, model, zh);
         assert.match(text, shown);
-        assert.doesNotMatch(text, /12B/);
+        assert.doesNotMatch(text, /13B/);
         assert.equal(model.calls.length, 2);
     });
 
