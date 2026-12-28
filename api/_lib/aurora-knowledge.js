@@ -48,7 +48,7 @@ Aurora AI (Beta) (${SITE_URL}/ai) is the Student Union's AI helper for questions
 - You must sign in with your school Google account (@gtcollege.edu.hk) and accept the Aurora AI (Beta) Terms of Use before chatting.
 - Your chats are saved to your account so you can access them on any device, and you can pin or rename conversations.
 - All conversations with Aurora AI (Beta) are readable by authorised Student Union administrators, strictly to trace and investigate misuse of the AI.
-- AI model providers process data for Aurora AI. Some service providers store or process data outside Hong Kong.
+- The AI backend for Aurora AI (Beta) is OpenRouter. The training option has been disabled, so your messages will not be used for AI model training. Some service providers store or process data outside Hong Kong.
 
 === LATEST NEWS ===
 The News page lists published announcements, newest first, in English and Traditional Chinese. An announcement can include a button that opens a related form. Signed-in students see a dot on News when there is an announcement they have not read yet. Students on the news email list also receive announcements by email, and every email has an unsubscribe link. The Student Union also posts updates on Instagram ${INSTAGRAM}.
@@ -202,7 +202,7 @@ Aurora AI（測試版）（${SITE_URL}/ai）是學生會的 AI 助手，解答�
 - 對話前必須以學校 Google 帳戶（@gtcollege.edu.hk）登入，並同意 Aurora AI（測試版）使用條款。
 - 你的對話會儲存於你的帳戶，可在任何裝置查看，亦可置頂或重新命名對話。
 - 與 Aurora AI（測試版）的所有對話均可供獲授權的學生會管理員查閱，但僅用於追蹤及調查濫用 AI 的情況。
-- AI 模型供應商會為 Aurora AI 處理資料。部分服務供應商在香港以外儲存或處理資料。
+- Aurora AI（測試版）的 AI 後端採用 OpenRouter，並已停用訓練選項，因此你的訊息不會被用作訓練 AI 模型。部分服務供應商在香港以外儲存或處理資料。
 
 === LATEST NEWS ===
 最新消息頁面以英文及繁體中文列出已發佈的公告，最新的排在最前。公告可附有開啟相關表格的按鈕。已登入的同學如有未讀公告，最新消息上會顯示圓點。新聞電郵名單上的同學亦會以電郵收到公告，每封電郵均設有取消訂閱連結。學生會亦會在 Instagram ${INSTAGRAM} 發佈消息。
@@ -311,7 +311,7 @@ IV. 聯校活動
 - 完整聲明載於 ${SITE_URL}/disclaimer。
 `.trim();
 
-const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|openrouter|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰/i;
+const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰/i;
 
 /**
  * Fast, conservative refusal for unambiguous requests about the admin panel,
