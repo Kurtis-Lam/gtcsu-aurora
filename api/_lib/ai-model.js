@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, INSTAGRAM } from './aurora-knowledge.js';
+import { CONTACT_EMAIL, INSTAGRAM, INSTAGRAM_URL } from './aurora-knowledge.js';
 
 export const DEFAULT_AI_MODEL = 'openrouter/free';
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -242,8 +242,8 @@ export function extractReasoningText(message, maxChars = 2400) {
 export function aiUnavailableMessage({ beta = false, zh = false } = {}) {
   if (beta) {
     return zh
-      ? `Aurora AI 目前暫時無法使用，請稍後再試。如有急切查詢，請瀏覽網站「最新消息」頁面、Instagram (${INSTAGRAM}) 或電郵至 ${CONTACT_EMAIL}。`
-      : `Aurora AI is currently unavailable. Please try again in a few minutes. In the meantime, you can check the News page, Instagram (${INSTAGRAM}), or email ${CONTACT_EMAIL}.`;
+      ? `Aurora AI 目前暫時無法使用，請稍後再試。如有急切查詢，請瀏覽網站「最新消息」頁面、Instagram [${INSTAGRAM}](${INSTAGRAM_URL}) 或電郵至 ${CONTACT_EMAIL}。`
+      : `Aurora AI is currently unavailable. Please try again in a few minutes. In the meantime, you can check the News page, Instagram [${INSTAGRAM}](${INSTAGRAM_URL}), or email ${CONTACT_EMAIL}.`;
   }
   return zh
     ? 'Aurora AI 服務目前暫時無法使用，請稍後再試。'
