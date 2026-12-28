@@ -319,11 +319,10 @@
               <div class="ai-bar">
                 <h2 id="ai-beta-title" class="ai-title">New chat</h2>
                 <span id="ai-beta-owner" class="ai-beta-owner hidden"></span>
-                <span class="ai-beta-badge">Misuse tracing only</span>
               </div>
               <div id="ai-beta-log" class="ai-log" aria-live="polite"></div>
               <p id="ai-beta-error" class="ai-error hidden" role="alert"></p>
-              <p id="ai-beta-readonly-note" class="ai-beta-readonly hidden">Viewing a student conversation (read-only — for misuse tracing only).</p>
+              <p id="ai-beta-readonly-note" class="ai-beta-readonly hidden">Viewing a student conversation (read-only).</p>
               <form id="ai-beta-form" class="ai-form">
                 <div class="ai-input-wrap">
                   <textarea id="ai-beta-input" rows="1" maxlength="1000" aria-label="Message"
@@ -352,6 +351,11 @@
               </div>
               <input id="ai-student-search" class="ai-beta-search" type="search"
                 placeholder="Search student, class, or email…" aria-label="Search students with Aurora AI chats">
+              <select id="ai-student-sort" class="ai-beta-search ai-student-sort" aria-label="Sort student chats">
+                <option value="latest-message">Sort: Latest message</option>
+                <option value="latest-created">Sort: Latest chat created</option>
+                <option value="student-name">Sort: Student name</option>
+              </select>
               <div id="ai-student-list" class="ai-chat-list"></div>
             </aside>
             <aside class="ai-side ai-student-chats-pane">
