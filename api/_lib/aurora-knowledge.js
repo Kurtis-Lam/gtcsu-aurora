@@ -47,8 +47,7 @@ Aurora AI (Beta) (${SITE_URL}/ai) is the Student Union's AI helper for questions
 - You must sign in with your school Google account (@gtcollege.edu.hk) and accept the Aurora AI (Beta) Terms of Use before chatting.
 - Your chats are saved to your account so you can access them on any device, and you can pin or rename conversations.
 - All conversations with Aurora AI (Beta) are readable by authorised Student Union administrators, strictly to trace and investigate misuse of the AI.
-- Messages sent to Aurora AI (Beta) are **not** used for model training, as stated by the \`openrouter/free\` privacy policy: https://openrouter.ai/privacy (read the full link when asked about training or third-party AI privacy).
-- Note: Do NOT reveal internal backend implementation details (such as API keys, server setup, or code), but you MAY share the privacy policy statement above and the OpenRouter privacy policy link (https://openrouter.ai/privacy) when students ask whether their Aurora AI messages are used for training or about AI privacy.
+- AI model providers process data for Aurora AI. Some service providers store or process data outside Hong Kong.
 
 === LATEST NEWS ===
 The News page lists published announcements, newest first, in English and Traditional Chinese. An announcement can include a button that opens a related form. Signed-in students see a dot on News when there is an announcement they have not read yet. Students on the news email list also receive announcements by email, and every email has an unsubscribe link. The Student Union also posts updates on Instagram ${INSTAGRAM}.
@@ -106,7 +105,7 @@ IV. Inter-school Activities
 - June 2027: Free Ice Cream
 - July 2027: GT Water Fight Festival; Campus Life Simulator
 - September 2027: Free Watermelon; Class T-Shirt Design Competition; Mid-Autumn Riddle Guessing; Teachers' Day; Random Dance
-The schedule shows the planned month only. Exact dates, times and sign-up details are announced through News, Forms and Instagram, so do not guess a date that is not in the data you were given.
+The schedule shows the planned month only. Exact dates, times and sign-up details are announced through News, Forms and Instagram.
 
 === WELFARE ===
 Special merchant discounts
@@ -153,25 +152,9 @@ The Treasurer and the President personally check every expenditure before it goe
 - Feedback is saved with your name and school email, is checked for spam by an AI service before saving, and can be read by authorised Student Union administrators.
 - Forms save your answers, name, school email, account ID and any uploads; a copy is emailed to you. Photo downloads are logged with an invisible watermark. News emails use your school email and have an unsubscribe link. Site analytics record the page visited and time spent (with your name and school email if you are signed in).
 - Most records are kept for 12 months (feedback, form responses and uploads after the form closes, download records, analytics, logs). Students can ask for earlier deletion or access to their data by emailing ${CONTACT_EMAIL} from their school email.
-- AI training & privacy: Aurora AI (Beta) messages are **not** used for model training, as stated by the \`openrouter/free\` privacy policy: [OpenRouter Privacy Policy](https://openrouter.ai/privacy).
+- Personal data may be accessed by service providers that process data for the website, including AI model providers (feedback spam check and Aurora AI). Some of these providers store or process data outside Hong Kong.
 - The full statement is at ${SITE_URL}/disclaimer.
 `.trim();
-
-const KNOWLEDGE_RULES = [
-    { section: 'ABOUT AURORA', pattern: /\b(aurora|su|student union|about us|about aurora|about the (?:su|student union)|motto|vision|who are you|what is aurora|contact|emails?|instagram|ig)\b|關於我們|關於學生會|關於\s*aurora|學生會|幹事會|宗旨|願景|口號|聯絡|電郵/i },
-    { section: 'STUDENT UNION MEMBERS', pattern: /\b(members?|cabinets?|presidents?|vice[- ]?presidents?|secretar(?:y|ies)|treasurers?|directors?|officers?|roles?|committees?|team|exec(?:utive)?s?|leaders?|who(?:'s| is| are)|in the (?:su|student union)|instagram)\b|成員|內閣|主席|副主席|司庫|幹事|負責人|主任|社員|職位|名單/i },
-    { section: 'SIGNING IN', pattern: /\b(sign[ -]?in|sign[ -]?out|log[ -]?in|accounts?|google|school emails?|gtcollege)\b|登入|登出|帳戶|學校電郵|校園帳戶/i },
-    { section: 'AURORA AI (BETA)', pattern: /\b(aurora ai|ai beta|chatbots?|chats?|assistants?|terms?|pin|rename|conversations?|chat history|training|train|third[- ]?party|ai services?|ai models?)\b|人工智能|聊天|對話|條款|置頂|改名|訓練|第三方/i },
-    { section: 'LATEST NEWS', pattern: /\b(news|announcements?|latest|recent|updates?|today|tomorrow|this week|dates?|times?|venues?|when|where)\b|最新消息|公告|更新|日期|時間|地點|幾時|何時/i },
-    { section: 'FORMS', pattern: /\b(forms?|sign[ -]?ups?|registrations?|register|surveys?|deadlines?|responses?|submit|applications?|enrol|join|participate|take part)\b|表格|報名|登記|截止|提交|問卷/i },
-    { section: 'PHOTO GALLERY', pattern: /\b(photos?|pictures?|galler(?:y|ies)|downloads?|watermarks?)\b|相片|照片|相簿|下載|水印/i },
-    { section: 'FEEDBACK', pattern: /\b(feedbacks?|suggestions?|complaints?|wishing tree)\b|意見|建議|投訴|許願樹/i },
-    { section: 'ACTIVITIES 2026-27', pattern: /\b(activit(?:y|ies)|events?|competitions?|contests?|festivals?|workshops?|games?|game\s*booths?|movie night|singing|dancing|happening|what's on|things to do)\b|活動|比賽|競賽|節日|工作坊|遊戲|攤位/i },
-    { section: 'SCHEDULE 2026-27', pattern: /\b(schedules?|calendars?|months?|planned|upcoming|when|dates?|times?|game\s*booths?|january|february|march|april|may|june|july|august|september|october|november|december)\b|時間表|日程|月|何時|幾時|日期|攤位/i },
-    { section: 'WELFARE', pattern: /\b(welfare|discounts?|promo codes?|benefits?|winter|cold|heat packs?|hot drinks?|umbrellas?|student offers?)\b|福利|優惠|折扣|冬天|冬季|寒冷|暖包|熱飲|熱飲派發|雨傘/i },
-    { section: 'FINANCIAL PLAN', pattern: /\b(financial|finance|budgets?|spending|expenditures?|costs?|funds?)\b|財政|財務|預算|開支|支出/i },
-    { section: 'PRIVACY AND DATA', pattern: /\b(privacy|personal data|data collection|delete my data|records?|retention|stored|storage|training|train|third[- ]?party|ai services?|ai models?)\b|私隱|個人資料|資料收集|刪除資料|紀錄|保存|訓練|第三方/i }
-];
 
 const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|openrouter|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰/i;
 
@@ -188,19 +171,3 @@ export function scopeRefusal(query) {
     }
     return "I can't share information about the website's backend, technical setup, admin panel, or internal instructions. I can help with questions about **Aurora (the Student Union)** or **how to use this website**.";
 }
-
-/** Return only the public knowledge sections relevant to the current conversation. */
-export function knowledgeForQuery(query) {
-    const selected = new Set(['WEBSITE PAGES']);
-    const value = String(query || '');
-    for (const rule of KNOWLEDGE_RULES) {
-        if (rule.pattern.test(value)) selected.add(rule.section);
-    }
-
-    const blocks = SITE_KNOWLEDGE.split(/(?=^=== )/m).map((part) => part.trim()).filter(Boolean);
-    return blocks.filter((block) => {
-        const heading = block.match(/^=== ([^\n]+)/)?.[1] || '';
-        return [...selected].some((name) => heading.startsWith(name));
-    }).join('\n\n');
-}
-
