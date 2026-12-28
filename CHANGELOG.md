@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.0.2] - 2026-12-28
+
+### Changed
+- Added the `openrouter/free` no-training privacy statement and OpenRouter Privacy Policy link (`https://openrouter.ai/privacy`) to the Aurora AI (Beta) knowledge base, and expanded knowledge matching for AI training, third-party privacy, and Gamebooth queries (`api/_lib/aurora-knowledge.js`).
+- Added unit tests covering AI training privacy link retrieval and Gamebooth knowledge matching (`tests/ai-beta.test.mjs`).
+
+### Fixed
+- Added strict anti-hallucination rules to the Aurora AI (Beta) system prompt requiring it to state plainly when it does not know or lacks details instead of inventing "typical" or past-event examples, prizes, vouchers, or unverified announcement channels (`api/_lib/handlers/ai-beta.js`).
+
 ## [7.0.1] - 2026-12-28
 
 ### Changed
