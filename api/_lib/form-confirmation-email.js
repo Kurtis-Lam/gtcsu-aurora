@@ -1,7 +1,7 @@
 import { escapeHtml } from './text.js';
 
-import { parseFormImageId, signedFormImageUrl } from './form-uploads.js';
-import { fetchCloudinaryImage } from './cloudinary-gallery.js';
+import { parseFormImageId } from './form-uploads.js';
+import { getFormImageVariant } from './storage-gallery.js';
 
 // Sent from the Aurora Gmail account right after a form response is saved. It
 // thanks the student and shows a read-only copy of the form with their answers
@@ -70,15 +70,15 @@ function imageIdsOf(value) {
 }
 
 // Downloads each uploaded image so it travels inside the email itself. The
-// images are private (signed Cloudinary delivery), so no long-lived link to
-// them is ever put in an email.
+// images are private (Firebase Storage), so no long-lived link to them is ever
+// put in an email.
 async function embedImages(ids) {
   const embedded = new Map();
   await Promise.all(ids.map(async (id, index) => {
     let timer;
     try {
       const delivered = await Promise.race([
-        fetchCloudinaryImage(signedFormImageUrl(id, 'thumb')),
+        getFormImageVariant(id, 'thumb'),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('image timed out')), IMAGE_TIMEOUT_MS); })
       ]);
       embedded.set(id, {
