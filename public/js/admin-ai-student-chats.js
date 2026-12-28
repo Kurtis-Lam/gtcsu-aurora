@@ -4,6 +4,8 @@ import { studentLabelText, studentSearch } from './student-roster.js';
 
 const $ = (id) => document.getElementById(id);
 const AURORA_LOGO = 'assets/aurora-logo.png';
+const SCHOOL_EMAIL_RE = /^[^@\s]+@gtcollege\.edu\.hk$/i;
+const isSchoolEmail = (email) => SCHOOL_EMAIL_RE.test(String(email || '').trim());
 
 let auth = null;
 let wired = false;
@@ -319,7 +321,7 @@ async function loadAllChats() {
     const data = await call('');
     allChats.clear();
     (data.chats || [])
-      .filter((chat) => chat.source !== 'admin')
+      .filter((chat) => chat.source !== 'admin' && isSchoolEmail(chat.createdByEmail))
       .forEach((chat) => allChats.set(chat.id, chat));
 
     const students = buildStudents();
