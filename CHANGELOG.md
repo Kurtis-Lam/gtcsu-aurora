@@ -1,5 +1,17 @@
 # Changelog
 
+## [7.1.5] - 2026-12-28
+
+### Changed
+- Added lexical/context candidate ranking (`rankPassages()`) in `api/_lib/ai-grounding.js` to surface the most relevant passages first (including follow-up pronoun context) and tightened `selectionPrompt()`, `composePrompt()`, and `verifyPrompt()`.
+- For Student Union member info questions, Aurora AI (Beta) now states only the member's role, name, class, and class number without adding unrequested Instagram handles or `@gteyc_aurora2627` promotional text, while explicitly distinguishing class from class number.
+
+### Fixed
+- Fixed `hasChineseText()` in `api/_lib/ai-model.js` so English questions mentioning short Chinese names (such as `佐賀燒肉谷` or `山見`) stay in English instead of switching to Traditional Chinese.
+- Fixed `parseSelectionResult()` and selector retries in `api/_lib/ai-grounding.js` to accept bare passage-ID JSON arrays and append a strict JSON format reminder on retry.
+- Expanded `scopeRefusal()` in `api/_lib/aurora-knowledge.js` to immediately block explicit instruction-reveal and override phrases in English and Chinese.
+- Added unit tests covering mixed-language detection, `rankPassages()`, selector retries, member-info rules, and expanded `scopeRefusal()` patterns.
+
 ## [7.1.4] - 2026-12-28
 
 ### Fixed
