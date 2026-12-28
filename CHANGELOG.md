@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.1.2] - 2026-12-28
+
+### Changed
+- Made Aurora AI (Beta) replies warmer and more human, and added a conversational chat path (`{"ids":[],"chat":true}` + `chatPrompt()`) so acknowledgements and small talk like `mhm`, `ok`, or `嗯` get a natural reply instead of the "couldn't find that on the website" message.
+- Removed the 12-news / 16-form / 30-field / 100-doc caps in `api/_lib/handlers/ai-beta.js` so Aurora AI (Beta) can read all published news and all published or closed forms (including full descriptions, field descriptions, section headings, and options), while still never accessing form responses, activity logs, or any admin-panel data.
+
 ## [7.1.1] - 2026-12-28
 
 ### Changed
