@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.2.2] - 2026-12-28
+
+### Fixed
+- Filtered **Student Chats** (`public/js/admin-ai-student-chats.js`) to only display `@gtcollege.edu.hk` emails in addition to excluding `source === 'admin'` chats, so older non-school admin chats no longer appear in the student list.
+
 ## [7.2.1] - 2026-12-28
 
 ### Added
