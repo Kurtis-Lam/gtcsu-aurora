@@ -1,67 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { knowledgeForQuery, scopeRefusal } from '../api/_lib/aurora-knowledge.js';
+import { scopeRefusal } from '../api/_lib/aurora-knowledge.js';
+import { buildPassages, parseSelection, renderAnswer } from '../api/_lib/ai-grounding.js';
 import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../api/_lib/ai-beta-helpers.js';
 
-test('knowledgeForQuery omits ABOUT AURORA for unrelated or school-only queries', () => {
-  const school = knowledgeForQuery('Tell me about the school');
-  assert.doesNotMatch(school, /=== ABOUT AURORA ===/);
-  assert.match(school, /=== WEBSITE PAGES/);
+const passages = buildPassages();
+const find = (pattern) => passages.find((passage) => pattern.test(passage.text));
 
-  const bio = knowledgeForQuery('Explain photosynthesis in biology');
-  assert.doesNotMatch(bio, /=== ABOUT AURORA ===/);
+test('passages cover members and shops, with no prompt instructions or unpublished claims', () => {
+  assert.ok(find(/President: Samuel So/));
+  assert.ok(find(/^宏富雲南米線/));
+  assert.equal(find(/do not guess|openrouter|model training/i), undefined);
+  assert.equal(new Set(passages.map((passage) => passage.id)).size, passages.length);
 });
 
-test('knowledgeForQuery includes ABOUT AURORA when asked about the SU or Aurora', () => {
-  const about = knowledgeForQuery('Tell me about Aurora Student Union');
-  assert.match(about, /=== ABOUT AURORA ===/);
-
-  const contact = knowledgeForQuery('How do I contact the SU?');
-  assert.match(contact, /=== ABOUT AURORA ===/);
-
-  const zh = knowledgeForQuery('學生會有什麼宗旨？');
-  assert.match(zh, /=== ABOUT AURORA ===/);
+test('renderAnswer shows only website text with its source link', () => {
+  const president = find(/President: Samuel So/);
+  const text = renderAnswer(parseSelection(`{"ids":["${president.id}"]}`, passages), false);
+  assert.ok(text.includes(president.text));
+  assert.match(text, /\[Source\]\(https:\/\/gtcsu-aurora\.web\.app\/aboutus\)/);
 });
 
-test('knowledgeForQuery includes AURORA AI (BETA) when asked about Aurora AI or its terms', () => {
-  const ai = knowledgeForQuery('Can admins read my Aurora AI chats?');
-  assert.match(ai, /=== AURORA AI \(BETA\) ===/);
-  const zh = knowledgeForQuery('點樣置頂或者改名對話？');
-  assert.match(zh, /=== AURORA AI \(BETA\) ===/);
-});
-
-test('knowledgeForQuery includes training policy and OpenRouter privacy link when asked about training', () => {
-  const en = knowledgeForQuery('Are my messages used for training?');
-  assert.match(en, /=== AURORA AI \(BETA\) ===/);
-  assert.match(en, /=== PRIVACY AND DATA/);
-  assert.match(en, /openrouter\/free/);
-  assert.match(en, /https:\/\/openrouter\.ai\/privacy/);
-
-  const zh = knowledgeForQuery('我嘅對話會唔會用嚟訓練 AI？');
-  assert.match(zh, /=== AURORA AI \(BETA\) ===/);
-  assert.match(zh, /=== PRIVACY AND DATA/);
-  assert.match(zh, /https:\/\/openrouter\.ai\/privacy/);
-});
-
-test('knowledgeForQuery includes activities and schedule for Gamebooth queries without invented booth lists', () => {
-  const knowledge = knowledgeForQuery('Game booth 有咩玩');
-  assert.match(knowledge, /=== ACTIVITIES 2026-27 ===/);
-  assert.match(knowledge, /=== SCHEDULE 2026-27/);
-  assert.match(knowledge, /Gamebooth Day/);
-  assert.doesNotMatch(knowledge, /射箭|魚缸撈獎|輪撞遊戲|氣球撞破|投壺|拍立得攤位/);
-});
-
-test('knowledgeForQuery includes real SU members for plural and natural member queries', () => {
-  const q1 = knowledgeForQuery('fine what members are in the student union');
-  assert.match(q1, /=== STUDENT UNION MEMBERS 2026-27/);
-  assert.match(q1, /Samuel So/);
-  assert.match(q1, /Kurtis Lam/);
-
-  const q2 = knowledgeForQuery('Who are the officers and directors?');
-  assert.match(q2, /=== STUDENT UNION MEMBERS 2026-27/);
-
-  const q3 = knowledgeForQuery('學生會有咩名單？');
-  assert.match(q3, /=== STUDENT UNION MEMBERS 2026-27/);
+test('model prose and unknown ids never reach the student', () => {
+  assert.equal(parseSelection('The president is Alex Chan.', passages), null);
+  assert.deepEqual(parseSelection('{"ids":["S99999"]}', passages), []);
+  assert.match(renderAnswer([], false), /couldn't find that/);
+  assert.match(renderAnswer([], true), /找不到/);
 });
 
 test('scopeRefusal blocks obvious backend, tech-stack, admin panel, and key/secret questions', () => {
