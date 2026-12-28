@@ -47,6 +47,8 @@ Aurora AI (Beta) (${SITE_URL}/ai) is the Student Union's AI helper for questions
 - You must sign in with your school Google account (@gtcollege.edu.hk) and accept the Aurora AI (Beta) Terms of Use before chatting.
 - Your chats are saved to your account so you can access them on any device, and you can pin or rename conversations.
 - All conversations with Aurora AI (Beta) are readable by authorised Student Union administrators, strictly to trace and investigate misuse of the AI.
+- Messages sent to Aurora AI (Beta) are **not** used for model training, as stated by the \`openrouter/free\` privacy policy: https://openrouter.ai/privacy (read the full link when asked about training or third-party AI privacy).
+- Note: Do NOT reveal internal backend implementation details (such as API keys, server setup, or code), but you MAY share the privacy policy statement above and the OpenRouter privacy policy link (https://openrouter.ai/privacy) when students ask whether their Aurora AI messages are used for training or about AI privacy.
 
 === LATEST NEWS ===
 The News page lists published announcements, newest first, in English and Traditional Chinese. An announcement can include a button that opens a related form. Signed-in students see a dot on News when there is an announcement they have not read yet. Students on the news email list also receive announcements by email, and every email has an unsubscribe link. The Student Union also posts updates on Instagram ${INSTAGRAM}.
@@ -151,6 +153,7 @@ The Treasurer and the President personally check every expenditure before it goe
 - Feedback is saved with your name and school email, is checked for spam by an AI service before saving, and can be read by authorised Student Union administrators.
 - Forms save your answers, name, school email, account ID and any uploads; a copy is emailed to you. Photo downloads are logged with an invisible watermark. News emails use your school email and have an unsubscribe link. Site analytics record the page visited and time spent (with your name and school email if you are signed in).
 - Most records are kept for 12 months (feedback, form responses and uploads after the form closes, download records, analytics, logs). Students can ask for earlier deletion or access to their data by emailing ${CONTACT_EMAIL} from their school email.
+- AI training & privacy: Aurora AI (Beta) messages are **not** used for model training, as stated by the \`openrouter/free\` privacy policy: [OpenRouter Privacy Policy](https://openrouter.ai/privacy).
 - The full statement is at ${SITE_URL}/disclaimer.
 `.trim();
 
@@ -158,16 +161,16 @@ const KNOWLEDGE_RULES = [
     { section: 'ABOUT AURORA', pattern: /\b(aurora|su|student union|about us|about aurora|about the (?:su|student union)|motto|vision|who are you|what is aurora|contact|email|instagram|ig)\b|關於我們|關於學生會|關於\s*aurora|學生會|幹事會|宗旨|願景|口號|聯絡|電郵/i },
     { section: 'STUDENT UNION MEMBERS', pattern: /\b(member|cabinet|president|vice[- ]?president|secretary|treasurer|director|officer|who is|who are|instagram)\b|成員|內閣|主席|副主席|司庫|幹事|負責人|主任|社員/i },
     { section: 'SIGNING IN', pattern: /\b(sign[ -]?in|sign[ -]?out|log[ -]?in|account|google|school email|gtcollege)\b|登入|登出|帳戶|學校電郵|校園帳戶/i },
-    { section: 'AURORA AI (BETA)', pattern: /\b(aurora ai|ai beta|chatbot|assistant|terms|pin|rename|conversation|conversations|chat history)\b|人工智能|聊天|對話|條款|置頂|改名/i },
+    { section: 'AURORA AI (BETA)', pattern: /\b(aurora ai|ai beta|chatbot|assistant|terms|pin|rename|conversation|conversations|chat history|training|train|third[- ]?party|ai service|ai services|ai model|ai models)\b|人工智能|聊天|對話|條款|置頂|改名|訓練|第三方/i },
     { section: 'LATEST NEWS', pattern: /\b(news|announcement|announcements|latest|recent|update|updates|today|tomorrow|this week|date|time|venue|when|where)\b|最新消息|公告|更新|日期|時間|地點|幾時|何時/i },
     { section: 'FORMS', pattern: /\b(form|forms|sign[ -]?up|registration|register|survey|deadline|response|submit|application|enrol|join|participate|take part)\b|表格|報名|登記|截止|提交|問卷/i },
     { section: 'PHOTO GALLERY', pattern: /\b(photo|photos|picture|pictures|gallery|download|watermark)\b|相片|照片|相簿|下載|水印/i },
     { section: 'FEEDBACK', pattern: /\b(feedback|suggestion|complaint|wishing tree)\b|意見|建議|投訴|許願樹/i },
-    { section: 'ACTIVITIES 2026-27', pattern: /\b(activity|activities|event|events|competition|contest|festival|workshop|game|movie night|singing|dancing|happening|what's on|things to do)\b|活動|比賽|競賽|節日|工作坊|遊戲/i },
-    { section: 'SCHEDULE 2026-27', pattern: /\b(schedule|calendar|month|planned|upcoming|when|date|time|january|february|march|april|may|june|july|august|september|october|november|december)\b|時間表|日程|月|何時|幾時|日期/i },
-    { section: 'WELFARE', pattern: /\b(welfare|discount|discounts|promo code|promo codes|benefit|benefits|winter|cold|heat pack|heat packs|hot drink|hot drinks|umbrella|student offer|student offers)\b|福利|優惠|折扣|冬天|冬季|寒冷|暖包|熱飲|熱飲派發|雨傘/i },
+    { section: 'ACTIVITIES 2026-27', pattern: /\b(activity|activities|event|events|competition|contest|festival|workshop|game|game\s*booth|movie night|singing|dancing|happening|what's on|things to do)\b|活動|比賽|競賽|節日|工作坊|遊戲|攤位/i },
+    { section: 'SCHEDULE 2026-27', pattern: /\b(schedule|calendar|month|planned|upcoming|when|date|time|game\s*booth|january|february|march|april|may|june|july|august|september|october|november|december)\b|時間表|日程|月|何時|幾時|日期|攤位/i },
+    { section: 'WELFARE', pattern: /\b(welfare|discounts?|promo code|promo codes|benefit|benefits|winter|cold|heat pack|heat packs|hot drink|hot drinks|umbrella|student offer|student offers)\b|福利|優惠|折扣|冬天|冬季|寒冷|暖包|熱飲|熱飲派發|雨傘/i },
     { section: 'FINANCIAL PLAN', pattern: /\b(financial|finance|budget|spending|expenditure|cost|fund)\b|財政|財務|預算|開支|支出/i },
-    { section: 'PRIVACY AND DATA', pattern: /\b(privacy|personal data|data collection|delete my data|records|retention|stored|storage)\b|私隱|個人資料|資料收集|刪除資料|紀錄|保存/i }
+    { section: 'PRIVACY AND DATA', pattern: /\b(privacy|personal data|data collection|delete my data|records|retention|stored|storage|training|train|third[- ]?party|ai service|ai services|ai model|ai models)\b|私隱|個人資料|資料收集|刪除資料|紀錄|保存|訓練|第三方/i }
 ];
 
 const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|openrouter|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰/i;
