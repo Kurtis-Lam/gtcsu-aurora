@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.1.3] - 2026-12-28
+
+### Fixed
+- Fixed Aurora AI (Beta) replying with the "couldn't find that on the Aurora website" message to casual acknowledgements like `oh alright`, `alright`, `i see`, or `好吧` when the selector omits `chat:true`: added `isCasualMessage()` fallback routing to `chatPrompt()`, expanded selection/chat prompt examples, and added a friendly acknowledgement fallback if the chat reply step fails.
+
 ## [7.1.2] - 2026-12-28
 
 ### Changed
