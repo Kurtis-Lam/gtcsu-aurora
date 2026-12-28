@@ -1,7 +1,7 @@
 import { route } from '../route.js';
 import { authenticateGalleryUser } from '../auth.js';
 import { getServices } from '../firebase.js';
-import { loadGalleryIndex, getSignedThumbUrl } from '../cloudinary-gallery.js';
+import { loadGalleryIndex, getSignedThumbUrls } from '../storage-gallery.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 
 function isQuotaError(error) {
@@ -58,7 +58,8 @@ export default route({
     }
 
     const index = await loadGalleryIndex(db);
-    const images = index.images.map(({ publicId, ...image }) => ({ ...image, thumbUrl: getSignedThumbUrl(publicId) }));
+    const thumbUrls = await getSignedThumbUrls(index.images.map((image) => image.publicId));
+    const images = index.images.map(({ publicId, ...image }, position) => ({ ...image, thumbUrl: thumbUrls[position] }));
 
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     res.setHeader('Pragma', 'no-cache');
