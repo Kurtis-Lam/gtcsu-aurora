@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.7] - 2026-12-28
+
+### Changed
+- Switched Aurora AI (Beta) (`api/_lib/handlers/ai-beta.js` and `scripts/eval-ai.mjs`) to single-call full-context answering (`directPrompt()` / `answerDirectly()` in `api/_lib/ai-grounding.js`), sending all website knowledge (English or Traditional Chinese, ~5K tokens) plus live news and forms and the real multi-turn conversation history directly to the AI model instead of the 3-step selector/composer/verifier pipeline.
+- Retained `scopeRefusal()`, `greetingReply()`, `NOT_FOUND` sentinel mapping to `notFoundReply()`, casual-message fallback, and the member-info no-IG / class-number grounding rules.
+- Added unit tests for `directPrompt()` and `answerDirectly()` in `tests/ai-grounding.test.mjs`.
+
 ## [7.1.6] - 2026-12-28
 
 ### Fixed
