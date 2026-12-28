@@ -1,6 +1,6 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import { getServices, withTimeout } from './firebase.js';
-import { cloudinaryClient } from './cloudinary-gallery.js';
+import { deleteFormStoragePrefix } from './storage-gallery.js';
 
 export const RETENTION_MONTHS = 12;
 
@@ -73,18 +73,7 @@ function formClosedAt(form, now) {
 
 async function deleteFormImages(formId) {
     const prefix = `aurora/forms/${formId}/`;
-    for (const resourceType of ['image', 'video', 'raw']) {
-        let done = false;
-        for (let page = 0; page < 20 && !done; page += 1) {
-            const result = await withTimeout(
-                cloudinaryClient.api.delete_resources_by_prefix(prefix, { type: 'authenticated', resource_type: resourceType }),
-                STEP_TIMEOUT_MS,
-                'form upload delete'
-            );
-            done = !result?.partial;
-        }
-        if (!done) throw new Error(`Form uploads under ${prefix} are not fully deleted yet`);
-    }
+    await withTimeout(deleteFormStoragePrefix(prefix), STEP_TIMEOUT_MS, 'form upload delete');
 }
 
 async function purgeForms(db, cutoff, outOfTime, report) {
