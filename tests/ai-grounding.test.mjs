@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPassages, livePassage, splitTopLevel, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, greetingReply, notFoundReply, selectionPrompt, selectionRequest } from '../api/_lib/ai-grounding.js';
+import { buildPassages, livePassage, splitTopLevel, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, greetingReply, isCasualMessage, notFoundReply, selectionPrompt, selectionRequest } from '../api/_lib/ai-grounding.js';
 import { SITE_KNOWLEDGE, SITE_KNOWLEDGE_ZH, CONTACT_EMAIL, INSTAGRAM_URL } from '../api/_lib/aurora-knowledge.js';
 import { aiUnavailableMessage } from '../api/_lib/ai-model.js';
 
@@ -188,4 +188,28 @@ test('casual acknowledgements reply naturally instead of not-found', async () =>
     const zh = await ask('嗯', zhModel, true);
     assert.equal(zh.text, '好呀！有咩想再問學生會或者網站都可以隨時講。');
     assert.equal(zhModel.calls.length, 2);
+});
+
+test('casual acknowledgements fall back to chat even if the selector omits chat:true', async () => {
+    for (const msg of ['oh alright', 'alright', 'oh okay thanks', 'got it!', 'oh i see', 'makes sense', 'cool, thanks', '好吧', '哦好的', '原來如此']) {
+        assert.equal(isCasualMessage(msg), true, msg);
+    }
+    for (const msg of ['is my data used to train aurora ai', 'Does the school have a pool?', 'President?', 'ok what about fees', 'thanks, who is the president']) {
+        assert.equal(isCasualMessage(msg), false, msg);
+    }
+
+    const enModel = fakeModel('{"ids":[]}', 'No problem! Let me know if anything else comes up.');
+    const en = await ask('oh alright', enModel, false);
+    assert.equal(en.text, 'No problem! Let me know if anything else comes up.');
+    assert.equal(enModel.calls.length, 2);
+
+    const zhModel = fakeModel('{"ids":[]}', '好呀！有咩其他想問都可以話我知。');
+    const zh = await ask('哦 好吧', zhModel, true);
+    assert.equal(zh.text, '好呀！有咩其他想問都可以話我知。');
+    assert.equal(zhModel.calls.length, 2);
+
+    const fallbackModel = fakeModel('{"ids":[]}', new Error('timeout'));
+    const fallback = await ask('oh alright', fallbackModel, false);
+    assert.equal(fallback.text, 'Got it! Let me know if you need anything else.');
+    assert.doesNotMatch(fallback.text, /couldn't find/i);
 });
