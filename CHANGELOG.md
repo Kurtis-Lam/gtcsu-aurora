@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.1.8] - 2026-12-28
+
+### Changed
+- Changed `DEFAULT_AI_MODEL` in `api/_lib/ai-model.js` from `openrouter/free` to `deepseek/deepseek-v4.1-flash-1214` for faster, more consistent single-call full-context answers (still overridable via the `AI_MODEL` environment variable).
+
 ## [7.1.7] - 2026-12-28
 
 ### Changed
