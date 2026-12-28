@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.1.9] - 2026-12-28
+
+### Changed
+- Removed the "Misuse tracing only" badge and note text from the **Aurora AI (Beta)** tab in the Admin Panel (`public/admin-1277.html`).
+- Added sorting options (**Latest message**, **Latest chat created**, and **Student name**) to the **Student Chats** tab (`public/admin-1277.html`, `public/js/admin-ai-student-chats.js`).
+
+### Fixed
+- Filtered out admin-panel chats (`source === 'admin'`) from the **Student Chats** tab (`public/js/admin-ai-student-chats.js`).
+
 ## [7.1.8] - 2026-12-28
 
 ### Changed
