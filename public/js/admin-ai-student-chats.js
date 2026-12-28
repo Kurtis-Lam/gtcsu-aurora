@@ -11,6 +11,7 @@ let loading = false;
 let selectedStudentKey = '';
 let selectedChatId = '';
 let studentFilter = '';
+let studentSort = 'latest-message';
 
 const allChats = new Map();
 const messageCache = new Map();
@@ -44,6 +45,10 @@ function studentKeyFor(chat) {
   return 'unknown';
 }
 
+function chatCreatedAt(chat) {
+  return Number(chat.createdAt) || Number(chat.updatedAt) || 0;
+}
+
 function buildStudents() {
   const grouped = new Map();
   for (const chat of allChats.values()) {
@@ -56,21 +61,32 @@ function buildStudents() {
         name: String(chat.createdByName || '').trim() || String(chat.createdByEmail || 'Unknown'),
         chats: [],
         lastUpdatedAt: 0,
+        lastCreatedAt: 0,
         deletedCount: 0
       };
       grouped.set(key, entry);
     }
     entry.chats.push(chat);
     entry.lastUpdatedAt = Math.max(entry.lastUpdatedAt, Number(chat.updatedAt) || 0);
+    entry.lastCreatedAt = Math.max(entry.lastCreatedAt, chatCreatedAt(chat));
     if (chat.deletedByUser) entry.deletedCount += 1;
     if (!entry.name && chat.createdByName) entry.name = String(chat.createdByName).trim();
   }
 
   for (const entry of grouped.values()) {
-    entry.chats.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+    entry.chats.sort((a, b) => (
+      studentSort === 'latest-created'
+        ? chatCreatedAt(b) - chatCreatedAt(a)
+        : (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)
+    ));
   }
 
-  return [...grouped.values()].sort((a, b) => b.lastUpdatedAt - a.lastUpdatedAt);
+  const compareName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  return [...grouped.values()].sort((a, b) => {
+    if (studentSort === 'student-name') return compareName(a, b);
+    if (studentSort === 'latest-created') return (b.lastCreatedAt - a.lastCreatedAt) || compareName(a, b);
+    return (b.lastUpdatedAt - a.lastUpdatedAt) || compareName(a, b);
+  });
 }
 
 async function call(query = '') {
@@ -219,9 +235,12 @@ function renderStudentChats() {
     const prefix = chat.pinned ? '★ ' : '';
     const deletedTag = chat.deletedByUser ? ' [Deleted]' : '';
     const turns = Number(chat.turns) || 0;
+    const timestamp = studentSort === 'latest-created' && chat.createdAt
+      ? `Created ${when(chat.createdAt)}`
+      : when(chat.updatedAt || Date.now());
     btn.append(
       make('span', 'ai-chat-title', `${prefix}${chat.title || 'Untitled chat'}${deletedTag}`),
-      make('span', 'ai-chat-meta', `${turns} turn${turns === 1 ? '' : 's'} · ${when(chat.updatedAt || Date.now())}`)
+      make('span', 'ai-chat-meta', `${turns} turn${turns === 1 ? '' : 's'} · ${timestamp}`)
     );
     btn.addEventListener('click', () => openChat(chat.id));
     return btn;
@@ -248,8 +267,7 @@ function renderTranscript() {
   if (titleEl) titleEl.textContent = chat.title || 'Untitled chat';
   if (ownerEl) {
     const deletedTag = chat.deletedByUser ? ' · Deleted by user' : '';
-    const sourceTag = chat.source === 'admin' ? ' · Admin panel' : '';
-    ownerEl.textContent = `${chat.createdByName || chat.createdByEmail} (${chat.createdByEmail || 'Unknown'})${sourceTag}${deletedTag}`;
+    ownerEl.textContent = `${chat.createdByName || chat.createdByEmail} (${chat.createdByEmail || 'Unknown'})${deletedTag}`;
     ownerEl.classList.remove('hidden');
   }
 
@@ -300,7 +318,9 @@ async function loadAllChats() {
   try {
     const data = await call('');
     allChats.clear();
-    (data.chats || []).forEach((chat) => allChats.set(chat.id, chat));
+    (data.chats || [])
+      .filter((chat) => chat.source !== 'admin')
+      .forEach((chat) => allChats.set(chat.id, chat));
 
     const students = buildStudents();
     if (selectedStudentKey && !students.some((s) => s.key === selectedStudentKey)) {
@@ -334,6 +354,11 @@ function wire() {
     studentFilter = event.target.value;
     renderStudents();
   });
+  $('ai-student-sort')?.addEventListener('change', (event) => {
+    studentSort = event.target.value || 'latest-message';
+    renderStudents();
+    renderStudentChats();
+  });
   $('ai-student-refresh')?.addEventListener('click', () => {
     messageCache.clear();
     void loadAllChats();
@@ -356,11 +381,13 @@ export function resetAdminAiStudentChats() {
   selectedStudentKey = '';
   selectedChatId = '';
   studentFilter = '';
+  studentSort = 'latest-message';
   allChats.clear();
   messageCache.clear();
   if (!wired) return;
   showError();
   if ($('ai-student-search')) $('ai-student-search').value = '';
+  if ($('ai-student-sort')) $('ai-student-sort').value = 'latest-message';
   $('ai-student-list')?.replaceChildren();
   $('ai-student-chats-list')?.replaceChildren();
   $('ai-student-chat-log')?.replaceChildren();
