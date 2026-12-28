@@ -61,6 +61,11 @@ test('isAiUnavailableError detects upstream outages and timeouts', () => {
 test('aiUnavailableMessage returns English and Traditional Chinese fallbacks', () => {
   assert.equal(hasChineseText('請問最新消息'), true);
   assert.equal(hasChineseText('latest news'), false);
+  assert.equal(hasChineseText('What discount does 佐賀燒肉谷 offer?'), false);
+  assert.equal(hasChineseText('How many people do you need for the 山見 extension offer?'), false);
+  assert.equal(hasChineseText('有咩優惠 for Disneyland?'), true);
+  assert.equal(hasChineseText('Water Fight 水彈預算係幾多？'), true);
+  assert.equal(hasChineseText('Untouched United 的優惠碼和折扣是多少？'), true);
   assert.match(aiUnavailableMessage({ beta: true, zh: false }), /currently unavailable/i);
   assert.match(aiUnavailableMessage({ beta: true, zh: true }), /暫時無法使用/);
 });
