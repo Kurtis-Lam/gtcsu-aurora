@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_AI_MODEL,
+  FALLBACK_OPENROUTER_MODEL,
   DEFAULT_GEMINI_MODEL,
   DEFAULT_OPENAI_MODEL,
   detectAiProvider,
@@ -143,5 +144,37 @@ test('aiChatComplete falls back from first key to next key on failure', async ()
     assert.equal(result.message.content, 'Hello from fallback');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('aiChatComplete falls back from OpenRouter primary model to openrouter/free on failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const previousModel = process.env.AI_MODEL;
+  delete process.env.AI_MODEL;
+  const modelsTried = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    modelsTried.push(body.model);
+    if (body.model === DEFAULT_AI_MODEL) {
+      return new Response(JSON.stringify({ error: { message: 'insufficient credits' } }), { status: 402 });
+    }
+    return new Response(JSON.stringify({
+      choices: [{ message: { role: 'assistant', content: 'Hello from free model' } }]
+    }), { status: 200 });
+  };
+  try {
+    const keys = parseAiKeys('sk-or-v1-only');
+    const result = await aiChatComplete({
+      keys,
+      payload: { messages: [{ role: 'user', content: 'hi' }] },
+      disableReasoning: true
+    });
+    assert.deepEqual(modelsTried, [DEFAULT_AI_MODEL, FALLBACK_OPENROUTER_MODEL]);
+    assert.equal(result.model, FALLBACK_OPENROUTER_MODEL);
+    assert.equal(result.message.content, 'Hello from free model');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousModel === undefined) delete process.env.AI_MODEL;
+    else process.env.AI_MODEL = previousModel;
   }
 });
