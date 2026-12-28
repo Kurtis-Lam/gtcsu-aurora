@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPassages, livePassage, splitTopLevel, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, greetingReply, isCasualMessage, notFoundReply, selectionPrompt, selectionRequest } from '../api/_lib/ai-grounding.js';
+import { buildPassages, livePassage, splitTopLevel, rankPassages, parseSelection, parseSelectionResult, isGrounded, answerFromWebsite, greetingReply, isCasualMessage, notFoundReply, selectionPrompt, selectionRequest, composePrompt, verifyPrompt } from '../api/_lib/ai-grounding.js';
 import { SITE_KNOWLEDGE, SITE_KNOWLEDGE_ZH, CONTACT_EMAIL, INSTAGRAM_URL } from '../api/_lib/aurora-knowledge.js';
 import { aiUnavailableMessage } from '../api/_lib/ai-model.js';
 
@@ -226,4 +226,47 @@ test('non-casual queries return not-found even if the selector wrongly sets chat
         assert.equal(text, notFoundReply(zh), question);
         assert.equal(model.calls.length, 1, question);
     }
+});
+
+test('rankPassages puts matching passages in the top candidates including follow-up context', () => {
+    const eggTop = rankPassages(passages, [{ role: 'user', content: 'How many eggs are hidden in the GT Easter Egg Hunt and on which floors?' }], 10);
+    assert.ok(eggTop.some((p) => /15 eggs hidden across 3\/F to 7\/F/.test(p.text)));
+
+    const feedbackTop = rankPassages(passages, [{ role: 'user', content: '提交意見最少需要寫多少字？' }], 10);
+    assert.ok(feedbackTop.some((p) => /at least 20 words/.test(p.text)));
+
+    const followUpWater = rankPassages(passages, [
+        { role: 'user', content: 'Tell me about the GT Water Fight Festival.' },
+        { role: 'assistant', content: 'It is held in July 2027.' },
+        { role: 'user', content: 'How much is budgeted for it?' }
+    ], 10);
+    assert.ok(followUpWater.some((p) => /Water Fight balloons \$600/.test(p.text)));
+
+    const followUpBooth = rankPassages(passages, [
+        { role: 'user', content: 'When is Gamebooth Day?' },
+        { role: 'assistant', content: 'Gamebooth Day is scheduled for February 2027.' },
+        { role: 'user', content: 'How much is the prize budget for it?' }
+    ], 10);
+    assert.ok(followUpBooth.some((p) => /Gamebooth Day prizes \$3,000/.test(p.text)));
+});
+
+test('parseSelectionResult accepts bare passage ID arrays and retries with format reminder', async () => {
+    assert.deepEqual(parseSelectionResult(`["${president.id}"]`, passages), { picks: [president], chat: false });
+    assert.deepEqual(parseSelectionResult('[]', passages), { picks: [], chat: false });
+
+    const model = fakeModel('S5', `{"ids":["${president.id}"]}`, 'The President is Samuel So, 11A (20).', 'SUPPORTED');
+    const { text } = await ask('Who is the president?', model);
+    assert.equal(text, 'The President is Samuel So, 11A (20).');
+    assert.match(model.calls[1][1].content, /Format reminder/);
+});
+
+test('composePrompt and verifyPrompt enforce member-info no-IG and class-number rules', () => {
+    const composed = composePrompt([president], true);
+    assert.match(composed, /Do NOT mention any Instagram handle/i);
+    assert.match(composed, /NEVER confuse a member's class/i);
+
+    const verified = verifyPrompt([president], '外務副主席係邊個？');
+    assert.match(verified, /QUESTION/);
+    assert.match(verified, /@gteyc_aurora2627/);
+    assert.match(verified, /class number/i);
 });
