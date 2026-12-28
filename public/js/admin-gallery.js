@@ -16,46 +16,39 @@ export function initAdminGallery({
 }) {
 let photosTabLoaded = false;
 /* =========================================================================
-   PHOTOS TAB — private Cloudinary uploads and server-proxied previews
+   PHOTOS TAB — private Firebase Storage uploads and server-proxied previews
    ========================================================================= */
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const SHRINK_TARGET_BYTES = 9.4 * 1024 * 1024;
-const SHRINK_MAX_DIMENSION = 6000;
+const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
+const THUMB_MAX_DIMENSION = 480;
+const THUMB_QUALITY = 0.78;
 
 function canvasToJpeg(canvas, quality) {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not compress photo'))), 'image/jpeg', quality);
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not encode thumbnail'))), 'image/jpeg', quality);
   });
 }
 
-async function shrinkToLimit(file) {
-  if (file.size <= MAX_UPLOAD_BYTES) return file;
+// Generates a small 480 px JPEG preview for the separate thumbnail object.
+// The original photo itself is always uploaded completely uncompressed.
+async function buildThumbBlob(file) {
   let bitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error('Photo is over 10 MB and could not be compressed');
+    return null;
   }
   try {
-    let scale = Math.min(1, SHRINK_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
-    let quality = 0.92;
+    const scale = Math.min(1, THUMB_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    for (let attempt = 0; attempt < 10; attempt++) {
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await canvasToJpeg(canvas, quality);
-      if (blob.size <= SHRINK_TARGET_BYTES) {
-        const name = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
-        return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
-      }
-      if (quality > 0.78) quality -= 0.07;
-      else scale *= 0.85;
-    }
-    throw new Error('Photo could not be compressed under 10 MB');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await canvasToJpeg(canvas, THUMB_QUALITY);
+  } catch {
+    return null;
   } finally {
     bitmap.close?.();
   }
@@ -1599,7 +1592,7 @@ async function handleThumbnailUpload(file) {
   setUploadsBusy(true);
   toast('Uploading folder thumbnail…');
   try {
-    const result = await uploadToCloudinary(file, null);
+    const result = await uploadToStorage(file, null);
     const record = await recordUploadedPhoto(file, folder, result, { thumbnailOnly: true });
     const created = allImages[allImages.length - 1];
     if (!created || created.publicId !== record.publicId) throw new Error('Thumbnail was saved but could not be linked.');
@@ -1706,11 +1699,11 @@ window.addEventListener('scroll', closeContextMenu, true);
 window.addEventListener('resize', closeContextMenu);
 window.addEventListener('blur', closeContextMenu);
 
-async function signUploadWithRetry() {
+async function signUploadWithRetry(meta) {
   const maxAttempts = 8;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await apiPost('/api/sign-upload');
+      return await apiPost('/api/sign-upload', meta);
     } catch (err) {
       const status = Number(err.status) || 0;
       const transient = status === 0 || status === 408 || status === 429 || status >= 500;
@@ -1722,7 +1715,33 @@ async function signUploadWithRetry() {
   }
 }
 
-async function uploadToCloudinaryOnce(file, progress) {
+function putToSignedUrl(url, blob, { contentType, maxBytes, onProgress }) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', contentType);
+    if (maxBytes) xhr.setRequestHeader('x-goog-content-length-range', `1,${maxBytes}`);
+    xhr.upload.onprogress = (e) => {
+      if (onProgress && e.lengthComputable) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else {
+        const err = new Error(`Storage upload failed (${xhr.status})`);
+        err.status = xhr.status;
+        err.permanent = xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429;
+        reject(err);
+      }
+    };
+    xhr.onerror = () => { const err = new Error('Network error during upload.'); err.status = 0; reject(err); };
+    xhr.ontimeout = () => { const err = new Error('Upload timed out.'); err.status = 408; reject(err); };
+    xhr.send(blob);
+  });
+}
+
+async function uploadToStorageOnce(file, progress) {
   const pctEl = progress && typeof progress !== 'function' ? progress.querySelector('.upload-progress-pct') : null;
   const fillEl = progress && typeof progress !== 'function' ? progress.querySelector('.up-bar-fill') : null;
   let lastPct = -1;
@@ -1732,43 +1751,43 @@ async function uploadToCloudinaryOnce(file, progress) {
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (fillEl) fillEl.style.width = pct + '%';
   };
-  const s = await signUploadWithRetry();
-  const form = new FormData();
-  form.append('file', file);
-  form.append('api_key', s.apiKey);
-  ['timestamp', 'signature', 'folder', 'public_id', 'overwrite', 'type', 'allowed_formats'].forEach(k => form.append(k, String(s[k])));
+  const s = await signUploadWithRetry({ contentType: file.type || '', fileName: file.name || '' });
+  const thumbPromise = buildThumbBlob(file);
 
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(s.cloudName)}/image/upload`);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        report(Math.round((e.loaded / e.total) * 100));
-      }
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
-      else {
-        let detail = '';
-        try { detail = JSON.parse(xhr.responseText)?.error?.message || ''; } catch { }
-        const err = new Error(detail ? `Upload rejected: ${detail}` : `Cloudinary upload failed (${xhr.status})`);
-        err.status = xhr.status;
-        err.permanent = xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429;
-        reject(err);
-      }
-    };
-    xhr.onerror = () => { const err = new Error('Network error during upload.'); err.status = 0; reject(err); };
-    xhr.ontimeout = () => { const err = new Error('Upload timed out.'); err.status = 408; reject(err); };
-    xhr.send(form);
+  await putToSignedUrl(s.uploadUrl, file, {
+    contentType: s.contentType,
+    maxBytes: s.maxBytes,
+    onProgress: report
   });
+
+  // Upload the 480 px preview thumbnail best-effort. If the browser could not
+  // generate or upload it, /api/photo-image creates and caches it on first view.
+  try {
+    const thumbBlob = await thumbPromise;
+    if (thumbBlob && s.thumbUploadUrl && thumbBlob.size <= (s.thumbMaxBytes || 2 * 1024 * 1024)) {
+      await putToSignedUrl(s.thumbUploadUrl, thumbBlob, {
+        contentType: s.thumbContentType || 'image/jpeg',
+        maxBytes: s.thumbMaxBytes
+      });
+    }
+  } catch (err) {
+    console.warn('Pre-upload thumbnail skipped:', err?.message || err);
+  }
+
+  return { public_id: s.publicId, bytes: file.size };
 }
 
-async function uploadToCloudinary(originalFile, progress) {
-  const file = await shrinkToLimit(originalFile);
+async function uploadToStorage(originalFile, progress) {
+  if (!originalFile || originalFile.size <= 0) {
+    throw new Error('Photo file is empty.');
+  }
+  if (originalFile.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Photo exceeds the 40 MB upload limit.');
+  }
   const maxAttempts = 3;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await uploadToCloudinaryOnce(file, progress);
+      return await uploadToStorageOnce(originalFile, progress);
     } catch (err) {
       const status = Number(err.status) || 0;
       const retryable = !err.permanent && (status === 0 || status === 408 || status === 429 || status >= 500);
@@ -1876,7 +1895,7 @@ async function runUploads(entries, source = 'computer') {
       const i = next++;
       const { file, folder } = entries[i], row = rows[i];
       try {
-        const result = await uploadToCloudinary(file, row);
+        const result = await uploadToStorage(file, row);
         const saved = await recordUploadedPhoto(file, folder, result);
         refreshPhotosUiSoon();
         okCount++;
@@ -2109,7 +2128,7 @@ function showDropOverlay() {
   const [title, hint] = uploadsRunning
     ? ['An upload is already running', 'Wait for it to finish, then drop again.']
     : folder
-      ? [`Drop to upload to ${folder.path}`, 'Folders become subfolders. JPG, PNG, WebP. Photos over 10 MB are compressed.']
+      ? [`Drop to upload to ${folder.path}`, 'Folders become subfolders. JPG, PNG, WebP (up to 40 MB, uncompressed).']
       : selectedFolderId === UNSORTED
         ? ['Open a folder to upload', 'Photos cannot be added to Unsorted.']
         : ['Drop folders to upload', 'Open a folder first to upload loose photos.'];
@@ -2209,7 +2228,7 @@ initDriveImport({
   },
   createFolderTree,
   async uploadPhoto(file, folder, onProgress) {
-    const result = await uploadToCloudinary(file, onProgress);
+    const result = await uploadToStorage(file, onProgress);
     const saved = await recordUploadedPhoto(file, folder, result);
     refreshPhotosUiSoon();
     return saved;
