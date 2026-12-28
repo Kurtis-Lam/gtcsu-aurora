@@ -298,8 +298,8 @@ export async function answerFromWebsite({ passages, history, zh, generate }) {
     }
     if (!selected) return { text: '', steps, ...totals };
     const latestUserText = history.filter((item) => item.role === 'user').slice(-1)[0]?.content || '';
-    const { picks, chat } = selected;
-    if (!picks.length && (chat || isCasualMessage(latestUserText))) {
+    const { picks } = selected;
+    if (!picks.length && isCasualMessage(latestUserText)) {
         try {
             const reply = await run('Replied naturally', chatPrompt(zh), request);
             if (reply) return { text: reply, steps, ...totals };
