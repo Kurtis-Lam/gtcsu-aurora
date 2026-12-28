@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.0.1] - 2026-12-28
+
+### Changed
+- Updated Kurtis Lam's profile avatar URL in `public/aboutus.html` to point to the newly uploaded uncompressed image in Firebase Storage.
+
 ## [7.0.0] - 2026-12-28
 
 ### Added
