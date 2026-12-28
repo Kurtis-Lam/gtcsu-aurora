@@ -6,7 +6,7 @@ import { body, clientIp, hashIp } from '../http.js';
 import { route } from '../route.js';
 import { authenticateGalleryUser } from '../auth.js';
 import { getServices } from '../firebase.js';
-import { getGalleryImage, fetchDownloadSource } from '../cloudinary-gallery.js';
+import { getGalleryImage, fetchDownloadSource } from '../storage-gallery.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from '../watermark.js';
 import { acquireProcessingSlot } from '../download-guard.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
