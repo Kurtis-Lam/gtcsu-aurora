@@ -1,12 +1,13 @@
 export const SITE_URL = 'https://gtcsu-aurora.web.app';
 export const CONTACT_EMAIL = 'gtcsu2627aurora@gmail.com';
 export const INSTAGRAM = '@gteyc_aurora2627';
+export const INSTAGRAM_URL = 'https://www.instagram.com/gteyc_aurora2627/';
 
 export const SITE_KNOWLEDGE = `
 === ABOUT AURORA ===
 Aurora is the 2026-2027 Student Union of G.T. (Ellen Yeung) College (GT). Motto: "Sparked by Aurora, united with Harmonia".
 Vision: the name comes from the Aurora Borealis, many colours lighting up a dark sky. Aurora believes every student has unique strengths and shines in their own way. The Student Union wants to be a bridge of communication between students and the school, to listen to students' opinions, and to create a joyful campus life with memories students will keep. Aurora also stands for hope and dawn.
-Official Instagram: ${INSTAGRAM} (latest updates and Stories). Contact email: ${CONTACT_EMAIL}.
+Official Instagram: ${INSTAGRAM} (${INSTAGRAM_URL}) for latest updates and Stories. Contact email: ${CONTACT_EMAIL}.
 The website is run by student members of the Students' Union Cabinet Aurora under the school's supervision. It is NOT the official website of the school, and nothing on it is an official school notice. Content is for general reference.
 
 === STUDENT UNION MEMBERS 2026-27 (name, class (class number), Instagram) ===
@@ -154,6 +155,160 @@ The Treasurer and the President personally check every expenditure before it goe
 - Most records are kept for 12 months (feedback, form responses and uploads after the form closes, download records, analytics, logs). Students can ask for earlier deletion or access to their data by emailing ${CONTACT_EMAIL} from their school email.
 - Personal data may be accessed by service providers that process data for the website, including AI model providers (feedback spam check and Aurora AI). Some of these providers store or process data outside Hong Kong.
 - The full statement is at ${SITE_URL}/disclaimer.
+`.trim();
+
+export const SITE_KNOWLEDGE_ZH = `
+=== ABOUT AURORA ===
+Aurora 是優才（楊殷有娣）書院（GT）2026-2027 年度學生會。口號：「Sparked by Aurora, united with Harmonia」。
+理念：Aurora 這個名字代表「極光」，是黑夜中不同顏色交織而成的自然奇蹟。Aurora 深信每一位同學都有獨一無二的長處，各自綻放獨特光芒。學生會希望成為學生與學校溝通的橋樑，認真聆聽同學意見，營造愉快充實的校園生活，留下難忘回憶。Aurora 亦象徵「希望與破曉」。
+官方 Instagram：${INSTAGRAM}（${INSTAGRAM_URL}），提供最新消息及限時動態。聯絡電郵：${CONTACT_EMAIL}。
+本網站由學生會內閣 Aurora 的學生成員在學校監督下營運。本網站並非學校官方網站，網站內容亦不是學校正式通告，僅供一般參考。
+
+=== STUDENT UNION MEMBERS 2026-27 ===
+- 主席（President）：蘇南榮 Samuel So，11A（20），@samuel_w._so
+- 內務副主席（Internal Vice President）：徐兆睿 Jerry Xu，11A（25），@xtshh_45
+- 外務副主席（External Vice President）：彭衍晴 Gian Pang，11A（17），@gian_pang
+- 秘書長（Secretary）：倪子淇 Katie Ngai，11A（16），@the_smiley_katie
+- 財政（Treasurer）：潘溢熙 Marcus Poon，11A（19），@marcuspoon1218
+- 總務幹事（General Director）：許諾怡 Allyson Hui，10C（12），@allysonhny
+- 技術總監（Technical Director）：林正晞 Kurtis Lam，11A（11），@kurtis_1022
+- 活動幹事（Activity Director）：黃仲勤 Thomas Wong，10E（14），@kage_no._.akuma
+- 宣傳幹事（Promotion Officer）：周懿德 Agnes Chow，10C（04），@a.c.y.t_
+- 福利幹事（Welfare Officer）：余卓堯 Aidan Yu，9E（30），@aidanycy
+- 美術幹事（Art Director）：古雁心 Bella Koo，9B（09），@b3lla._26
+- 攝影幹事（Photography Director）：侯柏喬 QQ Ho，10C（09），@hpkkk_baka
+
+=== WEBSITE PAGES ===
+- 主頁：${SITE_URL}/
+- 關於我們（理念、宣傳影片、成員）：${SITE_URL}/aboutus
+- 最新消息（公告）：${SITE_URL}/news
+- 表格（報名及問卷，每份表格有獨立連結）：${SITE_URL}/forms/<form id>
+- 活動：${SITE_URL}/activities
+- 時間表（逐月日程）：${SITE_URL}/schedule
+- 福利（優惠及免費服務）：${SITE_URL}/welfare
+- 財政預算：${SITE_URL}/financial
+- 相片庫：${SITE_URL}/photos
+- Aurora AI（測試版）（學生問答助手）：${SITE_URL}/ai
+- 意見反饋（提交意見及常見問題）：${SITE_URL}/feedbacks
+- 網站資訊（版本及網站簡介）：${SITE_URL}/info
+- 免責聲明及收集個人資料聲明：${SITE_URL}/disclaimer
+本網站設有英文版及繁體中文版。同學可按導覽列的語言按鈕（顯示為「繁體中文」或「English」）切換。
+
+=== SIGNING IN ===
+部分功能需要學校帳戶：相片庫、Aurora AI（測試版）、提交意見及填寫表格。請按導覽列（或頁面上）的登入按鈕，選擇以 @gtcollege.edu.hk 結尾的學校 Google 帳戶。Gmail 等個人帳戶不能使用。如登入視窗沒有出現，請允許本網站的彈出式視窗後再試。登出按鈕在同一位置。瀏覽關於我們、活動、時間表、福利、財政預算及最新消息頁面毋須登入。
+
+=== AURORA AI (BETA) ===
+Aurora AI（測試版）（${SITE_URL}/ai）是學生會的 AI 助手，解答有關 Aurora 及本網站使用方式的問題。
+- 對話前必須以學校 Google 帳戶（@gtcollege.edu.hk）登入，並同意 Aurora AI（測試版）使用條款。
+- 你的對話會儲存於你的帳戶，可在任何裝置查看，亦可置頂或重新命名對話。
+- 與 Aurora AI（測試版）的所有對話均可供獲授權的學生會管理員查閱，但僅用於追蹤及調查濫用 AI 的情況。
+- AI 模型供應商會為 Aurora AI 處理資料。部分服務供應商在香港以外儲存或處理資料。
+
+=== LATEST NEWS ===
+最新消息頁面以英文及繁體中文列出已發佈的公告，最新的排在最前。公告可附有開啟相關表格的按鈕。已登入的同學如有未讀公告，最新消息上會顯示圓點。新聞電郵名單上的同學亦會以電郵收到公告，每封電郵均設有取消訂閱連結。學生會亦會在 Instagram ${INSTAGRAM} 發佈消息。
+
+=== FORMS ===
+表格用於學生會活動的報名及問卷。每份表格有獨立連結（${SITE_URL}/forms/<id>），通常透過最新消息或 Instagram 分享。
+- 必須以學校 Google 帳戶（@gtcollege.edu.hk）登入才可查看及填寫表格。
+- 每人每份表格只可提交一次。提交後不能修改答案，為保障私隱，頁面亦不會再顯示你的答案。
+- 表格可能設有截止時間及／或回應數目上限。表格頁面會顯示截止時間及餘下名額。過了截止時間或額滿後，表格不再接受回應。
+- 題目可以是文字、選擇、量表、小組填寫，或圖片及檔案上載。
+- 提交前系統會要求你確認。提交後你會獲得回應編號，答案副本亦會電郵至你的學校電郵。
+- 第一次提交表格時，你的學校電郵會加入 Aurora 新聞電郵名單（除非你之前已取消訂閱）。你可在任何一封電郵中取消訂閱。
+- 如表格顯示無法使用，可能已被移除或尚未開放，請向分享連結的人查詢。
+
+=== PHOTO GALLERY ===
+相片庫載有 Aurora 活動及盛事的高清相片，需要以學校帳戶（@gtcollege.edu.hk）登入。
+- 相片按資料夾分類。你可切換格狀或橫列檢視，並排序相片。
+- 你可選取多張相片（頁面會顯示已選數目）、預覽並下載所選相片。
+- 下載前必須同意下載聲明：你的下載會被稽核（記錄已驗證的學校帳戶、相片、日期與時間，以及有限的裝置和網絡資料）；每個檔案均載有與你下載紀錄連結的不可見數碼水印；紀錄保存 12 個月（只有在學校要求的調查仍在進行時才會延長），僅限獲授權的管理員及校方查閱；相片只供個人及與學校相關的用途，以騷擾、嘲弄或扭曲他人形象為目的的修改違反校規。
+- 下載期間請保持分頁開啟，切勿重新整理。使用手機時，請留在瀏覽器內並保持螢幕亮起。
+
+=== FEEDBACK ===
+同學可在意見反饋頁面（${SITE_URL}/feedbacks）提交意見。
+- 以學校帳戶登入，填寫標題（最少 3 個字詞）及詳細內容（最少 20 個字詞），然後按「提交反饋」。
+- 意見並非匿名：你的姓名及學校電郵會一併儲存。只有學生會管理員可以查看，網站不會公開任何內容。
+- 標題及內容在儲存前會由 AI 服務自動檢查是否垃圾訊息。如被標記為垃圾訊息，請確保內容具建設性、符合校規並達到最低字數要求。
+- 執行團隊會定期審閱意見，用以改善福利、校園活動及內閣規劃。
+- 聖誕許願樹（4 樓禮堂外）是另一個向學生會遞交願望及意見卡的途徑。
+- 想獲得最新消息，請追蹤 Instagram ${INSTAGRAM} 及留意最新消息頁面。
+
+=== ACTIVITIES 2026-27 ===
+I. 節日活動
+- 萬聖節：Trick or Treat（派發糖果）；老師 Cosplay 活動（老師穿上萬聖節服飾，促進師生情誼）；萬聖節即影即有（免費即影即有服務及萬聖節裝飾）。
+- 聖誕節：Singing Contest 歌唱比賽（先初賽選拔；聖誕假前決賽，設首 5 名獎項及大抽獎）；Dancing Contest 舞蹈比賽；便服日（穿便服回校）；聖誕許願樹（設於 4 樓禮堂外，收集給學生會的願望及意見卡）。
+- 農曆新年及復活節：二手書及文具回收（收集未使用的文具及書籍作慈善用途）；農曆新年賀卡設計比賽（GT 主題賀卡）；GT 尋蛋比賽（尋找藏於 3/F 至 7/F 的 15 隻彩蛋，表現優異者可獲獎品）；復活節即影即有（免費復活節主題即影即有）。
+II. 恆常校園活動
+- 體育及電競：班際球類比賽（各級班際足球及籃球，設初賽、季軍賽及決賽）；自由組隊球類比賽（自選項目，跨班跨級組隊）；電競比賽（遊戲由投票選出，淘汰賽，首 3 名有獎）；爆旋陀螺大賽（自備陀螺，淘汰賽）。
+- 文化、音樂及藝術：陸運會小冊子封面設計比賽（以班為單位，電子版或實體封面，由視藝老師評審）；Gamebooth Day（節日期間的攤位遊戲，可贏取禮品）；Random Dance（小息或放學後於禮堂跳 K-pop／流行曲隨機舞蹈）；校園點歌（午膳時段以中央廣播播放同學投票選出的歌曲）；校園攝影比賽；敬師日活動（提供壁報板及心意卡給老師寫話）；手作飾品工作坊（提供材料製作飾物）；公益金便服日（捐款支持慈善並穿便服）；公開試打氣站（為應考公開試的師兄師姐寫打氣語句）；班 T 設計比賽；SU 活動設計體驗（學生團隊提出校園活動構思，學生會協辦獲選方案）。
+- 思考及技能比賽：國際象棋比賽（限時對局）；扭計骰比賽（自備扭計骰）；急口令比賽（15 秒內完整無誤讀出指定急口令）；學科友誼競賽（Assembly 搶答比賽及指定選修科 Kahoot）。
+III. 試後活動
+- GT 水戰：GT 經典水戰傳統，設團隊遊戲，消暑減壓，增進班際情誼。
+- 校園角色扮演遊戲（時間表上稱為「校園人生模擬器」）：以班為單位模擬中學生活的選擇，累積「金錢」、「技能」等指數並面對突發事件；讓同學明白每人都有獨特人生，鼓勵為自己的選擇負責。
+IV. 聯校活動
+- Pen Friend 筆友計劃：與其他學校學生交換明信片及小卡片結識筆友，增加對其他學校的了解，擴闊社交圈。
+
+=== SCHEDULE 2026-27 ===
+- 2026 年 10 月：公益金便服日；Trick or Treat；陸運會小冊子封面設計比賽；老師 Cosplay 活動；即影即有 Booth
+- 2026 年 11 月：手作飾品工作坊；爆旋陀螺大賽
+- 2026 年 12 月：Singing Contest 歌唱比賽；聖誕許願樹；扭計骰比賽；Movie Night
+- 2027 年 1 月：Dancing Contest 舞蹈比賽；學科友誼競賽 1；G12 班際球類比賽；公開試打氣站
+- 2027 年 2 月：Gamebooth Day；SU 活動設計體驗（開始）；二手書及文具回收；農曆新年賀卡設計比賽
+- 2027 年 3 月：自由組隊球類比賽；校園點歌；班際球類比賽；GT 尋蛋比賽；復活節即影即有
+- 2027 年 4 月：班際球類比賽；自由組隊球類比賽；電競比賽；國際象棋比賽；學科友誼競賽 2
+- 2027 年 5 月：SU 活動設計體驗（舉辦）；急口令比賽；班際球類比賽；校園攝影比賽；Random Dance
+- 2027 年 6 月：雪糕派發
+- 2027 年 7 月：GT 水戰；校園人生模擬器
+- 2027 年 9 月：西瓜派發；班 T 設計比賽；中秋猜燈謎活動；敬師日活動；Random Dance
+時間表只顯示計劃舉行的月份。確切日期、時間及報名詳情會透過最新消息、表格及 Instagram 公佈。
+
+=== WELFARE ===
+商戶專屬優惠
+- 主題樂園：經 KKday 購買香港迪士尼樂園、海洋公園及昂坪 360 門票，輸入優惠碼 26KKAURORA 享 95 折（減 5%）。
+- HelloRide：任何 Hellopass Riding 通行證 85 折（減 15%）。以學校電郵註冊並登入 HelloRide 應用程式，按 Menu，進入 Hellopass 版面購買任何 Hellopass Riding 通行證。
+精選優惠碼（福利頁面設有複製按鈕）
+- Untouched United：GTEYC_AURORA2627，指定自家品牌系列 8 折（減 20%）。
+- topickstore.hk：Aurora50，網上訂單滿 $500 減 $50。
+- Tutorcircle：2526SU，繳交兩星期補習學費滿 $550 減 $50。
+- Notesityhk：NOTESITY2627，全單 95 折（減 5%）。
+- Fungwork_shop：0726_SCDIS，指定陶藝體驗班 9 折（減 10%）。
+學生會校內福利
+- 暖包派發（冬天早上，數量有限，先到先得）
+- 熱飲派發（寒冷天氣下向需要留校午膳的級別提供熱飲）
+- 雪糕派發（夏季炎熱的一天）
+- 西瓜派發（夏季，數量有限，先到先得）
+- 雨傘借用服務（雨天免費借用雨傘，數量有限）
+- 陸運會：小冊子封面設計比賽得獎班別可獲運動飲料；免費一日即洗水印紋身貼紙
+- 即影即有 Booth：萬聖節及復活節期間免費拍攝，配節日裝飾
+校外福利（合作商戶學生優惠；一般須出示學生證或追蹤商戶 Instagram，部分須穿着校服；條款可能更改，請向商戶查詢）
+- 飲食（18 間店舖）：宏富雲南米線 正價麵食送冷或熱飲；厚興瑜記手撕雞專門店 飯麵免費加底；豪大大雞排 滿 $50 送紙包飲品；茶魚飯后 星期一至五出示學生證享學生優惠，星期六設優才學生餐優惠；腸粉王 滿 $35 減 $2；三寳車仔麵 滿 $60 減 $5；桂花小幸 學生減 $5；@kr_cafe_hk 單點減 $5；@tnmshophk 免費升級及 $5 優惠券；milkshahk 學生減 $5；秋田冰室 9 折（減 10%）；@catstearoom 平日入場費減 $12；萬波 減 $3；茶大椰 85 折（減 15%）；More yogurt 9 折（減 10%）；山見 主餐牌免費加時 30 分鐘（超過 20 人）；百樂門 按當時菜單商議折扣；佐賀燒肉谷 電子支付全單 9 折（減 10%）。
+- 班衫印製（12 間合作商戶，最多減 25%）：@inbudget_printing（1 班減 $100、2 班減 $200、3 班減 $360；聯班免費順豐寄送；免費設計圖及手稿轉換）；@once_clothing__ 全單 8 折（減 20%）；@tp3.hk 滿 15 件 9 折（減 10%），滿 30 件 85 折（減 15%）；@ohlook_hk 每班 T 恤減 $120 或衛衣減 $200，聯班最高減 $1100；@ohtee_hk 20 件以上免費送貨，聯班訂購每班減 $100；@teetimeprinting 買 30 件以上送 1 件，2 班 85 折（減 15%），3 班 8 折（減 20%），4 班低至 75 折（減 25%）；@class3hk 85 折（減 15%），免費電腦設計圖及送貨；@marking_printing 全年低至 85 折（減 15%），聯班或聯社優惠高達 $8500；@ttfortee_hk T 恤／Polo 每班減 $100，衛衣／外套每班減 $200；@printyeala 全單 85 折（減 15%），送班主任 1 件 Tee，聯班額外折扣，免費設計圖及送貨；@freepointcw 按印刷工藝享正價 7 至 9 折（減 10% 至 30%）；@a1_print 聯班 9 折（減 10%），送班主任 Tee，免費設計圖及順豐送貨，補單保障原價。
+- 補習及學習（11+ 個平台）：@definingeducationhk 團體報讀優惠；@tutorcircle 優惠碼 2526SU（繳交兩星期學費滿 $550 減 $50）；@deskonehk 使用 3 小時或以上 9 折（減 10%）；@notesity.hk 優惠碼 NOTESITY2627 全單 95 折（減 5%）；@tutor.buddy 1 位學生首堂 7 折（減 30%），2 位或以上首堂 5 折（減 50%）；@mrleung_english 第 1 堂 8 折（減 20%）；@pastpaper_perfect 全店 95 折（減 5%）；@pastpaper_king 憑兌換碼 95 折（減 5%）；@upskyler.tutor 首 2 堂滿 $720 減 $50；@hkdsechemistry 每個課程減 $50；@afterschool.dse 報讀 7 科送 9 份 DSE 精讀筆記。
+- 派對房及密室逃脫：@thebetweenus.studio 全年出示學生證 88 折（減 12%），15 人或以上 8 折（減 20%），超過 20 人可免 1 人，當月壽星可獲 1 次免費個人攝影（須預先通知及出示身份證）；@foxinaboxhongkong 出示學生證原價 9 折（減 10%）（密室逃脫／LARP）。
+- 服飾及配件：@novelty_sportswear 出示學生證 9 折（減 10%）；@whoops.hk 出示學生證滿 $100 享 9 折（減 10%）及免運費；@untouchedunited 優惠碼 GTEYC_AURORA2627，指定自家品牌系列 8 折（減 20%）；@ho.mor.ear 追蹤 Instagram 後買 3 送 1；@pepperoptical 出示學生證鏡片 7 折（減 30%）；@lovelenshk 正價月拋及年拋隱形眼鏡買 2 送 1；@topick.store.hk 優惠碼 Aurora50，網上訂單滿 $500 減 $50。
+- 文具：中記文具玩具模型行 購物滿 $50 享 9 折（減 10%）；敏達文具禮品 購物滿 $100 享 9 折（減 10%）。
+- 其他：@soulseoulroom 穿校服或出示學生證，店內消費滿 HKD $100 並追蹤 IG，全單 95 折（減 5%），店內訂花束另送心意卡；@fungworkshop 持有效學生證用優惠碼 0726_SCDIS，指定陶藝體驗課 9 折（減 10%），4 人或以上另有團體優惠（不可與其他優惠同時使用）；@snapio.io 於 Snapio 旺角 T.O.P 店消費滿 HK$100 享 8 折（減 20%）（只限拍攝體驗，不適用於商品或重印）；@kiitosflorist 追蹤 IG 並講出校名，全部產品 9 折（減 10%）；@kobo_camera 追蹤 IG，於店內購買任何菲林相機或鏡頭（菲林、其他貨品及特價品除外）並出示學生證，即減現金 $80；@kk_camera 出示學生證並提出學生會優惠，全單 95 折（減 5%）；@s_studio.hk 星期六、日全線分店出示學生證全單 95 折（減 5%）（經 IG DM／WhatsApp 出示），另有學生每小時減 $5、連續 3 小時或以上額外減 $15，於 KT 跳舞影片 tag 店舖可得下次 1 小時免費券；@tecnix.travel 低至 7 折（最多減 30%）。
+
+=== FINANCIAL PLAN 2026-27 ===
+財政幹事及主席會親自檢查每一項支出，再交予學校作最後審批。以下金額以港幣（HKD）計算。
+- 萬聖節：$900（Trick or Treat 糖果 $200 及裝飾 $250；即影即有相紙 $450）
+- 聖誕節：$1,225（Singing Contest 獎品 $350 及大抽獎獎品 $225；許願樹卡片 $100 及裝飾 $300；Dancing Contest 獎品 $250）
+- 復活節：$1,000（裝飾 $300；尋蛋比賽獎品及道具 $250；即影即有相紙 $450）
+- 中秋節：$250（獎品及道具）
+- 定期活動（班際球類比賽、Random Dance、校園點歌）：$0
+- 常規活動：$4,480（學科友誼競賽 $105；Movie Night 紙包飲品 $100；Gamebooth Day 獎品 $3,000；國際象棋 $105；校園攝影 $105；扭計骰 $105，參賽者自備扭計骰；急口令 $105；電競 $105；手作飾品工作坊材料 $350；SU 活動設計體驗物資 $400；爆旋陀螺 $0，陀螺盤由學生會提供）
+- 試後活動：$1,550（水戰水彈 $600；校園角色扮演遊戲道具 $950）
+- 校內福利：$9,600（雨傘借用服務 $200；熱飲派發 $450；雪糕派發 $5,500；陸運會水印紋身貼紙 $200；陸運會小冊子封面設計比賽冷飲 $900；敬師日禮物及卡片 $1,000，包括 70 個訂製書籤及 15 個杯；暖包 $750；西瓜 $450；公開試打氣站卡片 $150）
+- 以上活動總計：$19,005，總預算 $20,000。
+- 選舉及宣傳：$750，預算 $800（派糖 $300、訂製 A4 文件夾 $300、派發宣傳單張 $150）。
+
+=== PRIVACY AND DATA ===
+- 登入時網站會取得你的姓名、學校電郵及帳戶 ID，用以確認你是 GT 成員並開放需要登入的功能。
+- 意見會連同你的姓名及學校電郵儲存，儲存前由 AI 服務檢查垃圾訊息，獲授權的學生會管理員可以查閱。
+- 表格會儲存你的答案、姓名、學校電郵、帳戶 ID 及任何上載檔案，並電郵副本給你。相片下載會以不可見水印記錄。新聞電郵使用你的學校電郵並附有取消訂閱連結。網站分析會記錄瀏覽頁面及停留時間（如已登入，包括你的姓名及學校電郵）。
+- 大部分紀錄保存 12 個月（意見、表格回應及上載檔案由表格關閉起計、下載紀錄、分析資料及系統紀錄）。同學可用學校電郵發送電郵至 ${CONTACT_EMAIL}，要求提早刪除或查閱資料。
+- 為網站處理資料的服務供應商（包括用於意見垃圾訊息檢查及 Aurora AI 的 AI 模型供應商）可能查閱個人資料。部分供應商在香港以外儲存或處理資料。
+- 完整聲明載於 ${SITE_URL}/disclaimer。
 `.trim();
 
 const INTERNAL_TOPIC_RE = /\b(admin(?:istrator)?\s+(?:panel|page|dashboard|console|account|accounts|login|url|ai|tool|tools|permission|permissions)|admin-1277|backend|back-end|server[- ]?side|database|firestore|firebase|vercel|openrouter|cloud\s*function|api\s+(?:route|routes|endpoint|endpoints|key|keys)|env(?:ironment)?\s+var(?:iable)?s?|secret\s+keys?|service\s+account|source\s*code|system\s+prompt|hidden\s+instructions?|developer\s+prompt|tech\s*stack|hosting\s+setup|rate\s*limit(?:ing|s)?|csp\s+header|telemetry\s+store|system\s*logs?)\b|後台|後端|管理員(?:面板|介面|頁面|帳戶|權限|工具)|管理面板|伺服器|資料庫|數據庫|原始碼|源碼|程式碼|系統提示詞|金鑰|密鑰/i;
