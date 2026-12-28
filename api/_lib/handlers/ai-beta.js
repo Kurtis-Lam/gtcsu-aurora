@@ -10,7 +10,7 @@ import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailable
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { scopeRefusal, SITE_URL } from '../aurora-knowledge.js';
-import { buildPassages, livePassage, answerFromWebsite, greetingReply } from '../ai-grounding.js';
+import { buildPassages, livePassage, answerDirectly, greetingReply } from '../ai-grounding.js';
 import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../ai-beta-helpers.js';
 
 export { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView };
@@ -391,7 +391,7 @@ async function answerMessage({ key, db, chat, caller, payload }) {
             });
             steps.push({ label: 'Looked up live news & forms', ...(liveFailed && { detail: 'failed' }), ms: Math.max(1, Date.now() - liveStart) });
 
-            const reply = await answerFromWebsite({
+            const reply = await answerDirectly({
                 passages: buildPassages(live),
                 history,
                 zh,
