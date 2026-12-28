@@ -256,8 +256,8 @@ export default route({
       return res.status(400).json({ error: 'This form link is not valid.', code: 'INVALID_INPUT' });
     }
 
-    // Images are uploaded straight to Cloudinary beforehand. Confirm they exist
-    // before the transaction, because it can retry and must not call out.
+    // Images are uploaded straight to Firebase Storage beforehand. Confirm they
+    // exist before the transaction, because it can retry and must not call out.
     const uploads = { formId, uid: user.uid, verification: { checked: true, ok: new Set() } };
     const candidates = ownedImageIds(submitted, formId, user.uid);
     if (candidates.length) uploads.verification = await verifyFormUploads(candidates);
