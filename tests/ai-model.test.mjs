@@ -13,6 +13,7 @@ import {
   trimMessagesToTokenBudget,
   isAiUnavailableError,
   hasChineseText,
+  buildTitleSystemPrompt,
   aiUnavailableMessage,
   extractReasoningText
 } from '../api/_lib/ai-model.js';
@@ -69,6 +70,31 @@ test('aiUnavailableMessage returns English and Traditional Chinese fallbacks', (
   assert.equal(hasChineseText('Untouched United 的優惠碼和折扣是多少？'), true);
   assert.match(aiUnavailableMessage({ beta: true, zh: false }), /currently unavailable/i);
   assert.match(aiUnavailableMessage({ beta: true, zh: true }), /暫時無法使用/);
+});
+
+test('buildTitleSystemPrompt enforces chat language matching', () => {
+  const enPrompt = buildTitleSystemPrompt([{ role: 'user', content: 'When is the winter fair?' }]);
+  assert.match(enPrompt, /English only/i);
+  assert.match(enPrompt, /do not use Chinese characters/i);
+
+  const mixedEnPrompt = buildTitleSystemPrompt([{ role: 'user', content: 'What discount does 佐賀燒肉谷 offer?' }]);
+  assert.match(mixedEnPrompt, /English only/i);
+
+  const zhPrompt = buildTitleSystemPrompt([{ role: 'user', content: '請問冬季市集幾時舉行？' }]);
+  assert.match(zhPrompt, /Traditional Chinese/i);
+  assert.match(zhPrompt, /do not translate into English/i);
+
+  const adminEnWithZhName = buildTitleSystemPrompt([{ role: 'user', content: '[陳大文] List open forms' }]);
+  assert.match(adminEnWithZhName, /English only/i);
+
+  const adminZhWithEnName = buildTitleSystemPrompt([{ role: 'user', content: '[Kurtis] 列出所有開放表格' }]);
+  assert.match(adminZhWithEnName, /Traditional Chinese/i);
+
+  const assistantIgnored = buildTitleSystemPrompt([
+    { role: 'user', content: 'What welfare is available?' },
+    { role: 'assistant', content: '以下是學生會提供的優惠和福利詳情，包括餐飲、文具、娛樂及補習社折扣。' }
+  ]);
+  assert.match(assistantIgnored, /English only/i);
 });
 
 test('extractReasoningText pulls string or detail arrays and clips long text', () => {
