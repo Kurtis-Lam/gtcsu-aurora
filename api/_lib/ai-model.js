@@ -243,6 +243,24 @@ export function hasChineseText(text) {
 }
 
 /**
+ * Build the system prompt for auto-naming a chat so the generated title matches
+ * the language of the user's messages (explicitly preventing English chats from
+ * being titled in Chinese and keeping Chinese chats in Traditional Chinese).
+ */
+export function buildTitleSystemPrompt(items = []) {
+  const userText = items
+    .filter((item) => item?.role === 'user')
+    .map((item) => String(item.content || '').replace(/^\[[^\]]{1,80}\]\s*/, ''))
+    .join('\n')
+    .trim();
+  const sample = userText || items.map((item) => String(item?.content || '')).join('\n').trim();
+  if (hasChineseText(sample)) {
+    return 'Name this chat. Reply with only a short title in Traditional Chinese (Hong Kong) that says what the chat is about (about 4 to 12 characters). Match the language of the chat and do not translate into English. No quotes, no markdown, no trailing punctuation.';
+  }
+  return 'Name this chat. Reply with only a short title in the exact same language as the user\'s messages (at most 6 words) that says what the chat is about. If the user wrote in English, the title must be in English only; do not use Chinese characters or translate into Chinese. No quotes, no markdown, no trailing punctuation.';
+}
+
+/**
  * Extract plain reasoning text from an OpenRouter assistant message when a model
  * provides `reasoning` or `reasoning_details`. Clipped for safe Firestore storage.
  */
