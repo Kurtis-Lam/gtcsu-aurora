@@ -7,7 +7,7 @@ import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 import { toolsFor } from '../ai-tools.js';
-import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
+import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, buildTitleSystemPrompt, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 
@@ -167,7 +167,7 @@ async function summarizeTitle(key, items, timeoutMs = TITLE_TIMEOUT_MS) {
     const transcript = items.slice(-8)
         .map((item) => `${item.role === 'user' ? 'User' : 'Assistant'}: ${String(item.content).slice(0, 400)}`).join('\n');
     const { message } = await complete(key, [
-        { role: 'system', content: 'Name this chat. Reply with only a short title of at most 6 words that says what the chat is about, in the language the user mostly writes in. No quotes, no markdown, no trailing punctuation.' },
+        { role: 'system', content: buildTitleSystemPrompt(items) },
         { role: 'user', content: transcript }
     ], [], AbortSignal.timeout(timeoutMs));
     const line = String(message.content || '').split('\n').find((part) => part.trim()) || '';
