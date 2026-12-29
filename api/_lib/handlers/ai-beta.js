@@ -6,7 +6,7 @@ import { authenticateAiBetaUser, isAdministrator } from '../auth.js';
 import { getServices } from '../firebase.js';
 import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
-import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
+import { parseAiKeys, aiChatComplete, trimMessagesToTokenBudget, isAiUnavailableError, hasChineseText, buildTitleSystemPrompt, aiUnavailableMessage, extractReasoningText } from '../ai-model.js';
 import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { scopeRefusal, SITE_URL } from '../aurora-knowledge.js';
@@ -181,7 +181,7 @@ async function summarizeTitle(keys, items, timeoutMs = TITLE_TIMEOUT_MS) {
         keys,
         payload: {
             messages: [
-                { role: 'system', content: 'Name this chat. Reply with only a short title of at most 6 words that says what the chat is about, in the language the user mostly writes in. No quotes, no markdown, no trailing punctuation.' },
+                { role: 'system', content: buildTitleSystemPrompt(items) },
                 { role: 'user', content: transcript }
             ],
             max_tokens: 64
