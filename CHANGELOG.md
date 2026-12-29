@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.2.3] - 2026-12-29
+
+### Fixed
+- Added `buildTitleSystemPrompt()` in `api/_lib/ai-model.js` and updated `summarizeTitle()` in both `api/_lib/handlers/ai-beta.js` and `api/_lib/handlers/ai-main.js` to explicitly detect the user's message language (ignoring leading `[Name]` sender prefixes in admin chats and assistant replies) so English chats are always titled in English and Chinese chats in Traditional Chinese (Hong Kong).
+- Added unit tests for `buildTitleSystemPrompt()` in `tests/ai-model.test.mjs`.
+
 ## [7.2.2] - 2026-12-28
 
 ### Fixed
