@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.2.5] - 2026-12-31
+
+### Changed
+- Replaced the plain `Loading photos gallery...` message in the photo gallery (`public/photos.html`, `public/js/photos-page.js`) with a GPU-accelerated aurora progress bar (`transform: scaleX(...)` with tabular percentage and `requestAnimationFrame` smoothing) and an animated 6-card skeleton grid.
+- Redesigned the admin portal loading screen (`public/admin-1277.html`, `public/css/admin-shell.css`, `public/js/admin-boot.js`) with a minimal glass card, smooth conic-gradient orbit halo, unified wordmark fade-up, GPU-composited progress bar, cross-fading status text (replacing the typewriter caret), and pulsing step dots (replacing spinning borders), with full `prefers-reduced-motion` support.
+
 ## [7.2.4] - 2027-01-01
 
 ### Fixed
