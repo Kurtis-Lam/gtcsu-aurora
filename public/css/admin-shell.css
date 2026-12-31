@@ -167,104 +167,121 @@ button::after,
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(60% 50% at 50% 28%, rgba(47, 230, 184, 0.14), transparent 70%),
-    radial-gradient(50% 45% at 80% 80%, rgba(143, 140, 240, 0.14), transparent 70%),
+    radial-gradient(55% 45% at 50% 30%, rgba(47, 230, 184, 0.14), transparent 72%),
+    radial-gradient(45% 45% at 75% 78%, rgba(143, 140, 240, 0.12), transparent 72%),
     #050b12;
-  transition: opacity .45s ease, transform .45s ease;
+  transition: opacity .42s cubic-bezier(0.22, 1, 0.36, 1), transform .42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .boot.leaving {
   opacity: 0;
-  transform: scale(1.02);
+  transform: scale(1.015);
   pointer-events: none;
 }
 
 .boot-panel {
-  width: min(440px, 100%);
+  width: min(400px, 100%);
+  padding: 36px 32px 30px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(13, 28, 37, 0.78), rgba(7, 16, 23, 0.84));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   text-align: center;
+  animation: boot-card-in .5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .boot-mark {
   position: relative;
-  width: 92px;
-  height: 92px;
-  margin: 0 auto 22px;
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 18px;
   display: grid;
   place-items: center;
 }
 
 .boot-mark img {
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   object-fit: cover;
   position: relative;
-  z-index: 1;
+  z-index: 2;
+  box-shadow: 0 0 24px rgba(47, 230, 184, 0.25);
 }
 
-.boot-ring,
-.boot-ring::before {
-  content: '';
+.boot-halo {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(47, 230, 184, 0.28), rgba(143, 140, 240, 0.12) 48%, transparent 72%);
+  animation: boot-breathe 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.boot-orbit {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid transparent;
-  border-top-color: var(--aurora-teal);
-  border-right-color: var(--aurora-cyan);
-  animation: boot-spin 1.15s linear infinite;
-}
-
-.boot-ring::before {
-  inset: 8px;
-  border-top-color: var(--aurora-violet);
-  border-right-color: transparent;
-  border-left-color: var(--aurora-cyan);
-  animation-duration: 1.8s;
-  animation-direction: reverse;
-}
-
-.boot-mark::after {
-  content: '';
-  position: absolute;
-  inset: -14px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(47, 230, 184, 0.22), transparent 65%);
-  animation: boot-pulse 2.4s ease-in-out infinite;
+  background: conic-gradient(from 0deg, transparent 0deg 220deg, rgba(47, 230, 184, 0.9) 300deg, rgba(143, 140, 240, 0.85) 350deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: boot-orbit 1.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
 }
 
 .boot-title {
   font-family: 'Cinzel', serif;
-  font-size: 1.25rem;
-  letter-spacing: 0.34em;
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: 0.36em;
   text-transform: uppercase;
   color: #eafffb;
-  padding-left: 0.34em;
+  padding-left: 0.36em;
+  animation: boot-fade-up .55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.boot-title span {
+.boot-meta {
+  margin-top: 26px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+.boot-line {
+  min-height: 1.4em;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: rgba(223, 246, 242, 0.82);
+  overflow: hidden;
+}
+
+.boot-type {
   display: inline-block;
+  transition: opacity .22s ease, transform .22s ease;
+}
+
+.boot-type.swapping {
   opacity: 0;
-  transform: translateY(8px);
-  animation: boot-letter .6s var(--ease) forwards;
+  transform: translateY(4px);
 }
 
 .boot-pct {
-  margin-top: 26px;
-  font-size: 3.6rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  flex-shrink: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(120deg, var(--aurora-teal), var(--aurora-cyan) 50%, var(--aurora-violet));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  letter-spacing: 0.02em;
+  color: var(--aurora-teal);
 }
 
 .boot-bar {
   position: relative;
-  margin: 18px auto 0;
-  height: 6px;
+  margin: 10px 0 0;
+  height: 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
@@ -273,59 +290,41 @@ button::after,
 .boot-bar-fill {
   position: relative;
   height: 100%;
-  width: 0;
+  width: 100%;
   border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(0);
   background: linear-gradient(90deg, var(--aurora-teal), var(--aurora-cyan), var(--aurora-violet));
-  box-shadow: 0 0 14px rgba(47, 230, 184, 0.55);
+  box-shadow: 0 0 12px rgba(47, 230, 184, 0.45);
+  will-change: transform;
 }
 
 .boot-bar-fill::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.52), transparent);
   transform: translateX(-100%);
-  animation: boot-shimmer 1.5s ease-in-out infinite;
-}
-
-.boot-line {
-  margin-top: 20px;
-  min-height: 1.6em;
-  font-size: 0.98rem;
-  font-weight: 600;
-  color: #dff6f2;
-}
-
-.boot-type::after {
-  content: '';
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 3px;
-  vertical-align: -0.17em;
-  background: var(--aurora-teal);
-  animation: boot-caret 1s steps(1) infinite;
+  animation: boot-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .boot.error .boot-type {
   color: #ffb3b3;
 }
 
-.boot.error .boot-type::after {
-  background: var(--aurora-red);
+.boot.error .boot-orbit {
+  animation: none;
+  background: conic-gradient(var(--aurora-red), var(--aurora-red));
+  opacity: 0.7;
 }
 
-.boot.error .boot-ring,
-.boot.error .boot-ring::before {
-  animation-play-state: paused;
-  border-top-color: var(--aurora-red);
-  border-right-color: transparent;
+.boot.error .boot-halo {
+  animation: none;
+  background: radial-gradient(circle, rgba(255, 92, 92, 0.24), transparent 70%);
 }
 
 .boot.error .boot-pct {
-  background: none;
   color: var(--aurora-red);
-  -webkit-text-fill-color: currentColor;
 }
 
 .boot-steps {
@@ -333,7 +332,7 @@ button::after,
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  margin: 26px 0 0;
+  margin: 24px 0 0;
   padding: 0;
 }
 
@@ -341,29 +340,32 @@ button::after,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  font-size: 0.72rem;
+  gap: 7px;
+  font-size: 0.68rem;
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--faint);
-  transition: color .3s ease;
+  transition: color .28s ease;
 }
 
 .boot-dot {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  transition: all .3s ease;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color .28s ease, background-color .28s ease, box-shadow .28s ease, transform .28s ease;
 }
 
 .boot-dot svg {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   opacity: 0;
-  transform: scale(.6);
-  transition: all .25s ease;
+  transform: scale(.55);
+  transition: opacity .22s ease, transform .22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .boot-step.active {
@@ -372,8 +374,9 @@ button::after,
 
 .boot-step.active .boot-dot {
   border-color: var(--aurora-teal);
-  border-top-color: transparent;
-  animation: boot-spin .9s linear infinite;
+  background: rgba(47, 230, 184, 0.2);
+  box-shadow: 0 0 0 4px rgba(47, 230, 184, 0.12);
+  animation: boot-dot-pulse 1.5s ease-in-out infinite;
 }
 
 .boot-step.done {
@@ -384,6 +387,7 @@ button::after,
   background: var(--aurora-teal);
   border-color: var(--aurora-teal);
   color: #04120e;
+  box-shadow: 0 0 10px rgba(47, 230, 184, 0.35);
 }
 
 .boot-step.done .boot-dot svg {
@@ -393,11 +397,11 @@ button::after,
 
 .boot-hint {
   min-height: 1.3em;
-  margin-top: 18px;
-  font-size: 0.8rem;
+  margin-top: 16px;
+  font-size: 0.78rem;
   color: var(--amber);
   opacity: 0;
-  transition: opacity .4s ease;
+  transition: opacity .35s ease;
 }
 
 .boot-hint.show {
@@ -405,26 +409,56 @@ button::after,
 }
 
 .boot-actions {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
-@keyframes boot-spin {
+@keyframes boot-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes boot-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes boot-orbit {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes boot-pulse {
-
+@keyframes boot-breathe {
   0%,
   100% {
-    opacity: .55;
-    transform: scale(.92);
+    opacity: 0.6;
+    transform: scale(0.94);
   }
-
   50% {
     opacity: 1;
     transform: scale(1.06);
+  }
+}
+
+@keyframes boot-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(47, 230, 184, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(47, 230, 184, 0.04);
   }
 }
 
@@ -434,16 +468,14 @@ button::after,
   }
 }
 
-@keyframes boot-caret {
-  50% {
-    opacity: 0;
-  }
-}
-
-@keyframes boot-letter {
-  to {
-    opacity: 1;
-    transform: none;
+@media (prefers-reduced-motion: reduce) {
+  .boot-panel,
+  .boot-title,
+  .boot-halo,
+  .boot-orbit,
+  .boot-bar-fill::after,
+  .boot-step.active .boot-dot {
+    animation: none;
   }
 }
 
