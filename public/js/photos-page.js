@@ -87,7 +87,7 @@ const T = {
     preparing: 'Preparing protected files…',
     progress: (done, total) => `Preparing photo ${Math.min(done + 1, total)} of ${total}`,
     packaging: 'Packaging ZIP file…',
-    loading: 'Loading photos gallery...',
+    loading: 'Preparing gallery',
     loadFail: 'Failed to load photos. Please refresh and try again.',
     backendDown: (time) => `The gallery backend is being rate limited right now. Please come back after ${time}.`,
     empty: 'No photos available in this folder.',
@@ -132,7 +132,7 @@ const T = {
     preparing: '正在準備受保護的檔案…',
     progress: (done, total) => `正在準備第 ${Math.min(done + 1, total)} 張，共 ${total} 張`,
     packaging: '正在壓縮 ZIP 檔案…',
-    loading: '正在載入相片庫...',
+    loading: '正在準備相片庫',
     loadFail: '載入相片失敗，請重新整理後再試。',
     backendDown: (time) => `相片庫後端正受到流量限制，請於 ${time} 後再試。`,
     empty: '此資料夾暫無相片。',
@@ -248,7 +248,87 @@ function formatRetryTime(timestamp) {
   }
 }
 
+let galleryLoaderRaf = 0;
+let galleryLoaderValue = 0;
+let galleryLoaderTarget = 0;
+let galleryLoaderLastTs = 0;
+
+function stopGalleryLoader() {
+  if (galleryLoaderRaf) cancelAnimationFrame(galleryLoaderRaf);
+  galleryLoaderRaf = 0;
+  galleryLoaderLastTs = 0;
+}
+
+function paintGalleryLoader() {
+  const loader = gridEl.querySelector('.gallery-loader');
+  if (!loader) { stopGalleryLoader(); return; }
+  const clamped = Math.max(0, Math.min(100, galleryLoaderValue));
+  const whole = Math.round(clamped);
+  const fill = loader.querySelector('.gallery-loader-fill');
+  const pct = loader.querySelector('.gallery-loader-pct');
+  if (fill) fill.style.transform = `scaleX(${(clamped / 100).toFixed(4)})`;
+  if (pct) pct.textContent = `${whole}%`;
+  loader.setAttribute('aria-valuenow', String(whole));
+}
+
+function tickGalleryLoader(now) {
+  const loader = gridEl.querySelector('.gallery-loader');
+  if (!loader) { stopGalleryLoader(); return; }
+  const dt = Math.min(64, now - (galleryLoaderLastTs || now));
+  galleryLoaderLastTs = now;
+  if (galleryLoaderValue < galleryLoaderTarget) {
+    galleryLoaderValue += Math.max(0.25, (galleryLoaderTarget - galleryLoaderValue) * 0.14) * (dt / 16);
+    if (galleryLoaderValue > galleryLoaderTarget) galleryLoaderValue = galleryLoaderTarget;
+  } else if (galleryLoaderValue < 90) {
+    galleryLoaderValue += (90 - galleryLoaderValue) * (dt / 4200);
+  }
+  paintGalleryLoader();
+  galleryLoaderRaf = requestAnimationFrame(tickGalleryLoader);
+}
+
+function showGalleryLoader(target = 18) {
+  lastMessage = { key: 'loading', isError: false, arg: undefined };
+  folderListEl.style.display = 'none';
+  gridEl.style.display = '';
+  viewToolbarEl.style.display = activeFolderId === null ? 'none' : '';
+  actionBarEl.style.display = activeFolderId === null ? 'none' : '';
+  if (!gridEl.querySelector('.gallery-loader')) {
+    const label = escapeHtml(t().loading);
+    gridEl.innerHTML = `<div class="gallery-loader" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
+      <div class="gallery-loader-head">
+        <div class="gallery-loader-meta">
+          <span class="gallery-loader-label">${label}</span>
+          <span class="gallery-loader-pct">8%</span>
+        </div>
+        <div class="gallery-loader-track"><div class="gallery-loader-fill"></div></div>
+      </div>
+      <div class="gallery-skeleton-grid" aria-hidden="true">
+        <div class="gallery-skeleton-card"></div>
+        <div class="gallery-skeleton-card"></div>
+        <div class="gallery-skeleton-card"></div>
+        <div class="gallery-skeleton-card"></div>
+        <div class="gallery-skeleton-card"></div>
+        <div class="gallery-skeleton-card"></div>
+      </div>
+    </div>`;
+    galleryLoaderValue = 8;
+  } else {
+    const labelEl = gridEl.querySelector('.gallery-loader-label');
+    if (labelEl) labelEl.textContent = t().loading;
+  }
+  galleryLoaderTarget = Math.max(galleryLoaderTarget, target);
+  if (!galleryLoaderRaf) {
+    galleryLoaderLastTs = 0;
+    galleryLoaderRaf = requestAnimationFrame(tickGalleryLoader);
+  }
+}
+
 function showMessage(key, isError, arg) {
+  if (key === 'loading' && !isError) {
+    showGalleryLoader(galleryLoaderTarget || 18);
+    return;
+  }
+  stopGalleryLoader();
   lastMessage = { key, isError, arg };
   const entry = t()[key];
   const text = typeof entry === 'function' ? entry(formatRetryTime(arg)) : entry;
@@ -415,16 +495,24 @@ async function initGallery() {
   const user = AuroraAuth.getUser();
   const cached = user ? readPhotoCache(user.uid) : null;
   if (cached) {
+    stopGalleryLoader();
     setImages(cached.images);
     allFolders = cached.folders;
     renderFilters();
     renderGallery();
   } else {
+    galleryLoaderTarget = 32;
     showMessage('loading', false);
   }
   try {
     const fresh = await preloadPhotos(user);
     if (!fresh || AuroraAuth.getUser()?.uid !== user?.uid) throw new Error('Could not load photos');
+    if (!cached && gridEl.querySelector('.gallery-loader')) {
+      galleryLoaderTarget = 100;
+      galleryLoaderValue = 100;
+      paintGalleryLoader();
+      stopGalleryLoader();
+    }
     const changed = !cached || JSON.stringify(cached.images) !== JSON.stringify(fresh.images)
       || JSON.stringify(cached.folders) !== JSON.stringify(fresh.folders);
     setImages(fresh.images);
