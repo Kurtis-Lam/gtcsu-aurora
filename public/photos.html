@@ -868,6 +868,132 @@
       gap: 20px;
     }
 
+    /* Gallery loading progress + skeleton mosaic */
+    .gallery-loader {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      padding: 12px 0 8px;
+      animation: gallery-loader-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .gallery-loader-head {
+      width: min(460px, 100%);
+      margin: 8px auto 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gallery-loader-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: rgba(223, 246, 242, 0.78);
+    }
+
+    .gallery-loader-pct {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--aurora-teal);
+    }
+
+    .gallery-loader-track {
+      position: relative;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .gallery-loader-fill {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      transform-origin: left center;
+      transform: scaleX(0.08);
+      background: linear-gradient(90deg, var(--aurora-teal), var(--aurora-cyan), var(--aurora-violet));
+      box-shadow: 0 0 12px rgba(47, 230, 184, 0.45);
+      will-change: transform;
+    }
+
+    .gallery-loader-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+      transform: translateX(-100%);
+      animation: gallery-sheen 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    .gallery-skeleton-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+    }
+
+    .gallery-skeleton-card {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(255, 255, 255, 0.035);
+      overflow: hidden;
+    }
+
+    .gallery-skeleton-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        105deg,
+        transparent 20%,
+        rgba(126, 240, 224, 0.08) 45%,
+        rgba(143, 140, 240, 0.07) 55%,
+        transparent 80%
+      );
+      transform: translateX(-100%);
+      animation: gallery-sheen 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    .gallery-skeleton-card:nth-child(2)::after { animation-delay: 0.12s; }
+    .gallery-skeleton-card:nth-child(3)::after { animation-delay: 0.24s; }
+    .gallery-skeleton-card:nth-child(4)::after { animation-delay: 0.36s; }
+    .gallery-skeleton-card:nth-child(5)::after { animation-delay: 0.48s; }
+    .gallery-skeleton-card:nth-child(6)::after { animation-delay: 0.6s; }
+
+    @keyframes gallery-loader-in {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @keyframes gallery-sheen {
+      to {
+        transform: translateX(100%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .gallery-loader,
+      .gallery-loader-fill::after,
+      .gallery-skeleton-card::after {
+        animation: none;
+      }
+    }
+
     .photo-card {
       position: relative;
       border-radius: 12px;
@@ -1694,9 +1820,25 @@
 
       <!-- Gallery Grid -->
       <div class="photos-grid" id="photos-grid">
-        <p style="grid-column: 1/-1; text-align: center; color: rgba(223,246,242,0.5); padding: 40px;">
-          Loading photos gallery...
-        </p>
+        <div class="gallery-loader" role="progressbar" aria-label="Loading gallery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
+          <div class="gallery-loader-head">
+            <div class="gallery-loader-meta">
+              <span>Preparing gallery</span>
+              <span class="gallery-loader-pct">8%</span>
+            </div>
+            <div class="gallery-loader-track">
+              <div class="gallery-loader-fill"></div>
+            </div>
+          </div>
+          <div class="gallery-skeleton-grid" aria-hidden="true">
+            <div class="gallery-skeleton-card"></div>
+            <div class="gallery-skeleton-card"></div>
+            <div class="gallery-skeleton-card"></div>
+            <div class="gallery-skeleton-card"></div>
+            <div class="gallery-skeleton-card"></div>
+            <div class="gallery-skeleton-card"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
