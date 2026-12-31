@@ -83,7 +83,7 @@
     var v = Math.max(0, Math.min(100, shown));
     var whole = Math.floor(v + 0.0001);
     pctEl.textContent = whole + '%';
-    barEl.style.width = v.toFixed(2) + '%';
+    barEl.style.transform = 'scaleX(' + (v / 100).toFixed(4) + ')';
     overlay.setAttribute('aria-valuenow', String(whole));
   }
 
@@ -117,17 +117,20 @@
     rafId = 0;
   }
 
-  /* ---------- text animation ---------- */
+  /* ---------- text transition ---------- */
   function typeText(text) {
     clearTimeout(typeTimer);
-    if (reduceMotion) { typeEl.textContent = text; return; }
-    var i = 0;
-    typeEl.textContent = '';
-    (function step() {
-      i++;
-      typeEl.textContent = text.slice(0, i);
-      if (i < text.length) typeTimer = setTimeout(step, 18 + Math.random() * 22);
-    })();
+    if (reduceMotion || !typeEl.textContent) {
+      typeEl.classList.remove('swapping');
+      typeEl.textContent = text;
+      return;
+    }
+    if (typeEl.textContent === text) return;
+    typeEl.classList.add('swapping');
+    typeTimer = setTimeout(function () {
+      typeEl.textContent = text;
+      typeEl.classList.remove('swapping');
+    }, 180);
   }
 
   function showLine() {
