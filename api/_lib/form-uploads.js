@@ -28,6 +28,7 @@ import {
   typeAllowed,
   fileKind,
   storedFileName,
+  resolveFormFileMeta,
   normaliseGalleryMime,
   normaliseUploadMime
 } from './storage-helpers.js';
@@ -115,8 +116,12 @@ export async function verifyFormFiles(publicIds) {
           const size = Number(meta?.size) || 0;
           const custom = meta?.metadata || {};
           const originalName = String(custom.originalName || id.split('/').pop() || '');
-          const kind = FILE_TYPES.includes(custom.rt) ? custom.rt : fileKind(originalName);
-          const format = String(custom.format || fileExtension(originalName) || '');
+          const { rt: kind, format } = resolveFormFileMeta({
+            rt: custom.rt,
+            originalName,
+            contentType: meta?.contentType,
+            format: custom.format
+          });
           if (size > 0 && size <= MAX_FILE_BYTES[kind]) {
             found.set(id, { rt: kind, format, size });
           }
