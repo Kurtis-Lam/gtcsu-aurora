@@ -181,13 +181,7 @@ button::after,
 
 .boot-panel {
   width: min(400px, 100%);
-  padding: 36px 32px 30px;
-  border-radius: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, rgba(13, 28, 37, 0.78), rgba(7, 16, 23, 0.84));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 0;
   text-align: center;
   animation: boot-card-in .5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
