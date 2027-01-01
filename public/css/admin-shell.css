@@ -180,7 +180,7 @@ button::after,
 }
 
 .boot-panel {
-  width: min(400px, 100%);
+  width: min(520px, 100%);
   padding: 0;
   text-align: center;
   animation: boot-card-in .5s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -188,26 +188,26 @@ button::after,
 
 .boot-mark {
   position: relative;
-  width: 78px;
-  height: 78px;
-  margin: 0 auto 18px;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 26px;
   display: grid;
   place-items: center;
 }
 
 .boot-mark img {
-  width: 52px;
-  height: 52px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   object-fit: cover;
   position: relative;
   z-index: 2;
-  box-shadow: 0 0 24px rgba(47, 230, 184, 0.25);
+  box-shadow: 0 0 32px rgba(47, 230, 184, 0.28);
 }
 
 .boot-halo {
   position: absolute;
-  inset: -12px;
+  inset: -18px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(47, 230, 184, 0.28), rgba(143, 140, 240, 0.12) 48%, transparent 72%);
   animation: boot-breathe 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
@@ -219,15 +219,15 @@ button::after,
   inset: 0;
   border-radius: 50%;
   background: conic-gradient(from 0deg, transparent 0deg 220deg, rgba(47, 230, 184, 0.9) 300deg, rgba(143, 140, 240, 0.85) 350deg, transparent 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.2px));
   animation: boot-orbit 1.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   will-change: transform;
 }
 
 .boot-title {
   font-family: 'Cinzel', serif;
-  font-size: 1.12rem;
+  font-size: 1.55rem;
   font-weight: 600;
   letter-spacing: 0.36em;
   text-transform: uppercase;
@@ -237,19 +237,19 @@ button::after,
 }
 
 .boot-meta {
-  margin-top: 26px;
+  margin-top: 34px;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   text-align: left;
 }
 
 .boot-line {
   min-height: 1.4em;
-  font-size: 0.86rem;
+  font-size: 1.05rem;
   font-weight: 500;
-  color: rgba(223, 246, 242, 0.82);
+  color: rgba(223, 246, 242, 0.84);
   overflow: hidden;
 }
 
@@ -265,7 +265,7 @@ button::after,
 
 .boot-pct {
   flex-shrink: 0;
-  font-size: 0.86rem;
+  font-size: 1.05rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
@@ -274,8 +274,8 @@ button::after,
 
 .boot-bar {
   position: relative;
-  margin: 10px 0 0;
-  height: 4px;
+  margin: 12px 0 0;
+  height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
@@ -325,8 +325,8 @@ button::after,
   list-style: none;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin: 24px 0 0;
+  gap: 12px;
+  margin: 32px 0 0;
   padding: 0;
 }
 
@@ -334,8 +334,8 @@ button::after,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  font-size: 0.68rem;
+  gap: 9px;
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -344,8 +344,8 @@ button::after,
 }
 
 .boot-dot {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -355,8 +355,8 @@ button::after,
 }
 
 .boot-dot svg {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
   opacity: 0;
   transform: scale(.55);
   transition: opacity .22s ease, transform .22s cubic-bezier(0.22, 1, 0.36, 1);
