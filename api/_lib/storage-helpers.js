@@ -71,6 +71,43 @@ const MIME_BY_EXT = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 };
 
+const EXT_BY_MIME = {
+  'audio/mp3': 'mp3',
+  'audio/x-mpeg': 'mp3',
+  'audio/x-mp3': 'mp3',
+  'audio/x-m4a': 'm4a',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/x-flac': 'flac',
+  'audio/x-aac': 'aac',
+  'video/x-m4v': 'm4v'
+};
+for (const [ext, mime] of Object.entries(MIME_BY_EXT)) {
+  if (!EXT_BY_MIME[mime]) EXT_BY_MIME[mime] = ext;
+}
+
+export function extensionForMime(contentType) {
+  const cleaned = typeof contentType === 'string'
+    ? contentType.split(';', 1)[0].trim().toLowerCase()
+    : '';
+  return EXT_BY_MIME[cleaned] || '';
+}
+
+export function resolveFormFileMeta({ rt, originalName, contentType, format } = {}) {
+  const cleanedMime = typeof contentType === 'string'
+    ? contentType.split(';', 1)[0].trim().toLowerCase()
+    : '';
+  const nameExt = fileExtension(originalName);
+  const mimeExt = extensionForMime(cleanedMime);
+  const kind = FILE_TYPES.includes(rt)
+    ? rt
+    : nameExt
+      ? fileKind(originalName)
+      : (cleanedMime.startsWith('audio/') || cleanedMime.startsWith('video/') || MEDIA_EXT.has(mimeExt) ? 'video' : 'raw');
+  const resolvedFormat = String(format || nameExt || (kind === 'video' ? mimeExt : '') || '');
+  return { rt: kind, format: resolvedFormat };
+}
+
 export const uploadFolder = (formId, uid) => `aurora/forms/${formId}/${uid}`;
 
 export function parseFormImageId(value) {
@@ -123,6 +160,10 @@ export function normaliseUploadMime(contentType, fileName = '') {
   const cleaned = typeof contentType === 'string'
     ? contentType.split(';', 1)[0].trim().toLowerCase()
     : '';
+  if (cleaned === 'application/octet-stream') {
+    const guessed = mimeForFilename(fileName, '');
+    if (guessed) return guessed;
+  }
   if (/^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/.test(cleaned)) {
     return cleaned === 'image/jpg' ? 'image/jpeg' : cleaned;
   }
