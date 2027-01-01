@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.2.8] - 2027-01-01
+
+### Fixed
+- Changed Firebase `authDomain` in `public/js/firebase-config.js` from `gtcsu-aurora.firebaseapp.com` to `gtcsu-aurora.web.app` so `/__/auth/*` runs same-origin with Firebase Hosting, preventing cross-origin storage partitioning (`missing initial state`) errors on iOS Safari and in-app browsers.
+- Added `https://gtcsu-aurora.web.app` to the CSP `frame-src` directive in `firebase.json` and `vercel.json` (retaining `https://gtcsu-aurora.firebaseapp.com`).
+
 ## [7.2.7] - 2027-01-01
 
 ### Changed
