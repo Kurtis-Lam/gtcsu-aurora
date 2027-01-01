@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.2.7] - 2027-01-01
+
+### Changed
+- Scaled up the admin portal loading animation in `public/css/admin-shell.css` (larger panel width, logo/orbit mark, title, status text, percentage, progress bar, and step dots).
+
 ## [7.2.6] - 2027-01-01
 
 ### Changed
