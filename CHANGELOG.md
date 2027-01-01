@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.2.6] - 2027-01-01
+
+### Changed
+- Removed the card box (background, border, blur, and shadow) around `.boot-panel` in `public/css/admin-shell.css` so the admin loading animation sits directly on the full-screen background.
+
 ## [7.2.5] - 2026-12-31
 
 ### Changed
