@@ -14,7 +14,9 @@ import {
   parseFormFileId,
   storedFileName,
   fileKind,
-  typeAllowed
+  typeAllowed,
+  extensionForMime,
+  resolveFormFileMeta
 } from '../api/_lib/storage-helpers.js';
 
 test('galleryVariantKey builds canonical variant paths and rejects invalid inputs', () => {
@@ -53,7 +55,37 @@ test('normaliseUploadMime and mimeForFilename resolve media and document types',
   assert.equal(mimeForFilename('report.pdf'), 'application/pdf');
   assert.equal(normaliseUploadMime('audio/mpeg', 'song.mp3'), 'audio/mpeg');
   assert.equal(normaliseUploadMime('', 'song.mp3'), 'audio/mpeg');
+  assert.equal(normaliseUploadMime('application/octet-stream', 'song.mp3'), 'audio/mpeg');
+  assert.equal(normaliseUploadMime('application/octet-stream', 'unknown.xyz'), 'application/octet-stream');
   assert.equal(normaliseUploadMime('not-a-mime', 'unknown.xyz'), 'application/octet-stream');
+});
+
+test('extensionForMime and resolveFormFileMeta classify extensionless media uploads', () => {
+  assert.equal(extensionForMime('audio/mpeg'), 'mp3');
+  assert.equal(extensionForMime('audio/mp3; charset=binary'), 'mp3');
+  assert.equal(extensionForMime('video/mp4'), 'mp4');
+  assert.equal(extensionForMime('application/octet-stream'), '');
+
+  assert.deepEqual(
+    resolveFormFileMeta({ originalName: 's201131_10C_DanceConMusic', contentType: 'audio/mpeg' }),
+    { rt: 'video', format: 'mp3' }
+  );
+  assert.deepEqual(
+    resolveFormFileMeta({ originalName: 's201131_clip', contentType: 'video/mp4' }),
+    { rt: 'video', format: 'mp4' }
+  );
+  assert.deepEqual(
+    resolveFormFileMeta({ originalName: 's201131_essay.pdf', contentType: 'application/pdf' }),
+    { rt: 'raw', format: 'pdf' }
+  );
+  assert.deepEqual(
+    resolveFormFileMeta({ rt: 'video', originalName: 's201131_track', contentType: 'application/octet-stream', format: 'mp3' }),
+    { rt: 'video', format: 'mp3' }
+  );
+  assert.deepEqual(
+    resolveFormFileMeta({ originalName: 's201131_unknown', contentType: 'application/octet-stream' }),
+    { rt: 'raw', format: '' }
+  );
 });
 
 test('isJpegBuffer detects JPEG magic header accurately', () => {
