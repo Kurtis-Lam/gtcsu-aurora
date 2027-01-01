@@ -8,7 +8,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from "https
 
 export const firebaseConfig = {
   apiKey: "AIzaSyB-Uo9IaoMgXK5Kujj4c4idqUImpz_P5WY",
-  authDomain: "gtcsu-aurora.firebaseapp.com",
+  authDomain: "gtcsu-aurora.web.app",
   projectId: "gtcsu-aurora",
   storageBucket: "gtcsu-aurora.firebasestorage.app",
   messagingSenderId: "961705164297",
