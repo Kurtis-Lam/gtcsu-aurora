@@ -5,6 +5,9 @@
 ### Changed
 - Removed the card box (background, border, blur, and shadow) around `.boot-panel` in `public/css/admin-shell.css` so the admin loading animation sits directly on the full-screen background.
 
+### Fixed
+- Moved `galleryLoaderRaf`, `galleryLoaderValue`, `galleryLoaderTarget`, and `galleryLoaderLastTs` declarations above the initial `showMessage('loading', false)` call in `public/js/photos-page.js` to fix the `Cannot access 'galleryLoaderTarget' before initialization` `ReferenceError` on gallery load.
+
 ## [7.2.5] - 2026-12-31
 
 ### Changed
