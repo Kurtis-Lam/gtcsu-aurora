@@ -53,6 +53,10 @@ const consentCount = document.getElementById('consent-count');
 let currentLang = localStorage.getItem('aurora_lang') || 'en';
 let busy = false;
 let lastMessage = null;
+let galleryLoaderRaf = 0;
+let galleryLoaderValue = 0;
+let galleryLoaderTarget = 0;
+let galleryLoaderLastTs = 0;
 let lastStatus = null;
 let pendingDownload = null;
 let lightboxImage = null;
@@ -247,11 +251,6 @@ function formatRetryTime(timestamp) {
     return new Date(timestamp).toLocaleString();
   }
 }
-
-let galleryLoaderRaf = 0;
-let galleryLoaderValue = 0;
-let galleryLoaderTarget = 0;
-let galleryLoaderLastTs = 0;
 
 function stopGalleryLoader() {
   if (galleryLoaderRaf) cancelAnimationFrame(galleryLoaderRaf);
