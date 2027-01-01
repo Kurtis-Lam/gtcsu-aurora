@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.2.4] - 2027-01-01
+
+### Fixed
+- Fixed form submission rejecting uploaded audio and video files (such as `.mp3` and `.mp4`) with `A file is not an allowed type. Remove it and add another.` because Firebase Storage keys for media files omit the file extension and `verifyFormFiles()` previously ignored `contentType`, misclassifying them as `raw` without an extension.
+- Added `extensionForMime()` and `resolveFormFileMeta()` in `api/_lib/storage-helpers.js`, updated `verifyFormFiles()` in `api/_lib/form-uploads.js` to fall back to the stored `contentType` when determining `rt` and `format`, and updated `normaliseUploadMime()` to resolve known extensions when browsers send `application/octet-stream`.
+- Added unit tests for `extensionForMime()`, `resolveFormFileMeta()`, and `normaliseUploadMime()` in `tests/storage-helpers.test.mjs`.
+
 ## [7.2.3] - 2026-12-29
 
 ### Fixed
