@@ -40,7 +40,7 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider == 'google.com'
-        && request.auth.token.email.matches('^[^@]+@gtcollege[.]edu[.]hk$');
+        && request.auth.token.email.matches('(?i)^[^@]+@gtcollege[.]edu[.]hk$');
     }
 
     function isValidString(v, maxLen) {
@@ -207,8 +207,9 @@ service cloud.firestore {
     // rule, the response limit and the deadline inside a transaction.
     match /forms/{formId} {
       allow get: if hasPanel('forms')
-        || (isSchoolUser() && resource.data.status in ['published', 'closed']);
-      allow list: if hasPanel('forms');
+        || ((isSchoolUser() || hasPanel('news')) && resource.data.status in ['published', 'closed']);
+      allow list: if hasPanel('forms')
+        || (hasPanel('news') && resource.data.status in ['published', 'closed']);
       allow create: if hasPerm('forms.write')
         && formId.matches('^[a-z0-9]{12}$')
         && validFormDoc(request.resource.data)
