@@ -1,5 +1,34 @@
 # Changelog
 
+## [7.3.0] - 2027-01-02
+
+### Added
+- Enforced a 25-chat limit for students in Aurora AI (Beta) (`api/_lib/ai-beta-helpers.js`, `api/_lib/handlers/ai-beta.js`, `public/ai.html`, `public/css/ai.css`, `public/js/ai-page.js`) with automatic pruning of the oldest chats (unpinned first) when exceeded, a live sidebar chat counter, and bilingual (English and Traditional Chinese) warning notices, while keeping Admin Panel Aurora AI (Admin & Beta) chats unlimited.
+- Added per-user rate limiting (`photoDownload`) and Firestore transaction timeout/contention retry handling (`503 BUSY`) in `api/_lib/ratelimit.js` and `api/_lib/handlers/photo-download.js`.
+- Added unit tests for student chat pruning, `api/photos.js` prototype-property rejection, malformed-JSON handling, Traditional Chinese feedback validation, and nested Core Web Vitals payloads in `tests/ai-beta.test.mjs` and `tests/security-and-validation.test.mjs`.
+
+### Changed
+- Allowed `news`-panel admins (without the `forms` panel) to read published and closed forms in `firestore.rules` and `public/js/admin-news.js` so they can select forms to attach to announcements without accessing form drafts or responses.
+- Removed redundant `<link rel="preload" href="panel.html" as="fetch" crossorigin>` tags from public HTML pages to eliminate unused-preload browser console warnings.
+- Updated `public/js/admin-gallery.js` to pass the 40 MB `MAX_UPLOAD_BYTES` limit to Google Drive Import instead of `Infinity`.
+
+### Fixed
+- Fixed a TDZ `ReferenceError` race condition in `public/js/photos-page.js` by moving `AuroraAuth.onChange` and initial auth-hint setup to the bottom of the module after all `let`/`const` declarations.
+- Fixed undeclared `photosSection` and `photosLogsPane` `ReferenceError` crashes in `public/js/admin-gallery.js` on paste and file drag/drop events, restoring drag-and-drop and paste-to-upload in Photo Gallery.
+- Fixed Traditional Chinese feedback submissions being blocked in `public/feedbacks.html` and `api/_lib/handlers/feedback.js` by counting CJK characters alongside words, skipping ASCII vowel gibberish checks on CJK text, and adding matching `maxlength` attributes.
+- Fixed a leaked 1.5-second Firestore stop-check `setInterval` in `api/_lib/handlers/ai-beta.js` when the initial `chat.get()` throws before entering `try/finally`.
+- Fixed persisted Core Web Vitals in `api/_lib/telemetry-store.js` and `api/pageview.js` by writing nested `routes` maps instead of literal dotted field keys and awaiting background telemetry flushes.
+- Fixed Backend Status false `permission-denied` failures for limited admins without the `downloads` panel by checking `adminCheck/ping` in `public/js/admin-status.js`.
+- Fixed admin sign-out cleanup in `public/js/admin.js`, `public/js/admin-search.js`, `public/js/admin-news.js`, and `public/js/admin-forms.js` so cached search results, live status listeners, and timers are cleared across sessions and limited admins only query permitted collections.
+- Fixed active navigation highlighting on Firebase Hosting clean URLs in `public/js/load-components.js` and initial Traditional Chinese `.i18n` rendering on `/ai` (`public/js/ai-page.js`) and `404` (`public/404.html`).
+- Preserved `startedAt` on failed `newsDeliveries` writes in `api/_lib/news-email.js` (`{ merge: true }`) so failed delivery records are still cleaned up by the 12-month retention job.
+- Updated `firestore.rules` to match `@gtcollege.edu.hk` case-insensitively (`(?i)`).
+
+### Security
+- Hardened `api/photos.js` handler dispatch with `Object.create(null)` and `Object.hasOwn()` to prevent unauthenticated prototype-property 500 crashes (`__proto__`) and 300-second timeout hangs (`toString`).
+- Removed the hardcoded `/api/pageview` CORS header block and excluded `/api/*` from the frontend HTML header rule in `vercel.json` so dynamic CORS and strict API CSP headers in `api/_lib/http.js` take effect.
+- Wrapped `req.body` reads in `try/catch` in `api/_lib/http.js` so malformed JSON payloads return HTTP `400` instead of unhandled HTTP `500` errors.
+
 ## [7.2.8] - 2027-01-01
 
 ### Fixed
