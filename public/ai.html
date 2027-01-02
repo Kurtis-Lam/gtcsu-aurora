@@ -10,7 +10,6 @@
   <script type="module" src="js/analytics.js"></script>
 
   <!-- Asset & Component Preloading -->
-  <link rel="preload" href="panel.html" as="fetch" crossorigin>
   <link rel="preload" href="assets/aurora-logo.png" as="image">
   <link rel="stylesheet" href="css/aurora-bg.css">
   <link rel="stylesheet" href="css/ai.css">
@@ -155,6 +154,7 @@
         </button>
 
         <div id="ai-chat-list" class="ai-chat-list"></div>
+        <div id="ai-chat-quota" class="ai-chat-quota hidden" aria-live="polite"></div>
 
         <div class="ai-sidebar-foot">
           <div id="ai-user-menu" class="ai-user-menu hidden" role="menu">
@@ -206,6 +206,7 @@
 
         <div class="ai-stage">
           <div id="ai-log" class="ai-log" aria-live="polite"></div>
+          <p id="ai-notice" class="ai-notice hidden" role="status"></p>
           <p id="ai-error" class="ai-error hidden" role="alert"></p>
 
           <form id="ai-form" class="ai-form">
