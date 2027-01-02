@@ -13,6 +13,7 @@ export const RATE_LIMITS = {
   clientTelemetry: { scope: 'client-telemetry', limit: 60, windowMs: MINUTE_MS, memory: true },
   photoImage: { scope: 'photo-image', limit: 300, windowMs: MINUTE_MS, memory: true },
   photoList: { scope: 'photo-list', limit: 60, windowMs: MINUTE_MS, memory: true },
+  photoDownload: { scope: 'photo-download', limit: 80, windowMs: 10 * MINUTE_MS, memory: true },
   signUpload: { scope: 'sign-upload', limit: 120, windowMs: MINUTE_MS, memory: true },
   deletePhoto: { scope: 'delete-photo', limit: 10, windowMs: MINUTE_MS },
   listAdmins: { scope: 'list-admins', limit: 10, windowMs: MINUTE_MS },
