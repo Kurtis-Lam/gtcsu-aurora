@@ -2082,7 +2082,10 @@ zipInputEl.addEventListener('change', e => {
   if (file) void handleZipUpload(file, currentParentId());
 });
 document.addEventListener('paste', (e) => {
-  if (photosSection.classList.contains('hidden') || !photosLogsPane.classList.contains('hidden')) return;
+  const photosSection = document.getElementById('photos-section');
+  const photosLogsPane = document.getElementById('photos-logs-pane');
+  if (!photosSection || photosSection.classList.contains('hidden') || (photosLogsPane && !photosLogsPane.classList.contains('hidden'))) return;
+  if (!can('photos.upload')) return;
   const imgs = Array.from(e.clipboardData?.files || []).filter(f => f.type.startsWith('image/'));
   if (imgs.length) handleFiles(imgs);
 });
@@ -2118,10 +2121,14 @@ document.addEventListener('dragend', () => { internalDrag = false; });
 document.addEventListener('pointerdown', () => { internalDrag = false; }, true);
 
 const isFileDrag = e => !internalDrag && Array.from(e.dataTransfer?.types || []).includes('Files');
-const canDropUpload = () => can('photos.upload')
-  && !photosSection.classList.contains('hidden')
-  && photosLogsPane.classList.contains('hidden')
-  && !document.querySelector('.modal-overlay:not(.hidden)');
+const canDropUpload = () => {
+  const photosSection = document.getElementById('photos-section');
+  const photosLogsPane = document.getElementById('photos-logs-pane');
+  return can('photos.upload')
+    && !!photosSection && !photosSection.classList.contains('hidden')
+    && (!photosLogsPane || photosLogsPane.classList.contains('hidden'))
+    && !document.querySelector('.modal-overlay:not(.hidden)');
+};
 
 function showDropOverlay() {
   const folder = allFolders.find(f => f.id === selectedFolderId);
@@ -2217,7 +2224,7 @@ async function createFolderTree(items, rootParentId) {
 
 initDriveImport({
   button: driveBtnEl,
-  maxBytes: Infinity,
+  maxBytes: MAX_UPLOAD_BYTES,
   getFolders: () => allFolders,
   getCurrentFolderId: currentParentId,
   getUserEmail: () => auth.currentUser?.email || '',
