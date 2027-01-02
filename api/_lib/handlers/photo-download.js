@@ -5,10 +5,11 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { body, clientIp, hashIp } from '../http.js';
 import { route } from '../route.js';
 import { authenticateGalleryUser } from '../auth.js';
-import { getServices } from '../firebase.js';
+import { getServices, withTimeout } from '../firebase.js';
 import { getGalleryImage, fetchDownloadSource } from '../storage-gallery.js';
 import { embedWatermark, isWatermarkConfigured, WATERMARK_METHOD } from '../watermark.js';
 import { acquireProcessingSlot } from '../download-guard.js';
+import { RATE_LIMITS, takeRateLimit } from '../ratelimit.js';
 import { isQuotaError, sendQuotaUnavailable } from '../quota.js';
 
 const CONSENT_VERSION = '2026-12-v1';
@@ -83,6 +84,12 @@ export default route({
     const accountHash = crypto.createHmac('sha256', accountHashSecret).update(String(decoded.uid)).digest('hex');
     const { db } = getServices();
 
+    const quota = await takeRateLimit(db, RATE_LIMITS.photoDownload, String(decoded.uid));
+    if (!quota.allowed) {
+      res.setHeader('Retry-After', String(quota.retryAfterSeconds));
+      return res.status(429).json({ error: 'Too many photo downloads. Please wait a moment and try again.', code: 'RATE_LIMITED', retryAfterSeconds: quota.retryAfterSeconds });
+    }
+
     const downloadId = crypto.randomUUID();
     const timeHkt = hongKongTime(now);
     const email = String(decoded.email || 'verified-user').slice(0, 254);
@@ -141,7 +148,7 @@ export default route({
       ...(networkHash ? { networkHash } : {})
     };
 
-    await db.runTransaction(async (transaction) => {
+    await withTimeout(db.runTransaction(async (transaction) => {
       const userSnap = await transaction.get(userStatsRef);
       const batchSnap = batchRef ? await transaction.get(batchRef) : null;
       const newAction = !batchSnap || !batchSnap.exists;
@@ -164,7 +171,7 @@ export default route({
         totalDownloads: FieldValue.increment(1),
         lastDownloadedAt: FieldValue.serverTimestamp()
       }, { merge: true });
-    });
+    }), 15000, 'photo download log');
 
     const filename = `${escapeFilename(image.name || image.title || 'aurora-photo').replace(/\.[^.]+$/, '')}-aurora.jpg`;
 
@@ -180,6 +187,10 @@ export default route({
     console.error('photo-download error:', err.message);
     if (res.headersSent) return res.destroy();
     if (isQuotaError(err)) return sendQuotaUnavailable(res, 'Downloads are unavailable.');
+    if (err?.code === 10 || err?.code === 'aborted' || err?.code === 'FIRESTORE_TIMEOUT' || /ABORTED|too much contention/i.test(String(err?.message))) {
+      res.setHeader('Retry-After', '5');
+      return res.status(503).json({ error: 'The server is busy preparing other photos.', code: 'BUSY', retryAfterSeconds: 5 });
+    }
     return res.status(502).json({ error: 'Could not prepare the protected download.' });
   } finally {
     release?.();
