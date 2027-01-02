@@ -165,7 +165,7 @@
     to   { opacity:1; transform:none; }
   }
 
-  @media (min-width: 769px) {
+  @media (min-width: 1025px) {
     .nav-dropdown:hover .nav-caret, .nav-dropdown:focus-within .nav-caret { transform:translateY(2px) rotate(225deg); }
     .nav-dropdown:hover .nav-dropdown-menu, .nav-dropdown:focus-within .nav-dropdown-menu, .nav-dropdown.open .nav-dropdown-menu {
       opacity:1; visibility:visible; pointer-events:auto;
@@ -224,5 +224,60 @@
     }
     .nav-dropdown-menu .nav-btn { padding:12px 14px; font-size:0.98rem; }
     .nav-dropdown-toggle { width:100%; justify-content:space-between; text-align:left; }
+  }
+  /* Keep every desktop navbar button on a single line so buttons never wrap/displace */
+  .navbar { gap:12px; }
+  .nav-brand { flex:none; white-space:nowrap; }
+  .nav-links { flex-wrap:nowrap; min-width:0; }
+  .nav-links .nav-btn,
+  .nav-auth-btn { white-space:nowrap; flex-shrink:0; }
+  .nav-auth { flex-shrink:0; }
+
+  @media (max-width: 1240px) {
+    .navbar { padding-left:2.5vw; padding-right:2.5vw; }
+    .nav-links { gap:0.45rem !important; }
+    .nav-links .nav-btn { padding:7px 11px !important; font-size:0.84rem !important; }
+    .nav-user-name { display:none; }
+  }
+
+  @media (max-width: 1024px) {
+    .hamburger-btn { display:flex !important; }
+    .navbar { justify-content:flex-start !important; gap:14px !important; padding:0.8rem 1rem !important; }
+    .nav-title { display:inline-block !important; }
+    .nav-links {
+      position:fixed !important; top:0 !important; left:0 !important; width:260px !important;
+      height:100vh !important; height:100dvh !important;
+      background:rgba(10,26,32,0.96) !important;
+      border-right:1px solid rgba(127,233,240,0.25) !important;
+      box-shadow:4px 0 24px rgba(0,0,0,0.5) !important;
+      flex-direction:column !important; align-items:flex-start !important;
+      padding:80px 20px 24px !important; gap:0.65rem !important;
+      overflow-y:auto !important;
+      transform:translateX(-100%) !important;
+      transition:transform 0.35s cubic-bezier(0.16,1,0.3,1) !important;
+      z-index:99 !important;
+    }
+    .nav-links.active { transform:translateX(0) !important; }
+    .nav-links .nav-btn { width:100% !important; text-align:left !important; padding:10px 16px !important; font-size:0.95rem !important; }
+    .nav-btn.nav-btn-ai { width:100% !important; justify-content:flex-start !important; }
+    .nav-auth { width:100% !important; margin:12px 0 0 !important; padding-top:16px !important; border-top:1px solid rgba(127,233,240,0.15) !important; }
+    .nav-user { width:100% !important; justify-content:space-between !important; }
+    .nav-user-name { display:inline !important; max-width:130px !important; }
+    .nav-dropdown { width:100% !important; }
+    .nav-dropdown-menu {
+      position:static !important; min-width:0 !important; margin:0 0 0 14px !important; padding:0 10px !important;
+      background:none !important; border:0 !important; border-left:1px solid rgba(127,233,240,.25) !important;
+      border-radius:0 !important; box-shadow:none !important;
+      transform:none !important; transform-origin:top left !important;
+      max-height:0 !important; overflow:hidden !important; opacity:0 !important; visibility:hidden !important; pointer-events:none !important;
+      transition:max-height .5s var(--dd-ease), opacity .3s ease, padding .4s var(--dd-ease), visibility 0s linear .5s !important;
+    }
+    .nav-dropdown-menu::before, .nav-dropdown-menu::after { display:none !important; }
+    .nav-dropdown.open .nav-dropdown-menu {
+      max-height:420px !important; padding:6px 10px !important; opacity:1 !important; visibility:visible !important; pointer-events:auto !important;
+      transition:max-height .6s var(--dd-ease), opacity .35s ease .05s, padding .4s var(--dd-ease), visibility 0s !important;
+    }
+    .nav-dropdown-menu .nav-btn { padding:12px 14px !important; font-size:0.98rem !important; }
+    .nav-dropdown-toggle { width:100% !important; justify-content:space-between !important; text-align:left !important; }
   }
 </style>
