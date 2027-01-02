@@ -640,7 +640,7 @@
               words)</span>
             <span id="title-counter" class="word-counter">0 / 3 words</span>
           </label>
-          <input type="text" id="fb-title" class="form-input" placeholder="Enter feedback title..."
+          <input type="text" id="fb-title" class="form-input" maxlength="150" placeholder="Enter feedback title..."
             data-ph-en="Enter feedback title..." data-ph-zh="請輸入意見標題...">
         </div>
         <div class="form-group">
@@ -649,7 +649,7 @@
               least 20 words)</span>
             <span id="desc-counter" class="word-counter">0 / 20 words</span>
           </label>
-          <textarea id="fb-desc" class="form-textarea" placeholder="Provide detailed feedback..."
+          <textarea id="fb-desc" class="form-textarea" maxlength="3000" placeholder="Provide detailed feedback..."
             data-ph-en="Provide detailed feedback..." data-ph-zh="請詳細描述你的意見..."></textarea>
         </div>
         <div class="form-group" id="fb-signin-row">
@@ -802,19 +802,26 @@
     window.setLanguage = setLanguage; // used by the shared language button
 
     // ---- Form validation (filters out single-character noise & repetitive spam) ----
-    function countValidWords(str) {
-      if (!str.trim()) return 0;
-      const words = str.trim().split(/\s+/).filter(Boolean);
-      // Only count words that have 2 or more characters (or common 1-char English words)
-      const valid = words.filter(w => w.length >= 2 || /^[aI]$/i.test(w));
+    const CJK_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
 
-      // Reject repetitive character noise (e.g. "kk k k k k")
-      const unique = new Set(words.map(w => w.toLowerCase()));
-      if (words.length >= 3 && unique.size <= Math.ceil(words.length * 0.35)) {
+    function countValidWords(str) {
+      const trimmed = String(str || '').trim();
+      if (!trimmed) return 0;
+
+      const cjkUnits = trimmed.match(CJK_CHAR_RE) || [];
+      const nonCjk = trimmed.replace(CJK_CHAR_RE, ' ').trim();
+      const nonCjkRaw = nonCjk ? nonCjk.split(/\s+/).filter(Boolean) : [];
+      const units = [...cjkUnits, ...nonCjkRaw.map(w => w.toLowerCase())];
+
+      // Reject repetitive character noise (e.g. "kk k k k k" or "哈哈哈哈哈哈")
+      const unique = new Set(units);
+      if (units.length >= 3 && (unique.size / units.length) < 0.35) {
         return 0;
       }
 
-      return valid.length;
+      // Count each CJK character plus non-CJK words of 2+ chars (or "a"/"I")
+      const validNonCjk = nonCjkRaw.filter(w => (/[\p{L}\p{N}]/u.test(w) && w.length >= 2) || /^[aI]$/i.test(w)).length;
+      return cjkUnits.length + validNonCjk;
     }
 
     function validateForm() {
