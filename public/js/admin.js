@@ -12,8 +12,8 @@ import { db, auth, googleProvider } from './firebase-config.js';
 import { API_BASE, apiFetch } from './api-config.js';
 import { fetchPhotoBlob } from './photo-loader.js';
 import { clearPhotoCaches } from './preload.js';
-import { initAdminNews } from './admin-news.js';
-import { initAdminForms } from './admin-forms.js';
+import { initAdminNews, resetAdminNews } from './admin-news.js';
+import { initAdminForms, resetAdminForms } from './admin-forms.js';
 import { initAdminStudents } from './admin-students.js';
 import { showAdminAi, resetAdminAi, preloadAdminAi } from './admin-ai.js';
 import { showAdminAiBeta, resetAdminAiBeta, preloadAdminAiBeta } from './admin-ai-beta.js';
@@ -30,7 +30,7 @@ import { initAdminAuth } from './admin-auth.js';
 import { initAdminGallery } from './admin-gallery.js';
 import { initAdminDialogs } from './admin-dialogs.js';
 import { escapeHtml, html, toast, formatHKTTime, getRelativeTimeAgo } from './util.js';
-import { initAdminSearch } from './admin-search.js';
+import { initAdminSearch, resetAdminSearch } from './admin-search.js';
 
 function commonFolderPath(paths) {
   const lists = [...new Set(paths.filter(Boolean))].map(p => p.split('/'));
@@ -229,7 +229,7 @@ function activateTab(target) {
 
 ALL_TABS.forEach(t => t.btn.addEventListener('click', () => activateTab(t)));
 
-initAdminSearch({ db, auth });
+initAdminSearch({ db, auth, hasPanel: key => adminAccess.hasPanel(key) });
 window.addEventListener('aurora:open-photo', event => {
   activateTab(TAB_PHOTOS);
   $id('photos-subtab-library').click();
@@ -243,6 +243,9 @@ function stopListeners() {
   resetAdminAiBeta();
   resetAdminAiStudentChats();
   resetAdminAiProvider();
+  resetAdminSearch();
+  resetAdminNews();
+  resetAdminForms();
   clearStudentRoster();
   photoAuditLoadedAt = 0;
   photoAuditLogs = [];
