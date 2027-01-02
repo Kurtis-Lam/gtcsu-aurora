@@ -405,14 +405,14 @@ export default route({
             const chatId = String(req.query?.chat || '');
             if (req.query?.people) return res.status(200).json({ people: await people() });
             if (req.query?.preload) {
-                const snapshot = await chats.orderBy('updatedAt', 'desc').limit(50).get();
+                const snapshot = await chats.orderBy('updatedAt', 'desc').limit(500).get();
                 const list = rows(snapshot);
                 const entries = await Promise.all(list.slice(0, PRELOAD_CHATS).map(async (chat) =>
                     [chat.id, await readMessages(chats.doc(chat.id), 0, PRELOAD_MESSAGES)]));
                 return res.status(200).json({ chats: list, messages: Object.fromEntries(entries), limit: PRELOAD_MESSAGES });
             }
             if (!chatId) {
-                const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(50).get();
+                const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(500).get();
                 return res.status(200).json({ chats: rows(snapshot) });
             }
             if (!CHAT_ID.test(chatId)) return res.status(400).json({ error: 'Unknown chat.' });
