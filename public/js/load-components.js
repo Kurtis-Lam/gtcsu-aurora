@@ -623,7 +623,7 @@ async function mountPanel() {
   const dropdownToggle = mountPoint.querySelector('#info-dropdown-toggle');
   // In the mobile drawer, start expanded when the current page lives under "Info".
   // On desktop the menu is a floating panel, so it only opens on hover/click.
-  if (dropdown?.querySelector('a.active') && window.matchMedia('(max-width: 768px)').matches) dropdown.classList.add('open');
+  if (dropdown?.querySelector('a.active') && window.matchMedia('(max-width: 1024px)').matches) dropdown.classList.add('open');
   dropdownToggle?.addEventListener('click', () => {
     const open = dropdown.classList.toggle('open');
     dropdownToggle.setAttribute('aria-expanded', String(open));
