@@ -5,6 +5,7 @@ import { renderMarkdown } from './ai-markdown.js';
 const $ = (id) => document.getElementById(id);
 
 const TERMS_VERSION = '2026-12-v1';
+const DEFAULT_MAX_CHATS = 25;
 const POLL_MS = 8000;
 const OVERLAP_MS = 10000;
 const CLOCK_SKEW_MS = 120000;
@@ -44,6 +45,10 @@ const I18N = {
     ],
     acceptedOn: (date) => `You accepted version ${TERMS_VERSION} on ${date}.`,
     acceptedCurrent: `You have accepted version ${TERMS_VERSION}.`,
+    chatQuota: (count, limit) => `${count} / ${limit} chats`,
+    limitWarning: (limit) => `You have reached the ${limit}-chat limit. Starting a new chat will automatically delete your oldest chat (unpinned first).`,
+    prunedOne: (limit, title) => `Chat limit (${limit}) exceeded — your oldest chat “${title}” was automatically deleted.`,
+    prunedMany: (limit, count) => `Chat limit (${limit}) exceeded — ${count} oldest chats were automatically deleted.`,
     suggestions: [
       'Who is on the Student Union?',
       'What welfare can I get this winter?',
@@ -80,6 +85,10 @@ const I18N = {
     ],
     acceptedOn: (date) => `你已於 ${date} 同意版本 ${TERMS_VERSION}。`,
     acceptedCurrent: `你已同意版本 ${TERMS_VERSION}。`,
+    chatQuota: (count, limit) => `已使用 ${count} / ${limit} 個對話`,
+    limitWarning: (limit) => `你已達到 ${limit} 個對話上限。建立新對話時，系統會自動刪除最舊的對話（未置頂的對話會優先被刪除）。`,
+    prunedOne: (limit, title) => `已超出 ${limit} 個對話上限，系統已自動刪除最舊的對話「${title}」。`,
+    prunedMany: (limit, count) => `已超出 ${limit} 個對話上限，系統已自動刪除最舊的 ${count} 個對話。`,
     suggestions: [
       '學生會有哪些成員？',
       '冬天有什麼校園福利？',
@@ -106,6 +115,8 @@ let saveTimer = null;
 let polls = 0;
 let sidebarCollapsed = false;
 let chosenGreetingKey = null;
+let maxChats = DEFAULT_MAX_CHATS;
+let prunedNotice = null;
 
 const chats = new Map();
 const store = new Map();
@@ -215,6 +226,66 @@ function showError(message = '') {
   const el = $('ai-error');
   el.textContent = message;
   el.classList.toggle('hidden', !message);
+}
+
+function realChatCount() {
+  let count = 0;
+  for (const chat of chats.values()) {
+    if (!chat.pending) count += 1;
+  }
+  return count;
+}
+
+function renderChatQuota() {
+  const el = $('ai-chat-quota');
+  if (!el) return;
+  if (!currentUser || !termsAccepted || !maxChats) {
+    el.classList.add('hidden');
+    return;
+  }
+  const count = realChatCount();
+  el.textContent = t().chatQuota(count, maxChats);
+  el.classList.toggle('is-at-limit', count >= maxChats);
+  el.classList.remove('hidden');
+}
+
+function renderNotice() {
+  const el = $('ai-notice');
+  if (!el) return;
+  if (!currentUser || !termsAccepted || !maxChats) {
+    el.textContent = '';
+    el.classList.add('hidden');
+    return;
+  }
+  if (prunedNotice) {
+    const title = prunedNotice.titles?.[0] || t().newChat;
+    el.textContent = prunedNotice.count === 1
+      ? t().prunedOne(maxChats, title)
+      : t().prunedMany(maxChats, prunedNotice.count);
+    el.classList.remove('hidden');
+    return;
+  }
+  if (realChatCount() >= maxChats) {
+    el.textContent = t().limitWarning(maxChats);
+    el.classList.remove('hidden');
+    return;
+  }
+  el.textContent = '';
+  el.classList.add('hidden');
+}
+
+function applyStaticLanguage() {
+  const current = lang();
+  document.documentElement.lang = current === 'zh' ? 'zh-Hant' : 'en';
+  document.querySelectorAll('.i18n').forEach((el) => {
+    const text = el.getAttribute(`data-${current}`);
+    if (!text) return;
+    if (text.indexOf('<') === -1 && text.indexOf('&') === -1) {
+      if (el.textContent !== text) el.textContent = text;
+    } else {
+      el.innerHTML = text;
+    }
+  });
 }
 
 function showTermsError(message = '') {
@@ -490,6 +561,7 @@ function renderChats(animateFlip = false) {
   }
 
   lastPinPopId = '';
+  renderChatQuota();
   renderHeader();
 }
 
@@ -759,6 +831,7 @@ async function loadChats() {
     setView('terms');
     return;
   }
+  if (typeof data.maxChats === 'number' && data.maxChats > 0) maxChats = data.maxChats;
   const pendingTemp = sending && isTempId(sending.chatId) ? chats.get(sending.chatId) : null;
   const namingRealId = sending && sending.phase === 'naming' && sending.realChatId ? sending.realChatId : '';
   const namingTitle = namingRealId ? chats.get(namingRealId)?.title : '';
@@ -782,6 +855,7 @@ async function loadChats() {
     renderMessages();
   }
   renderChats();
+  renderNotice();
   saveCache();
 }
 
@@ -797,8 +871,10 @@ async function loadMessages(full = false, id = activeId) {
 
 async function openChat(id) {
   activeId = id;
+  if (id) prunedNotice = null;
   showError();
   renderChats();
+  renderNotice();
   renderMessages();
   $('ai-log').scrollTop = $('ai-log').scrollHeight;
   if (!id || isTempId(id)) return;
@@ -1009,6 +1085,20 @@ async function send(preset) {
     request.realChatId = started.chatId;
 
     if (fresh) {
+      if (typeof started.maxChats === 'number' && started.maxChats > 0) maxChats = started.maxChats;
+      if (Array.isArray(started.prunedChatIds) && started.prunedChatIds.length) {
+        started.prunedChatIds.forEach((prunedId) => {
+          chats.delete(prunedId);
+          store.delete(prunedId);
+          partial.delete(prunedId);
+        });
+        prunedNotice = {
+          count: started.prunedChatIds.length,
+          titles: Array.isArray(started.prunedTitles) ? started.prunedTitles : []
+        };
+      } else {
+        prunedNotice = null;
+      }
       const existingTemp = chats.get(tempId);
       chats.delete(tempId);
       chats.set(started.chatId, {
@@ -1022,8 +1112,10 @@ async function send(preset) {
         renaming: true
       });
       if (stayed) activeId = started.chatId;
+      saveCache();
     }
     renderChats();
+    renderNotice();
     renderMessages();
 
     // Ask the AI to rename the new chat first, before answering.
@@ -1129,6 +1221,7 @@ async function bootstrapWorkspace() {
       return;
     }
 
+    if (typeof data.maxChats === 'number' && data.maxChats > 0) maxChats = data.maxChats;
     chats.clear();
     store.clear();
     partial.clear();
@@ -1142,6 +1235,7 @@ async function bootstrapWorkspace() {
     setView('workspace');
     renderUserProfile();
     renderChats();
+    renderNotice();
     renderMessages();
     saveCache();
     if (!timer) timer = setInterval(poll, POLL_MS);
@@ -1184,6 +1278,8 @@ function resetState() {
   activeId = '';
   renderedChatId = '';
   chosenGreetingKey = null;
+  maxChats = DEFAULT_MAX_CHATS;
+  prunedNotice = null;
   chats.clear();
   store.clear();
   partial.clear();
@@ -1192,6 +1288,8 @@ function resetState() {
   lastPinPopId = '';
   lastSentAnimId = '';
   lastThinkAnimId = '';
+  renderChatQuota();
+  renderNotice();
   showError();
   showTermsError();
   closeRenameModal();
@@ -1201,10 +1299,13 @@ function resetState() {
 }
 
 function syncDynamicLanguage() {
+  applyStaticLanguage();
   $('ai-input').placeholder = t().placeholder;
   renderUserProfile();
   renderChats();
+  renderNotice();
   renderMessages();
+  if (!$('ai-terms-modal').classList.contains('hidden')) openTermsModal();
 }
 
 function wireEvents() {
@@ -1309,6 +1410,7 @@ function wireEvents() {
 }
 
 wireEvents();
+applyStaticLanguage();
 $('ai-input').placeholder = t().placeholder;
 
 setView('workspace');
