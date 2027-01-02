@@ -19,16 +19,27 @@ let active = 0;
 
 async function load() {
   if (loading || Date.now() - loadedAt < FRESH_MS) return;
+  const user = services.auth.currentUser;
+  if (!user) return;
   loading = true;
   render();
+  const hasPanel = (key) => (typeof services.hasPanel === 'function' ? services.hasPanel(key) : true);
+  const canNews = hasPanel('news');
+  const canForms = hasPanel('forms');
+  const canPhotos = hasPanel('photos') || hasPanel('downloads');
+  const canRoster = ['students', 'downloads', 'forms', 'feedback'].some(hasPanel);
   const read = async name => (await getDocs(collection(services.db, name))).docs.map(item => ({ id: item.id, ...item.data() }));
   const outcome = await Promise.allSettled([
-    read('news'),
-    read('newsDrafts'),
-    read('forms'),
-    loadGalleryImages(services.auth.currentUser.uid),
-    loadStudentRoster()
+    canNews ? read('news') : Promise.resolve([]),
+    canNews ? read('newsDrafts') : Promise.resolve([]),
+    canForms ? read('forms') : Promise.resolve([]),
+    canPhotos ? loadGalleryImages(user.uid) : Promise.resolve([]),
+    canRoster ? loadStudentRoster() : Promise.resolve([])
   ]);
+  if (services.auth.currentUser?.uid !== user.uid) {
+    loading = false;
+    return;
+  }
   const value = i => (outcome[i].status === 'fulfilled' ? outcome[i].value : []);
   data = {
     news: [...value(0), ...value(1).map(item => ({ ...item, isDraft: true }))],
@@ -144,7 +155,22 @@ function choose(index) {
 }
 
 function canSearch() {
-  return !!services.auth.currentUser && $('news-section').parentElement.getClientRects().length > 0;
+  if (!services?.auth?.currentUser) return false;
+  const hasAny = typeof services.hasPanel === 'function'
+    ? ['news', 'forms', 'photos', 'students'].some(key => services.hasPanel(key))
+    : true;
+  return hasAny && $('news-section').parentElement.getClientRects().length > 0;
+}
+
+export function resetAdminSearch() {
+  data = { news: [], forms: [], photos: [] };
+  loadedAt = 0;
+  loading = false;
+  results = [];
+  active = 0;
+  if (dialog?.open) dialog.close();
+  if (input) input.value = '';
+  if (list) list.replaceChildren();
 }
 
 function open() {
