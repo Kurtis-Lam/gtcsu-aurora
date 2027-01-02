@@ -926,7 +926,39 @@ body {
   }
 }
 
-/* Error & composer */
+/* Error & notice banners */
+.ai-notice {
+  margin: 0 16px 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(245, 190, 90, 0.12);
+  border: 1px solid rgba(245, 190, 90, 0.42);
+  color: #ffe8b8;
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+
+.ai-chat-quota {
+  margin: 4px 10px 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 0.74rem;
+  color: rgba(223, 246, 242, 0.64);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(127, 233, 240, 0.12);
+  text-align: center;
+}
+
+.ai-chat-quota.is-at-limit {
+  color: #ffe8b8;
+  background: rgba(245, 190, 90, 0.12);
+  border-color: rgba(245, 190, 90, 0.38);
+}
+
+.ai-shell.sidebar-collapsed .ai-chat-quota {
+  display: none;
+}
+
 .ai-error {
   margin: 0 16px 8px;
   padding: 10px 14px;
@@ -2441,7 +2473,8 @@ body:has(#ai-workspace:not(.hidden)) .ai-form {
   opacity: 0.78;
 }
 
-/* Error bar centered to match composer */
+/* Error & notice bars centered to match composer */
+.ai-notice,
 .ai-error {
   width: calc(100% - 48px);
   max-width: 720px;
