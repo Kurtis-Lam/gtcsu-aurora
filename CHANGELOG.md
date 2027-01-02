@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.3.1] - 2027-01-02
+
+### Fixed
+- Prevented navbar buttons from wrapping or displacing at narrower viewports in `public/panel.html` and `public/js/load-components.js` by adding `white-space: nowrap` and `flex-shrink: 0` on nav items, compacting spacing and hiding the username text below `1240px`, and switching to the mobile hamburger drawer at `1024px`.
+
 ## [7.3.0] - 2027-01-02
 
 ### Added
