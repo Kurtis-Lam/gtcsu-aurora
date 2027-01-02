@@ -202,46 +202,6 @@ const CHECK_BADGE = '<span class="select-badge" aria-hidden="true"><svg viewBox=
 
 document.getElementById('google-signin-btn').addEventListener('click', () => AuroraAuth.signIn());
 
-// Paint the likely state right away instead of a blank page while Firebase loads.
-// AuroraAuth.onChange below replaces it with the real answer.
-const authHint = AuroraAuth.authHint();
-if (authHint === true) {
-  authContainer.style.display = 'none';
-  galleryContent.style.display = 'block';
-  showMessage('loading', false);
-} else if (authHint === false) {
-  galleryContent.style.display = 'none';
-  authContainer.style.display = 'block';
-}
-
-AuroraAuth.onChange((user) => {
-  if (user) {
-    authContainer.style.display = 'none';
-    galleryContent.style.display = 'block';
-    if (!galleryLoaded) initGallery();
-  } else {
-    galleryContent.style.display = 'none';
-    authContainer.style.display = 'block';
-    galleryLoaded = false;
-    setImages([]);
-    allFolders = [];
-    activeFolderId = null;
-    currentImageId = null;
-    selectedImageIds.clear();
-    pendingDownload = null;
-    lightboxImage = null;
-    lightboxList = [];
-    viewCache.clear();
-    lightboxFetchSequence++;
-    closeConsent();
-    lightbox.classList.remove('active');
-    revokeImageObjectUrls();
-    hideProgress();
-    hideStatus();
-    updateToolbar();
-  }
-});
-
 function formatRetryTime(timestamp) {
   try {
     return `${new Intl.DateTimeFormat(currentLang === 'zh' ? 'zh-HK' : 'en-GB', {
@@ -1247,3 +1207,44 @@ function setLanguage(lang) {
 
 window.setLanguage = setLanguage;
 setLanguage(currentLang);
+
+// Paint the likely state right away instead of a blank page while Firebase loads.
+// Registered at the bottom of the module so every let/const declaration is initialized
+// even if Firebase Auth already resolved before this script finished evaluating.
+const authHint = AuroraAuth.authHint();
+if (authHint === true) {
+  authContainer.style.display = 'none';
+  galleryContent.style.display = 'block';
+  showMessage('loading', false);
+} else if (authHint === false) {
+  galleryContent.style.display = 'none';
+  authContainer.style.display = 'block';
+}
+
+AuroraAuth.onChange((user) => {
+  if (user) {
+    authContainer.style.display = 'none';
+    galleryContent.style.display = 'block';
+    if (!galleryLoaded) initGallery();
+  } else {
+    galleryContent.style.display = 'none';
+    authContainer.style.display = 'block';
+    galleryLoaded = false;
+    setImages([]);
+    allFolders = [];
+    activeFolderId = null;
+    currentImageId = null;
+    selectedImageIds.clear();
+    pendingDownload = null;
+    lightboxImage = null;
+    lightboxList = [];
+    viewCache.clear();
+    lightboxFetchSequence++;
+    closeConsent();
+    lightbox.classList.remove('active');
+    revokeImageObjectUrls();
+    hideProgress();
+    hideStatus();
+    updateToolbar();
+  }
+});
