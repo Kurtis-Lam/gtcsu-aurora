@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scopeRefusal } from '../api/_lib/aurora-knowledge.js';
-import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../api/_lib/ai-beta-helpers.js';
+import { AI_BETA_TERMS_VERSION, MAX_CHATS_PER_STUDENT, sanitizeChatTitle, sortUserChats, selectChatsToPrune, publicMessageView } from '../api/_lib/ai-beta-helpers.js';
 
 test('scopeRefusal blocks obvious backend, tech-stack, admin panel, and key/secret questions', () => {
   assert.match(scopeRefusal('How does the website backend work?'), /can't share/i);
@@ -61,4 +61,31 @@ test('publicMessageView strips internal reasoning and steps from student respons
   assert.equal(view.ms, 420);
   assert.equal('steps' in view, false);
   assert.equal('reasoning' in view, false);
+});
+
+test('selectChatsToPrune enforces 25-chat student cap and evicts oldest unpinned chats first', () => {
+  assert.equal(MAX_CHATS_PER_STUDENT, 25);
+
+  // Under limit: nothing pruned
+  const twentyFour = Array.from({ length: 24 }, (_, i) => ({ id: `c${i}`, pinned: false, updatedAt: 1000 + i }));
+  assert.deepEqual(selectChatsToPrune(twentyFour), []);
+
+  // At limit (25): evicts 1 oldest unpinned chat, preserving older pinned chat
+  const twentyFive = [
+    { id: 'pinned-old', pinned: true, updatedAt: 100 },
+    ...twentyFour
+  ];
+  assert.deepEqual(selectChatsToPrune(twentyFive).map((c) => c.id), ['c0']);
+
+  // Over limit (27): evicts 3 oldest unpinned chats
+  const twentySeven = [
+    { id: 'pinned-old', pinned: true, updatedAt: 100 },
+    { id: 'deleted-ignored', pinned: false, deletedByUser: true, updatedAt: 1 },
+    ...Array.from({ length: 26 }, (_, i) => ({ id: `u${i}`, pinned: false, updatedAt: 1000 + i }))
+  ];
+  assert.deepEqual(selectChatsToPrune(twentySeven).map((c) => c.id), ['u0', 'u1', 'u2']);
+
+  // All 25 pinned: falls back to evicting oldest pinned chat
+  const allPinned = Array.from({ length: 25 }, (_, i) => ({ id: `p${i}`, pinned: true, updatedAt: 500 + i }));
+  assert.deepEqual(selectChatsToPrune(allPinned).map((c) => c.id), ['p0']);
 });
