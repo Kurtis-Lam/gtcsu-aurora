@@ -10,8 +10,10 @@ import {
   doc,
   getDocs,
   onSnapshot,
+  query,
   serverTimestamp,
   updateDoc,
+  where,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
@@ -31,7 +33,7 @@ let editor = null;
 let editorDirty = false;
 let saveTimer = null;
 let pendingSave = null;
-let statusListenerStarted = false;
+let statusUnsubscribe = null;
 const logCache = new Map();
 const openLogs = new Set();
 
@@ -297,7 +299,7 @@ async function loadNewsData() {
     const [newsSnapshot, draftSnapshot, formSnapshot, statusSnapshot] = await Promise.all([
       getDocs(collection(services.db, 'news')),
       getDocs(collection(services.db, 'newsDrafts')),
-      getDocs(collection(services.db, 'forms')).catch(() => null),
+      getDocs(query(collection(services.db, 'forms'), where('status', 'in', ['published', 'closed']))).catch(() => null),
       getDocs(collection(services.db, 'newsEmailStatus')).catch(() => null)
     ]);
     newsItems = newsSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
@@ -462,16 +464,43 @@ function refreshProgressBars() {
 // Live email status for every announcement. Progress is written by
 // api/publish-news.js while it sends, so this drives the progress bar.
 function startStatusListener() {
-  if (statusListenerStarted) return;
-  statusListenerStarted = true;
-  onSnapshot(collection(services.db, 'newsEmailStatus'), snapshot => {
+  if (statusUnsubscribe) return;
+  statusUnsubscribe = onSnapshot(collection(services.db, 'newsEmailStatus'), snapshot => {
     const previous = emailStatus;
     emailStatus = new Map(snapshot.docs.map(item => [item.id, item.data()]));
     const changed = [...new Set([...previous.keys(), ...emailStatus.keys()])]
       .some(id => previous.get(id)?.status !== emailStatus.get(id)?.status);
     if (changed) renderNewsList(); else refreshProgressBars();
     renderNewsStats();
-  }, error => console.error('Could not watch email status:', error));
+  }, error => {
+    console.error('Could not watch email status:', error);
+    statusUnsubscribe = null;
+  });
+}
+
+export function resetAdminNews() {
+  if (statusUnsubscribe) {
+    statusUnsubscribe();
+    statusUnsubscribe = null;
+  }
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  pendingSave = null;
+  newsItems = [];
+  drafts = [];
+  allForms = [];
+  emailStatus = new Map();
+  sendingIds = new Set();
+  subscribers = [];
+  subscribersError = '';
+  subscribersLoaded = false;
+  editor = null;
+  editorDirty = false;
+  logCache.clear();
+  openLogs.clear();
+  if ($('news-editor')?.open) $('news-editor').close();
+  if ($('news-confirm')?.open) $('news-confirm').close();
+  if ($('news-result')?.open) $('news-result').close();
 }
 
 function renderNewsStats() {
@@ -927,7 +956,6 @@ export function initAdminNews(options) {
     initialized = true;
     $('news-new-btn').addEventListener('click', startNewDraft);
     $('news-result-close').addEventListener('click', () => $('news-result').close());
-    startStatusListener();
     $('news-cancel-btn').addEventListener('click', () => closeEditor(true));
     $('news-editor').addEventListener('cancel', event => {
       event.preventDefault();
@@ -968,5 +996,6 @@ export function initAdminNews(options) {
     renderSubscribers();
     fields.forEach(field => $(fieldElements[field]).addEventListener('input', scheduleSave));
   }
+  startStatusListener();
   return loadNewsData();
 }
