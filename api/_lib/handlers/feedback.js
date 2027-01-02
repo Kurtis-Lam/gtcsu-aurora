@@ -69,26 +69,40 @@ const truncate = (v, n = 1500) => {
 
 // ---------- validation helpers ----------
 
-const countWords = (s) =>
-  s.trim() ? s.trim().split(/\s+/).filter(w => w.length >= 2 || /^[aI]$/i.test(w)).length : 0;
+const CJK_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
 
-function isRepetitiveSpam(s) {
-  const words = s.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length < 3) return false;
-  const unique = new Set(words);
-  return (unique.size / words.length) < 0.35;
+export const countWords = (s) => {
+  const trimmed = String(s || '').trim();
+  if (!trimmed) return 0;
+  const cjkCount = (trimmed.match(CJK_CHAR_RE) || []).length;
+  const nonCjk = trimmed.replace(CJK_CHAR_RE, ' ').trim();
+  const nonCjkWords = nonCjk
+    ? nonCjk.split(/\s+/).filter(w => (/[\p{L}\p{N}]/u.test(w) && w.length >= 2) || /^[aI]$/i.test(w)).length
+    : 0;
+  return cjkCount + nonCjkWords;
+};
+
+export function isRepetitiveSpam(s) {
+  const trimmed = String(s || '').trim().toLowerCase();
+  if (!trimmed) return false;
+  const cjkUnits = trimmed.match(CJK_CHAR_RE) || [];
+  const otherUnits = trimmed.replace(CJK_CHAR_RE, ' ').trim().split(/\s+/).filter(Boolean);
+  const units = [...cjkUnits, ...otherUnits];
+  if (units.length < 3) return false;
+  const unique = new Set(units);
+  return (unique.size / units.length) < 0.35;
 }
 
 // Fallback used ONLY when the AI check could not run. Deliberately conservative.
-function localSpamCheck(title, description) {
+export function localSpamCheck(title, description) {
   const text = `${title} ${description}`.toLowerCase();
   const letters = (text.match(/\p{L}/gu) || []).length;
   if (letters / Math.max(text.length, 1) < 0.5) return 'mostly non-letter characters';
   if (/(.)\1{5,}/.test(text)) return 'repeated characters';
   if (/https?:\/\/|www\./.test(text) && /(buy|discount|promo|crypto|casino|click here)/.test(text)) return 'looks like advertising';
-  const words = text.split(/\s+/).filter(Boolean);
-  const noVowel = words.filter(w => w.length >= 5 && !/[aeiouy]/.test(w)).length;
-  if (words.length && noVowel / words.length > 0.3) return 'looks like gibberish';
+  const latinWords = text.replace(CJK_CHAR_RE, ' ').split(/\s+/).filter(w => /^[a-z]+$/.test(w));
+  const noVowel = latinWords.filter(w => w.length >= 5 && !/[aeiouy]/.test(w)).length;
+  if (latinWords.length && noVowel / latinWords.length > 0.3) return 'looks like gibberish';
   return null;
 }
 
