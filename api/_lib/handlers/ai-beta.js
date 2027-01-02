@@ -11,15 +11,15 @@ import { logWarn, logError } from '../logger.js';
 import { recordSystemEvent } from '../telemetry-store.js';
 import { scopeRefusal, SITE_URL } from '../aurora-knowledge.js';
 import { buildPassages, livePassage, answerDirectly, greetingReply } from '../ai-grounding.js';
-import { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView } from '../ai-beta-helpers.js';
+import { AI_BETA_TERMS_VERSION, MAX_CHATS_PER_STUDENT, sanitizeChatTitle, sortUserChats, selectChatsToPrune, publicMessageView } from '../ai-beta-helpers.js';
 
-export { AI_BETA_TERMS_VERSION, sanitizeChatTitle, sortUserChats, publicMessageView };
+export { AI_BETA_TERMS_VERSION, MAX_CHATS_PER_STUDENT, sanitizeChatTitle, sortUserChats, selectChatsToPrune, publicMessageView };
 
 const CHATS = 'aiBetaChats';
 const TERMS_COLLECTION = 'aiBetaTerms';
 const MAX_TURNS = 12;
 const MAX_TURNS_PER_CHAT = 100;
-const MAX_CHATS_PER_USER = 100;
+const MAX_CHATS_PER_USER = MAX_CHATS_PER_STUDENT;
 const MAX_MESSAGE = 1000;
 const LIVE_CACHE_MS = 60 * 1000;
 const NEWS_BODY_MAX = 4000;
@@ -248,12 +248,6 @@ async function beginChat({ db, chats, chat, existing, caller, payload, isAdminVi
     if (existing && (Number(existing.data()?.turns) || 0) >= MAX_TURNS_PER_CHAT) {
         throw new Reject(400, 'This chat has reached the maximum length. Please start a new chat.');
     }
-    if (!existing && !isAdminView) {
-        const activeChats = await listUserChats(chats, caller);
-        if (activeChats.length >= MAX_CHATS_PER_USER) {
-            throw new Reject(400, `You can have up to ${MAX_CHATS_PER_USER} active chats. Delete an old chat to start a new one.`);
-        }
-    }
 
     const burst = await takeRateLimit(db, RATE_LIMITS.aiBeta, String(caller.uid));
     if (!burst.allowed) throw new Reject(429, 'Too many messages. Wait a moment and try again.');
@@ -262,9 +256,30 @@ async function beginChat({ db, chats, chat, existing, caller, payload, isAdminVi
         if (!daily.allowed) throw new Reject(429, 'You have reached today\'s message limit for Aurora AI (Beta). Please try again tomorrow.');
     }
 
+    const now = Date.now();
+    let prunedChatIds = [];
+    let prunedTitles = [];
+    if (!existing && !isAdminView) {
+        const snapshot = await chats.where('ownerUid', '==', caller.uid).limit(200).get();
+        const activeChats = rows(snapshot).filter((item) => item.deletedByUser !== true);
+        const toPrune = selectChatsToPrune(activeChats, MAX_CHATS_PER_USER);
+        if (toPrune.length) {
+            const batch = db.batch();
+            for (const oldChat of toPrune) {
+                batch.update(chats.doc(oldChat.id), {
+                    deletedByUser: true,
+                    deletedByUserAt: now,
+                    prunedForLimit: true
+                });
+            }
+            await batch.commit();
+            prunedChatIds = toPrune.map((item) => item.id);
+            prunedTitles = toPrune.map((item) => String(item.title || 'New chat').slice(0, 80));
+        }
+    }
+
     const name = caller.name || caller.email;
     const photo = typeof caller.picture === 'string' && caller.picture.startsWith('https://') ? caller.picture.slice(0, 500) : '';
-    const now = Date.now();
     const initialTitle = 'New chat';
     await chat.set({
         updatedAt: now,
@@ -287,7 +302,13 @@ async function beginChat({ db, chats, chat, existing, caller, payload, isAdminVi
     });
 
     const title = existing ? existing.data().title : initialTitle;
-    return { chatId: chat.id, messageId: sent.id, title };
+    return {
+        chatId: chat.id,
+        messageId: sent.id,
+        title,
+        maxChats: isAdminView ? null : MAX_CHATS_PER_USER,
+        ...(prunedChatIds.length ? { prunedChatIds, prunedCount: prunedChatIds.length, prunedTitles } : {})
+    };
 }
 
 async function loadAnswerContext({ db, chat, caller, payload }) {
@@ -349,34 +370,36 @@ async function answerMessage({ key, db, chat, caller, payload }) {
     const stopper = new AbortController();
     let stopped = false;
     let checking = false;
-    const watcher = setInterval(async () => {
-        if (checking || stopped) return;
-        checking = true;
-        try {
-            if ((await chat.get()).data()?.stopId === requestId) {
-                stopped = true;
-                stopper.abort();
-            }
-        } catch (err) {
-            console.error('ai-beta stop check error:', err.message);
-        } finally {
-            checking = false;
-        }
-    }, STOP_POLL_MS);
-
+    let watcher = null;
     const signal = AbortSignal.any([AbortSignal.timeout(DEADLINE_MS), stopper.signal]);
-    // Generate title in parallel with the main reply on the first turn so it adds zero wait time.
-    const initialSnap = await chat.get();
-    const titlePromise = initialSnap.exists && initialSnap.data()?.titled === false
-        ? summarizeTitle(key, history, START_TITLE_TIMEOUT_MS).catch((err) => {
-            console.error('ai-beta title error:', err.message);
-            return '';
-        })
-        : null;
+    let titlePromise = null;
 
     const steps = [];
     let answer;
     try {
+        watcher = setInterval(async () => {
+            if (checking || stopped) return;
+            checking = true;
+            try {
+                if ((await chat.get()).data()?.stopId === requestId) {
+                    stopped = true;
+                    stopper.abort();
+                }
+            } catch (err) {
+                console.error('ai-beta stop check error:', err.message);
+            } finally {
+                checking = false;
+            }
+        }, STOP_POLL_MS);
+
+        // Generate title in parallel with the main reply on the first turn so it adds zero wait time.
+        const initialSnap = await chat.get();
+        titlePromise = initialSnap.exists && initialSnap.data()?.titled === false
+            ? summarizeTitle(key, history, START_TITLE_TIMEOUT_MS).catch((err) => {
+                console.error('ai-beta title error:', err.message);
+                return '';
+            })
+            : null;
         const zh = hasChineseText(latestUserText);
         const greeting = greetingReply(latestUserText, zh);
         let text = greeting;
@@ -424,7 +447,7 @@ async function answerMessage({ key, db, chat, caller, payload }) {
             answer = { text: aiUnavailableMessage({ beta: true, zh: hasChineseText(latestUserText) }), failed: true, ...(steps.length && { steps }) };
         }
     } finally {
-        clearInterval(watcher);
+        if (watcher) clearInterval(watcher);
     }
 
     if (stopped) await chat.update({ stopId: FieldValue.delete() }).catch(() => { });
@@ -479,22 +502,28 @@ export default route({
 
             if (req.query?.preload) {
                 const list = isAdminView
-                    ? rows(await chats.orderBy('updatedAt', 'desc').limit(300).get())
+                    ? rows(await chats.orderBy('updatedAt', 'desc').limit(500).get())
                     : await listUserChats(chats, caller);
                 const entries = await Promise.all(list.slice(0, PRELOAD_CHATS).map(async (chat) => {
                     const msgs = await readMessages(chats.doc(chat.id), 0, PRELOAD_MESSAGES);
                     return [chat.id, isAdminView ? msgs : msgs.map(publicMessageView)];
                 }));
-                return res.status(200).json({ terms, chats: list, messages: Object.fromEntries(entries), limit: PRELOAD_MESSAGES });
+                return res.status(200).json({
+                    terms,
+                    chats: list,
+                    messages: Object.fromEntries(entries),
+                    limit: PRELOAD_MESSAGES,
+                    maxChats: isAdminView ? null : MAX_CHATS_PER_USER
+                });
             }
 
             if (!chatId) {
                 if (isAdminView) {
-                    const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(300).get();
-                    return res.status(200).json({ terms, chats: rows(snapshot) });
+                    const snapshot = await chats.where('updatedAt', '>', since).orderBy('updatedAt', 'desc').limit(500).get();
+                    return res.status(200).json({ terms, chats: rows(snapshot), maxChats: null });
                 }
                 const list = await listUserChats(chats, caller);
-                return res.status(200).json({ terms, chats: list });
+                return res.status(200).json({ terms, chats: list, maxChats: MAX_CHATS_PER_USER });
             }
 
             if (!CHAT_ID.test(chatId)) return res.status(400).json({ error: 'Unknown chat.' });
