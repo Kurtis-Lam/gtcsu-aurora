@@ -2165,3 +2165,29 @@ export function initAdminForms(options) {
   if (!chipTimer) chipTimer = setInterval(refreshStatusColours, 30000);
   if (ui.view === 'list') renderListBody();
 }
+
+export function resetAdminForms() {
+  if (unsubscribe) {
+    unsubscribe();
+    unsubscribe = null;
+  }
+  if (chipTimer) {
+    clearInterval(chipTimer);
+    chipTimer = null;
+  }
+  forms = [];
+  formsLoaded = false;
+  formsError = '';
+  editor = null;
+  resp = null;
+  logsState = null;
+  chipSignature = '';
+  ui.view = 'list';
+  ui.filter = 'all';
+  ui.search = '';
+  ui.openLogs.clear();
+  cardLogs.clear();
+  const modal = $('forms-response-modal');
+  if (modal?.open) modal.close();
+  document.body.classList.remove('fm-modal-open');
+}
