@@ -142,7 +142,12 @@ function plainObject(value) {
 export function body(req) {
   const contentLength = Number(req.headers['content-length'] || 0);
   if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) return {};
-  const raw = req.body;
+  let raw;
+  try {
+    raw = req.body;
+  } catch {
+    return {};
+  }
   if (plainObject(raw)) {
     try {
       if (Buffer.byteLength(JSON.stringify(raw)) > MAX_BODY_BYTES) return {};
