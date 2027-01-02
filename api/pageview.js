@@ -116,7 +116,7 @@ async function recordClientTelemetry(req, res, payload) {
       version: String(payload.version || '').slice(0, 24)
     };
     logWarn('client.error', entry);
-    recordSystemEvent({ level: 'error', event: 'client.error', ...entry });
+    await recordSystemEvent({ level: 'error', event: 'client.error', ...entry });
     return res.status(200).json({ ok: true });
   }
 
@@ -138,7 +138,7 @@ async function recordClientTelemetry(req, res, payload) {
     version: String(payload.version || '').slice(0, 24),
     ...cleaned
   });
-  recordVitalsSample(path, cleaned);
+  await recordVitalsSample(path, cleaned);
   return res.status(200).json({ ok: true });
 }
 
