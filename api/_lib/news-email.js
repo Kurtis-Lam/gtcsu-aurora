@@ -329,7 +329,7 @@ export async function sendNewsEmails({ db, admin, newsId, article, articleRef, n
                     console.error(`Could not deliver news ${newsId} to subscriber ${uid}:`, error);
                     if (claimed) {
                         try {
-                            await deliveryRef.set({ newsId, revision, uid, email, status: 'failed', failedAt: new Date() });
+                            await deliveryRef.set({ newsId, revision, uid, email, status: 'failed', failedAt: new Date() }, { merge: true });
                         } catch (writeError) {
                             console.error(`Could not record failed delivery for ${uid}:`, writeError);
                         }
