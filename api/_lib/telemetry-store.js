@@ -32,7 +32,7 @@ function toDisplayRoute(key) {
  * survives cold starts and is visible in the Admin Panel without high write cost.
  */
 export function recordSystemEvent(entry) {
-  if (!entry || typeof entry !== 'object') return;
+  if (!entry || typeof entry !== 'object') return Promise.resolve();
   const item = {
     ts: entry.ts || new Date().toISOString(),
     level: entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'info',
@@ -48,7 +48,7 @@ export function recordSystemEvent(entry) {
   };
 
   readCache.at = 0;
-  void (async () => {
+  return (async () => {
     try {
       const { db } = getServices();
       const ref = db.collection(COLLECTION).doc(EVENTS_DOC);
@@ -64,6 +64,18 @@ export function recordSystemEvent(entry) {
   })();
 }
 
+export function buildVitalsMergePayload(batch, now = Date.now()) {
+  const routes = {};
+  for (const [routeKey, stats] of batch) {
+    const fields = {};
+    for (const [field, amount] of Object.entries(stats)) {
+      if (amount > 0) fields[field] = FieldValue.increment(amount);
+    }
+    if (Object.keys(fields).length > 0) routes[routeKey] = fields;
+  }
+  return { updatedAt: now, ...(Object.keys(routes).length > 0 ? { routes } : {}) };
+}
+
 /**
  * Buffer Core Web Vitals samples in memory and flush aggregated counters to
  * Firestore at most once every 15s per instance to keep writes minimal.
@@ -72,7 +84,7 @@ export function recordVitalsSample(path, metrics = {}) {
   const key = safeRouteKey(path);
   let bucket = vitalsQueue.get(key);
   if (!bucket) {
-    if (vitalsQueue.size >= MAX_ROUTES) return;
+    if (vitalsQueue.size >= MAX_ROUTES) return Promise.resolve();
     bucket = { count: 0, lcp: 0, lcpN: 0, fcp: 0, fcpN: 0, cls: 0, clsN: 0, inp: 0, inpN: 0, ttfb: 0, ttfbN: 0, dom: 0, domN: 0 };
     vitalsQueue.set(key, bucket);
   }
@@ -91,21 +103,16 @@ export function recordVitalsSample(path, metrics = {}) {
   add('dom', 'domN', metrics.domLoaded);
 
   const now = Date.now();
-  if (now - vitalsFlushAt < 15 * 1000) return;
+  if (now - vitalsFlushAt < 15 * 1000) return Promise.resolve();
   vitalsFlushAt = now;
   const batch = [...vitalsQueue.entries()];
   vitalsQueue = new Map();
   readCache.at = 0;
 
-  void (async () => {
+  return (async () => {
     try {
       const { db } = getServices();
-      const update = { updatedAt: Date.now() };
-      for (const [routeKey, stats] of batch) {
-        for (const [field, amount] of Object.entries(stats)) {
-          if (amount > 0) update[`routes.${routeKey}.${field}`] = FieldValue.increment(amount);
-        }
-      }
+      const update = buildVitalsMergePayload(batch, now);
       await withTimeout(
         db.collection(COLLECTION).doc(VITALS_DOC).set(update, { merge: true }),
         EVENT_TIMEOUT_MS,
