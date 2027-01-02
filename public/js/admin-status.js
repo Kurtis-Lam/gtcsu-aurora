@@ -206,7 +206,7 @@ async function browserChecks(run) {
   await Promise.all([
     timed(() => fetch(`https://storage.googleapis.com/generate_204?ping=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' }))
       .then((result) => record('cdn', result, 'storage.googleapis.com reachable')),
-    timed(() => getDocFromServer(doc(context.db, 'photoDownloadStats', 'summary')))
+    timed(() => getDocFromServer(doc(context.db, 'adminCheck', 'ping')))
       .then((result) => record('client-firestore', result, 'Read one document')),
     timed(() => context.auth.currentUser.getIdToken(true))
       .then((result) => record('token', result, 'New ID token issued')),
