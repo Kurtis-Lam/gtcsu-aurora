@@ -611,10 +611,14 @@ async function mountPanel() {
   mountPoint.innerHTML = panelHtml;
   applyLanguage(mountPoint);
 
-  // Highlight the active route
-  const currentPath = window.location.pathname.split('/').pop() || 'index.html';
+  // Highlight the active route (handles both clean URLs like /news and /news.html)
+  const normalisePage = (value) => {
+    const clean = String(value || '').split('/').pop().replace(/\.html$/i, '').toLowerCase();
+    return clean || 'index';
+  };
+  const currentPage = normalisePage(window.location.pathname);
   const navLinks = mountPoint.querySelectorAll('.nav-links a[data-page]');
-  navLinks.forEach(link => link.classList.toggle('active', link.getAttribute('data-page') === currentPath));
+  navLinks.forEach(link => link.classList.toggle('active', normalisePage(link.getAttribute('data-page')) === currentPage));
   const dropdown = mountPoint.querySelector('#info-dropdown');
   const dropdownToggle = mountPoint.querySelector('#info-dropdown-toggle');
   // In the mobile drawer, start expanded when the current page lives under "Info".
@@ -716,6 +720,10 @@ async function mountBackground() {
 }
 
 function loadPanel() {
+  if (typeof window.setLanguage !== 'function') {
+    document.documentElement.lang = currentLang() === 'zh' ? 'zh-Hant' : 'en';
+    applyLanguage(document);
+  }
   mountBackground();
   mountPanel();
   mountInfo();
